@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1d4ed8"/>
+      <stop offset="100%" stop-color="#7c3aed"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="url(#bg)"/>
+  <!-- 坐标轴 -->
+  <path d="M96 112 V392 H424" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- 科研曲线与主峰 -->
+  <path d="M112 346 C158 346, 178 334, 206 270 C226 222, 240 144, 260 144 C280 144, 294 226, 318 286 C340 334, 366 340, 412 332" fill="none" stroke="#ffffff" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- 峰顶菱形统计标记 -->
+  <polygon points="260,116 284,140 260,164 236,140" fill="#fbbf24" stroke="#ffffff" stroke-width="8"/>
+  <!-- 底部 WK 标识 -->
+  <text x="256" y="454" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="46" font-weight="700" fill="rgba(255,255,255,0.92)" letter-spacing="4">WK-DP</text>
+</svg>

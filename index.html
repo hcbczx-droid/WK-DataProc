@@ -1,0 +1,2981 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#2563eb" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <title>WK-DataProc (v4.0)</title>
+  <style>
+    /* =========================================================================
+       SECTION 1: STYLES (WK-DataProc v4.0 编辑 / 统计 / 计算 三大模式)
+       ========================================================================= */
+    :root {
+      --bg-app: #f4f6f9;
+      --bg-panel: #ffffff;
+      --bg-subtle: #f8fafc;
+      --border: #dce3ec;
+      --border-strong: #bcc8d8;
+      --text-main: #1e293b;
+      --text-muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --stat-color: #0d9488;
+      --stat-soft: #f0fdfa;
+      --calc-color: #7c3aed;
+      --calc-soft: #f5f3ff;
+      --accent: #e11d48;
+      --orig-bg: #f1f5f9;
+      --orig-head: #e2e8f0;
+      --edit-bg: #ffffff;
+      --edit-head: #dbeafe;
+      --mod-bg: #ffedd5;
+      --mod-text: #c2410c;
+      --radius: 6px;
+      --font-sans: "Segoe UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+      --font-mono: Consolas, "Cascadia Mono", "Courier New", monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; overflow: hidden; background: var(--bg-app); color: var(--text-main); font-family: var(--font-sans); font-size: 13px; }
+    .app-shell { display: flex; flex-direction: column; height: 100vh; width: 100vw; }
+
+    /* 顶部极简工具栏 */
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 7px 14px; background: var(--bg-panel);
+      border-bottom: 1px solid var(--border); flex-shrink: 0; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: baseline; gap: 8px; font-weight: 700; font-size: 15px; }
+    .brand .ver {
+      font-size: 11px; font-weight: 600; color: var(--primary);
+      background: var(--primary-soft); padding: 1px 6px; border-radius: 999px;
+    }
+    .toolbar-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .divider { width: 1px; height: 20px; background: var(--border); margin: 0 2px; }
+
+    /* 下拉菜单与仿 Excel 右键菜单 */
+    .dropdown { position: relative; display: inline-block; }
+    .dropdown-menu {
+      position: absolute; top: calc(100% + 4px); right: 0; min-width: 190px;
+      background: #fff; border: 1px solid var(--border-strong); border-radius: var(--radius);
+      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.14); padding: 4px 0;
+      display: none; z-index: 60;
+    }
+    .dropdown-menu.left-align { left: 0; right: auto; }
+    .dropdown.open .dropdown-menu { display: block; }
+    .dropdown-item {
+      display: flex; align-items: center; justify-content: space-between;
+      width: 100%; padding: 7px 12px; border: none; background: transparent;
+      color: var(--text-main); font-size: 12.5px; text-align: left; cursor: pointer;
+    }
+    .dropdown-item:hover:not(:disabled) { background: var(--primary-soft); color: var(--primary); }
+    .dropdown-item:disabled { opacity: 0.45; cursor: not-allowed; }
+    .dropdown-sep { height: 1px; background: var(--border); margin: 4px 0; }
+
+    .ctx-menu {
+      position: fixed; min-width: 192px; background: #fff;
+      border: 1px solid var(--border-strong); border-radius: var(--radius);
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18); padding: 4px 0;
+      display: none; z-index: 100;
+    }
+    .ctx-menu.open { display: block; }
+    .ctx-menu .dropdown-item { padding: 6px 12px; font-size: 12px; }
+    .ctx-menu .shortcut { font-size: 11px; color: var(--text-muted); margin-left: 12px; }
+
+    /* 按钮与表单 */
+    button, select, input[type="number"], input[type="text"] { font-family: inherit; font-size: 12.5px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px;
+      border: 1px solid var(--border-strong); border-radius: var(--radius);
+      background: var(--bg-panel); color: var(--text-main); cursor: pointer;
+      transition: background 0.12s, border-color 0.12s, color 0.12s;
+      user-select: none; white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { background: var(--bg-subtle); border-color: #94a3b8; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-sm { padding: 3px 7px; font-size: 11.5px; }
+    .btn-xs { padding: 2px 5px; font-size: 11px; }
+    .btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
+    .btn-calc { background: var(--calc-color); border-color: var(--calc-color); color: #fff; }
+    .btn-calc:hover:not(:disabled) { background: #6d28d9; border-color: #6d28d9; }
+    .btn-danger { color: var(--accent); border-color: #fecdd3; }
+    .btn-danger:hover:not(:disabled) { background: #fff1f2; border-color: var(--accent); }
+    .btn-active { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); font-weight: 600; }
+    .btn-stat-active { background: var(--stat-soft); border-color: var(--stat-color); color: var(--stat-color); font-weight: 600; }
+    .btn-calc-active { background: var(--calc-soft); border-color: var(--calc-color); color: var(--calc-color); font-weight: 600; }
+
+    select, input[type="number"], input[type="text"] {
+      padding: 4px 7px; border: 1px solid var(--border-strong);
+      border-radius: var(--radius); background: #fff; color: var(--text-main);
+    }
+
+    /* 主工作区 + 可拖拽分隔条 */
+    .workspace { display: flex; flex: 1; min-height: 0; overflow: hidden; }
+    .resizer {
+      width: 6px; flex-shrink: 0; background: var(--bg-app);
+      border-left: 1px solid var(--border); border-right: 1px solid var(--border);
+      cursor: col-resize; position: relative; transition: background 0.15s; z-index: 10;
+    }
+    .resizer:hover, .resizer.dragging { background: #bfdbfe; border-color: var(--primary); }
+    .resizer::after {
+      content: ""; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 2px; height: 28px; border-radius: 2px; background: #94a3b8;
+    }
+    .resizer:hover::after, .resizer.dragging::after { background: var(--primary); }
+
+    /* 左侧控制栏 */
+    .sidebar-left {
+      width: 278px; min-width: 225px; max-width: 440px; flex-shrink: 0;
+      background: var(--bg-panel); display: flex; flex-direction: column;
+      overflow-y: auto; padding: 10px; gap: 10px;
+    }
+    .panel-section {
+      border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 9px 10px; background: var(--bg-subtle);
+    }
+    .panel-section.stat-theme { border-color: #99f6e4; background: var(--stat-soft); }
+    .panel-section.calc-theme { border-color: #ddd6fe; background: var(--calc-soft); }
+    .panel-title {
+      font-size: 12px; font-weight: 700; color: var(--text-muted);
+      letter-spacing: 0.02em; margin-bottom: 7px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+
+    /* 顶层 3 大模式切换：编辑 / 统计 / 计算 */
+    .workmode-tabs {
+      display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0;
+      border: 1px solid var(--border-strong); border-radius: var(--radius); overflow: hidden;
+      margin-bottom: 8px;
+    }
+    .workmode-tab {
+      padding: 6px 2px; border: none; background: #fff; color: var(--text-muted);
+      font-size: 12px; font-weight: 600; cursor: pointer; text-align: center;
+    }
+    .workmode-tab.active-edit { background: var(--primary); color: #fff; }
+    .workmode-tab.active-stat { background: var(--stat-color); color: #fff; }
+    .workmode-tab.active-calc { background: var(--calc-color); color: #fff; }
+
+    .mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    .mode-btn { justify-content: center; padding: 6px 4px; text-align: center; font-size: 12px; }
+    .field-row {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 6px; margin-top: 6px;
+    }
+    .field-row label { color: var(--text-main); font-size: 12px; white-space: nowrap; }
+    .field-row select, .field-row input[type="number"], .field-row input[type="text"] { width: 132px; min-width: 0; }
+    .range-wrap { margin-top: 7px; }
+    .range-header { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 3px; }
+    .range-wrap input[type="range"] { width: 100%; accent-color: var(--primary); }
+    .checkbox-row {
+      display: flex; align-items: center; gap: 6px; margin-top: 6px;
+      font-size: 12px; cursor: pointer; user-select: none;
+    }
+    .hint-box {
+      font-size: 11.5px; line-height: 1.5; color: var(--text-muted);
+      background: #fff; border: 1px dashed var(--border-strong);
+      border-radius: var(--radius); padding: 7px 8px; margin-top: 7px;
+    }
+    .metric-card {
+      background: #fff; border: 1px solid #ddd6fe; border-radius: var(--radius);
+      padding: 8px 9px; margin-top: 8px; font-family: var(--font-mono); font-size: 12px;
+      line-height: 1.6;
+    }
+    .metric-card .big-val { font-size: 14px; font-weight: 700; color: var(--calc-color); }
+
+    /* 曲线与 σ 保存库列表 */
+    .series-list {
+      display: flex; flex-direction: column; gap: 4px;
+      max-height: 150px; overflow-y: auto; margin-top: 7px;
+    }
+    .series-item {
+      display: flex; align-items: center; gap: 6px;
+      padding: 5px 7px; border: 1px solid var(--border); border-radius: 5px;
+      background: #fff; cursor: pointer; font-size: 12px;
+    }
+    .series-item:hover { border-color: #94a3b8; }
+    .series-item.active { border-color: var(--primary); background: var(--primary-soft); font-weight: 600; }
+    .series-item.sigma-active { border-color: var(--calc-color); background: var(--calc-soft); font-weight: 600; }
+    .series-swatch { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .series-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .series-badge {
+      font-size: 10.5px; padding: 0 5px; border-radius: 999px;
+      background: var(--mod-bg); color: var(--mod-text); font-weight: 600; flex-shrink: 0;
+    }
+
+    /* 中间画布 */
+    .canvas-area { flex: 1; min-width: 240px; display: flex; flex-direction: column; position: relative; background: #fff; }
+    .canvas-subbar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 5px 12px; background: var(--bg-subtle); border-bottom: 1px solid var(--border);
+      font-size: 12px; color: var(--text-muted); gap: 8px; flex-wrap: wrap;
+    }
+    .coord-readout { font-family: var(--font-mono); color: var(--text-main); font-size: 12px; }
+    .canvas-wrap { flex: 1; position: relative; min-height: 0; overflow: hidden; }
+    #plotCanvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+    .drop-overlay {
+      position: absolute; inset: 0; background: rgba(37, 99, 235, 0.08);
+      border: 2px dashed var(--primary); display: none;
+      align-items: center; justify-content: center; font-size: 16px; font-weight: 600;
+      color: var(--primary); pointer-events: none; z-index: 20;
+    }
+    .drop-overlay.visible { display: flex; }
+
+    /* 右侧实时数据表（4 标签：曲线数据 / 峰统计 / σ 计算 / LOD 计算） */
+    .sidebar-right {
+      width: 480px; min-width: 270px; max-width: 78vw; flex-shrink: 0;
+      background: var(--bg-panel); display: flex; flex-direction: column; min-height: 0;
+    }
+    .sidebar-right.collapsed { display: none; }
+    .table-header-bar {
+      padding: 6px 10px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 6px; background: var(--bg-subtle); flex-wrap: wrap;
+    }
+    .seg-tabs {
+      display: inline-flex; border: 1px solid var(--border-strong); border-radius: 5px; overflow: hidden;
+    }
+    .seg-tab {
+      padding: 3px 8px; font-size: 11.5px; border: none; background: #fff;
+      color: var(--text-muted); cursor: pointer; font-weight: 500;
+    }
+    .seg-tab.active { background: var(--primary); color: #fff; font-weight: 600; }
+    .seg-tab.active-stat { background: var(--stat-color); color: #fff; font-weight: 600; }
+    .seg-tab.active-calc { background: var(--calc-color); color: #fff; font-weight: 600; }
+
+    .table-scroll { flex: 1; overflow: auto; min-height: 0; }
+    table.data-table {
+      width: max-content; min-width: 100%; border-collapse: collapse;
+      font-family: var(--font-mono); font-size: 11.5px;
+    }
+    table.data-table thead th {
+      position: sticky; background: #eef2f7;
+      border-bottom: 1px solid var(--border-strong); border-right: 1px solid #cbd5e1;
+      padding: 4px 7px; text-align: center; font-weight: 600; color: var(--text-main);
+      white-space: nowrap; user-select: none;
+    }
+    table.data-table thead tr.row-group th { top: 0; z-index: 4; font-size: 11.5px; height: 26px; cursor: pointer; }
+    table.data-table thead tr.row-sub th { top: 26px; z-index: 3; font-size: 11px; height: 24px; cursor: pointer; }
+    table.data-table thead tr.row-single th { top: 0; z-index: 4; font-size: 11.5px; height: 28px; cursor: pointer; }
+    table.data-table thead th:hover { filter: brightness(0.95); }
+
+    table.data-table th.th-idx, table.data-table td.td-idx {
+      position: sticky; left: 0; width: 42px; text-align: center;
+      border-right: 2px solid var(--border-strong);
+    }
+    table.data-table th.th-idx { z-index: 5 !important; background: #e2e8f0; cursor: pointer; }
+    table.data-table td.td-idx { z-index: 1; background: #f8fafc; color: var(--text-muted); }
+
+    table.data-table th.th-orig { background: var(--orig-head); color: #334155; }
+    table.data-table th.th-edit { background: var(--edit-head); color: #1e40af; }
+    table.data-table th.th-group-active { background: #1d4ed8 !important; color: #fff !important; }
+    table.data-table th.col-selected { background: #2563eb !important; color: #fff !important; }
+
+    table.data-table td {
+      padding: 3px 7px; border-bottom: 1px solid #e9eef5; border-right: 1px solid #eef2f7;
+      text-align: right; white-space: nowrap; user-select: text;
+    }
+    table.data-table td.td-orig { background: var(--orig-bg); color: #475569; }
+    table.data-table td.td-edit { background: var(--edit-bg); color: #0f172a; cursor: text; }
+    table.data-table td.td-edit:hover { outline: 1px solid var(--primary); outline-offset: -1px; }
+    table.data-table td.col-selected { background: #eff6ff !important; }
+    table.data-table td.cell-modified { background: var(--mod-bg) !important; color: var(--mod-text) !important; font-weight: 600; }
+    table.data-table tr.stat-row-editing td { background: #ccfbf1 !important; }
+    table.data-table tr.summary-row td { background: #f5f3ff !important; color: #4c1d95; font-weight: 600; border-top: 1.5px solid #c4b5fd; }
+    table.data-table input.cell-input {
+      width: 92px; padding: 2px 4px; font-family: var(--font-mono); font-size: 11.5px;
+      border: 1px solid var(--border-strong); border-radius: 3px; text-align: right;
+    }
+
+    table.data-table .sep-group-left { border-left: 2px solid #94a3b8 !important; }
+    table.data-table .sep-orig-edit { border-left: 1.5px dashed #93c5fd !important; }
+
+    .statusbar {
+      padding: 4px 12px; background: var(--bg-panel); border-top: 1px solid var(--border);
+      font-size: 11.5px; color: var(--text-muted);
+      display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; gap: 10px;
+    }
+
+    /* 模态框 */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45);
+      display: none; align-items: center; justify-content: center; z-index: 80;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      width: min(760px, 94vw); background: #fff; border-radius: 8px;
+      box-shadow: 0 18px 40px rgba(15, 23, 42, 0.2); padding: 16px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .modal-card.narrow { width: min(430px, 92vw); }
+    .modal-card h3 { font-size: 15px; }
+    .modal-card textarea {
+      width: 100%; height: 260px; font-family: var(--font-mono); font-size: 12px;
+      padding: 8px; border: 1px solid var(--border-strong); border-radius: var(--radius);
+      resize: vertical; white-space: pre; overflow: auto;
+    }
+    .radio-card {
+      display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px;
+      border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer;
+    }
+    .radio-card:hover { background: var(--bg-subtle); border-color: #94a3b8; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <!-- =========================================================================
+       SECTION 2: DOM LAYOUT
+       ========================================================================= -->
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span>WK-DataProc</span>
+        <span class="ver">v4.0</span>
+      </div>
+
+      <div class="toolbar-group">
+        <input type="file" id="fileInput" accept=".csv,.txt,.tsv,.dat" hidden />
+        <input type="file" id="sigmaJsonInput" accept=".json" hidden />
+
+        <div class="dropdown" id="ddImport">
+          <button class="btn btn-primary" data-dd="ddImport">导入数据 ▾</button>
+          <div class="dropdown-menu left-align">
+            <button class="dropdown-item" id="miImportFile">导入文件 (CSV / TXT / TSV)</button>
+            <button class="dropdown-item" id="miOpenPaste">粘贴数据 (Excel / Origin)</button>
+            <div class="dropdown-sep"></div>
+            <button class="dropdown-item" id="miLoadDemo">加载内置多组示例曲线</button>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+        <button class="btn" id="btnUndo" disabled title="撤销上一步操作 (Ctrl+Z)">撤销</button>
+        <button class="btn" id="btnRedo" disabled title="恢复已撤销的操作 (Ctrl+Y)">恢复</button>
+        <button class="btn btn-danger" id="btnResetData" disabled title="将当前编辑曲线还原为原始 XY">还原当前曲线</button>
+        <div class="divider"></div>
+
+        <div class="dropdown" id="ddExport">
+          <button class="btn btn-primary" id="btnExportMenu" data-dd="ddExport" disabled>导出为 ▾</button>
+          <div class="dropdown-menu">
+            <button class="dropdown-item" id="miExportXlsx">Excel 文件 (.xlsx)...</button>
+            <button class="dropdown-item" id="miExportCsv">CSV 文件 (.csv)...</button>
+            <button class="dropdown-item" id="miExportTxt">TXT 文件 (.txt)...</button>
+            <div class="dropdown-sep"></div>
+            <button class="dropdown-item" id="miCopyAllEdited">快速复制全部修改后数据</button>
+            <button class="dropdown-item" id="miCopyActiveXY">快速复制当前曲线 (改X+改Y)</button>
+          </div>
+        </div>
+
+        <button class="btn" id="btnToggleTable" title="展开/收起右侧实时数据表">收起数据表</button>
+        <button class="btn btn-calc" id="btnInstallPwa" style="display:none;" title="安装为桌面独立应用程序（支持离线使用与自动更新）">安装应用</button>
+      </div>
+    </header>
+
+    <div class="workspace" id="workspace">
+      <!-- 左侧控制栏 -->
+      <aside class="sidebar-left" id="sidebarLeft">
+        <div class="panel-section">
+          <div class="panel-title">
+            <span>1. 多曲线与列结构</span>
+            <span id="seriesCountBadge" style="font-weight:500;">0 条</span>
+          </div>
+          <div class="field-row">
+            <label for="selLayoutMode">列排布</label>
+            <select id="selLayoutMode">
+              <option value="xyxy">成对 XY (XYXY...)</option>
+              <option value="xyyy">共享 X (XYYY...)</option>
+              <option value="manual">手动指定单组</option>
+            </select>
+          </div>
+          <div id="manualColBox" style="display:none;">
+            <div class="field-row"><label for="selXCol">X 轴列</label><select id="selXCol"></select></div>
+            <div class="field-row"><label for="selYCol">Y 轴列</label><select id="selYCol"></select></div>
+          </div>
+          <div id="seriesListBox">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:7px;">
+              <span style="font-size:11px; color:var(--text-muted);">点选切换目标，勾选控制显隐</span>
+              <button class="btn btn-sm" id="btnShowAllSeries">全显</button>
+            </div>
+            <div class="series-list" id="seriesList"></div>
+          </div>
+        </div>
+
+        <!-- 2. 顶层 3 大工作模式：编辑 / 统计 / 计算 -->
+        <div class="panel-section" id="panelWorkMode">
+          <div class="workmode-tabs">
+            <button class="workmode-tab active-edit" id="tabEditGroup">编辑模式</button>
+            <button class="workmode-tab" id="tabStatGroup">统计模式</button>
+            <button class="workmode-tab" id="tabCalcGroup">计算模式</button>
+          </div>
+
+          <div id="editModesGrid" class="mode-grid">
+            <button class="btn mode-btn btn-active" data-mode="erase">框选抹峰</button>
+            <button class="btn mode-btn" data-mode="smooth">框选平滑</button>
+            <button class="btn mode-btn" data-mode="peakshift">单峰挪位</button>
+            <button class="btn mode-btn" data-mode="move">整体平移</button>
+            <button class="btn mode-btn" data-mode="brush">局部推拉</button>
+            <button class="btn mode-btn" data-mode="point">单点拖拽</button>
+            <button class="btn mode-btn" data-mode="pan" style="grid-column:span 2;">平移视图</button>
+          </div>
+
+          <div id="statModesGrid" class="mode-grid" style="display:none;">
+            <button class="btn mode-btn" data-mode="stat_box">框选寻峰</button>
+            <button class="btn mode-btn" data-mode="stat_pick">手动选点</button>
+          </div>
+
+          <div id="calcModesGrid" class="mode-grid" style="display:none;">
+            <button class="btn mode-btn" data-mode="calc_sigma">计算 σ</button>
+            <button class="btn mode-btn" data-mode="calc_lod">LOD 计算</button>
+          </div>
+
+          <div class="hint-box" id="modeHint"></div>
+        </div>
+
+        <!-- 编辑参数面板群 -->
+        <div class="panel-section" id="panelEraseOpts">
+          <div class="panel-title"><span>抹峰参数</span></div>
+          <div class="field-row">
+            <label for="selInterp">插值方式</label>
+            <select id="selInterp">
+              <option value="hermite">三次样条（平滑过渡）</option>
+              <option value="linear">线性连接（稳健直线）</option>
+              <option value="poly2">局部二次基线拟合</option>
+            </select>
+          </div>
+          <div class="field-row"><label for="numAnchorSpan">两侧参考点数</label><input type="number" id="numAnchorSpan" min="2" max="50" value="6" /></div>
+          <label class="checkbox-row"><input type="checkbox" id="chkKeepNoise" /><span>叠回邻近段微量本底波动</span></label>
+        </div>
+
+        <div class="panel-section" id="panelSmoothOpts" style="display:none;">
+          <div class="panel-title"><span>框选平滑参数（XY矩形）</span></div>
+          <div class="field-row">
+            <label for="selSmoothMethod">平滑算法</label>
+            <select id="selSmoothMethod">
+              <option value="gaussian">高斯加权（圆润尖角·推荐）</option>
+              <option value="moving">移动平均（拉顺曲折）</option>
+              <option value="sg">Savitzky-Golay（保峰高）</option>
+            </select>
+          </div>
+          <div class="range-wrap">
+            <div class="range-header"><span>平滑窗口（奇数点）</span><strong id="lblSmoothWin">9</strong></div>
+            <input type="range" id="rngSmoothWin" min="3" max="31" step="2" value="9" />
+          </div>
+          <div class="field-row"><label for="numSmoothIter">平滑次数</label><input type="number" id="numSmoothIter" min="1" max="10" value="3" /></div>
+        </div>
+
+        <div class="panel-section" id="panelPeakShiftOpts" style="display:none;">
+          <div class="panel-title"><span>单峰挪位（曲线不断开）</span></div>
+          <div class="field-row">
+            <label for="selPeakBase">原位基线</label>
+            <select id="selPeakBase">
+              <option value="linear">线性基线（稳健）</option>
+              <option value="hermite">三次样条基线</option>
+            </select>
+          </div>
+          <div class="field-row"><label for="numPeakShiftX">精确位移 ΔX</label><input type="number" id="numPeakShiftX" step="any" value="0" /></div>
+          <div class="field-row" style="margin-top:8px;">
+            <button class="btn btn-sm btn-primary" id="btnApplyPeakShift" disabled style="flex:1;justify-content:center;">应用精确位移</button>
+            <button class="btn btn-sm" id="btnClearPeakSel" disabled>清除选区</button>
+          </div>
+        </div>
+
+        <div class="panel-section" id="panelMoveOpts" style="display:none;">
+          <div class="panel-title"><span>整体平移参数</span></div>
+          <div class="field-row">
+            <label for="selMoveAxis">拖动方向</label>
+            <select id="selMoveAxis">
+              <option value="both">上下左右自由移动</option>
+              <option value="x">仅左右移动 (X)</option>
+              <option value="y">仅上下移动 (Y)</option>
+            </select>
+          </div>
+          <div class="field-row"><label for="numMoveDx">精确 ΔX</label><input type="number" id="numMoveDx" step="any" value="0" /></div>
+          <div class="field-row"><label for="numMoveDy">精确 ΔY</label><input type="number" id="numMoveDy" step="any" value="0" /></div>
+          <div class="field-row" style="margin-top:8px;">
+            <button class="btn btn-sm btn-primary" id="btnApplyMove" style="width:100%;justify-content:center;">应用精确平移</button>
+          </div>
+        </div>
+
+        <div class="panel-section" id="panelBrushOpts" style="display:none;">
+          <div class="panel-title"><span>推拉笔刷参数</span></div>
+          <div class="range-wrap">
+            <div class="range-header"><span>影响半径（点数）</span><strong id="lblBrushRadius">12</strong></div>
+            <input type="range" id="rngBrushRadius" min="2" max="80" value="12" />
+          </div>
+          <div class="field-row">
+            <label for="selBrushKernel">权重核</label>
+            <select id="selBrushKernel">
+              <option value="gaussian">高斯钟形（推荐）</option>
+              <option value="cosine">余弦平滑</option>
+              <option value="linear">三角线性</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 统计模式参数 -->
+        <div class="panel-section stat-theme" id="panelStatOpts" style="display:none;">
+          <div class="panel-title" style="color:var(--stat-color);"><span>寻峰统计设置</span></div>
+          <div class="field-row"><label for="txtPeakGroupName">峰组名称</label><input type="text" id="txtPeakGroupName" placeholder="自动: 峰1" /></div>
+          <label class="checkbox-row"><input type="checkbox" id="chkStatAllVisible" checked /><span>框选时同时统计所有可见曲线</span></label>
+          <label class="checkbox-row"><input type="checkbox" id="chkShowPeakMarkers" checked /><span>在图中标注统计峰点</span></label>
+          <div class="field-row" style="margin-top:8px;">
+            <button class="btn btn-sm btn-danger" id="btnClearAllStats" style="width:100%;justify-content:center;">清空全部统计记录</button>
+          </div>
+        </div>
+
+        <!-- 计算模式：计算 σ 面板 -->
+        <div class="panel-section calc-theme" id="panelCalcSigma" style="display:none;">
+          <div class="panel-title" style="color:var(--calc-color);"><span>空白标准偏差 σ 计算</span></div>
+          <div class="field-row">
+            <label for="selSigmaPickMode">取数方式</label>
+            <select id="selSigmaPickMode">
+              <option value="box_max">框选区间取最高点</option>
+              <option value="click_x">点击定电位取全部曲线</option>
+              <option value="click_pt">逐点手动点击取点</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <label for="txtSigmaUnit">Y 轴单位</label>
+            <input type="text" id="txtSigmaUnit" value="A" placeholder="如 A / uA" />
+          </div>
+          <div class="metric-card" id="sigmaLiveCard">
+            <div>样本数 N: <strong>0</strong></div>
+            <div>均值 ȳ: --</div>
+            <div>标准偏差 σ: <span class="big-val">--</span></div>
+          </div>
+          <div class="field-row" style="margin-top:8px;">
+            <button class="btn btn-sm btn-calc" id="btnSaveSigma" disabled style="flex:1;justify-content:center;">命名并保存 σ</button>
+            <button class="btn btn-sm" id="btnClearSigmaPts">清空点</button>
+          </div>
+
+          <div class="panel-title" style="margin-top:12px; margin-bottom:4px; color:var(--calc-color);">
+            <span>已保存 σ 库</span>
+            <span style="display:flex; gap:4px;">
+              <button class="btn btn-xs" id="btnExportSigmaJson" title="备份保存库为 JSON">备份</button>
+              <button class="btn btn-xs" id="btnImportSigmaJson" title="导入 JSON 备份">导入</button>
+            </span>
+          </div>
+          <div class="series-list" id="savedSigmaList"></div>
+        </div>
+
+        <!-- 计算模式：LOD 计算面板 -->
+        <div class="panel-section calc-theme" id="panelCalcLod" style="display:none;">
+          <div class="panel-title" style="color:var(--calc-color);"><span>LOD 拟合与计算</span></div>
+          <div style="display:flex; gap:5px; flex-wrap:wrap;">
+            <button class="btn btn-sm btn-calc" id="btnImportFromStats" style="flex:1;justify-content:center;">从峰统计导入 Y</button>
+            <button class="btn btn-sm" id="btnPasteLodData">粘贴 C,Y</button>
+          </div>
+          <div class="field-row" style="margin-top:8px;">
+            <label for="selLodSigma">选择已存 σ</label>
+            <select id="selLodSigma"></select>
+          </div>
+          <div class="field-row">
+            <label for="numLodManualSigma">当前 σ 值</label>
+            <input type="number" id="numLodManualSigma" step="any" placeholder="手填或选已存" />
+          </div>
+          <div class="field-row">
+            <label for="selLodFactor">判据系数</label>
+            <select id="selLodFactor">
+              <option value="3">3σ / S (IUPAC S/N=3)</option>
+              <option value="3.3">3.3σ / S (ICH)</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <label for="txtConcUnit">浓度 C 单位</label>
+            <input type="text" id="txtConcUnit" value="μM" placeholder="如 μM / nM" />
+          </div>
+          <div class="metric-card" id="lodLiveCard">
+            <div>拟合方程: --</div>
+            <div>斜率 S: -- | R²: --</div>
+            <div>LOD: <span class="big-val">--</span></div>
+            <div>LOQ (10σ/S): --</div>
+          </div>
+          <div class="field-row" style="margin-top:8px;">
+            <button class="btn btn-sm btn-primary" id="btnCopyLodSummary" style="width:100%;justify-content:center;">复制拟合方程与 LOD 结论</button>
+          </div>
+        </div>
+
+        <!-- 3. 视图选项 -->
+        <div class="panel-section">
+          <div class="panel-title"><span>3. 视图与对比</span></div>
+          <label class="checkbox-row"><input type="checkbox" id="chkShowOrig" checked /><span>当前曲线原始虚线对照</span></label>
+          <label class="checkbox-row"><input type="checkbox" id="chkShowPoints" /><span>显示当前曲线所有数据点</span></label>
+          <label class="checkbox-row"><input type="checkbox" id="chkHighlightMod" checked /><span>高亮已修改数据点</span></label>
+          <label class="checkbox-row"><input type="checkbox" id="chkZoomXOnly" /><span>滚轮仅缩放 X 轴</span></label>
+          <div class="field-row" style="margin-top:9px;">
+            <button class="btn" id="btnResetView" style="width:100%; justify-content:center;">重置视图 / 适应窗口</button>
+          </div>
+        </div>
+      </aside>
+
+      <div class="resizer" id="resizerLeft" title="左右拖动调整控制栏宽度"></div>
+
+      <!-- 中间画布（曲线视图 / LOD 散点拟合视图自动切换） -->
+      <main class="canvas-area" id="dropZone">
+        <div class="canvas-subbar">
+          <div class="coord-readout" id="coordReadout">光标: -- | 最近点: --</div>
+          <div id="canvasSubHint">滚轮缩放 · 右键/空格平移视图 · Ctrl+Z 撤销 · Ctrl+Y 恢复</div>
+        </div>
+        <div class="canvas-wrap" id="canvasWrap">
+          <canvas id="plotCanvas"></canvas>
+          <div class="drop-overlay" id="dropOverlay">释放文件以导入曲线数据</div>
+        </div>
+      </main>
+
+      <div class="resizer" id="resizerRight" title="左右拖动调整实时数据表宽度"></div>
+
+      <!-- 右侧实时数据表（4 标签：曲线数据 / 峰统计 / σ 计算 / LOD 计算） -->
+      <aside class="sidebar-right" id="sidebarRight">
+        <div class="table-header-bar">
+          <div class="seg-tabs">
+            <button class="seg-tab active" id="tabDataTable" data-rtab="data">曲线数据</button>
+            <button class="seg-tab" id="tabStatTable" data-rtab="stats">峰统计(0)</button>
+            <button class="seg-tab" id="tabSigmaTable" data-rtab="sigma">σ计算(0)</button>
+            <button class="seg-tab" id="tabLodTable" data-rtab="lod">LOD(0)</button>
+          </div>
+          <span style="font-size:11.5px; color:var(--text-muted);" id="tableStats">0 行</span>
+        </div>
+
+        <!-- 曲线数据表控制条 -->
+        <div class="table-header-bar" id="dataTableControls" style="padding:4px 10px; background:#fff;">
+          <div style="display:flex; align-items:center; gap:9px; flex-wrap:wrap;">
+            <label class="checkbox-row" style="margin:0;"><input type="checkbox" id="chkShowOrigCols" checked /><span>显示原始</span></label>
+            <label class="checkbox-row" style="margin:0;"><input type="checkbox" id="chkShowEditCols" checked /><span>显示修改</span></label>
+            <label class="checkbox-row" style="margin:0;"><input type="checkbox" id="chkOnlyModified" /><span>仅变动行</span></label>
+          </div>
+          <span style="font-size:11px; color:var(--text-muted);">Ctrl多选列 · 右键表头复制</span>
+        </div>
+
+        <!-- 峰统计表控制条 -->
+        <div class="table-header-bar" id="statTableControls" style="padding:4px 10px; background:var(--stat-soft); display:none;">
+          <span style="font-size:11.5px; color:var(--stat-color);">按曲线顺序记录 · 右键表头可复制选中列</span>
+          <button class="btn btn-xs" id="btnCopyStatTable">复制整表</button>
+        </div>
+
+        <!-- σ 计算表控制条 -->
+        <div class="table-header-bar" id="sigmaTableControls" style="padding:4px 10px; background:var(--calc-soft); display:none;">
+          <span style="font-size:11.5px; color:var(--calc-color);">空白样本点与 σ 实时汇总 · 右键表头可复制</span>
+          <button class="btn btn-xs" id="btnCopySigmaTable">复制 σ 表</button>
+        </div>
+
+        <!-- LOD 计算表控制条 -->
+        <div class="table-header-bar" id="lodTableControls" style="padding:4px 10px; background:var(--calc-soft); display:none;">
+          <span style="font-size:11.5px; color:var(--calc-color);">勾选参与拟合的点，直接修改 C 或 Y 实时重算</span>
+          <span style="display:flex; gap:4px;">
+            <button class="btn btn-xs" id="btnAddLodRow">+加行</button>
+            <button class="btn btn-xs" id="btnCopyLodTable">复制 LOD 表</button>
+          </span>
+        </div>
+
+        <div class="table-scroll" id="tableScroll">
+          <table class="data-table">
+            <thead id="dataTableHead"></thead>
+            <tbody id="dataTableBody"></tbody>
+          </table>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="statusbar">
+      <span id="statusMsg">WK-DataProc v4.0 就绪：支持曲线编辑、寻峰统计、空白 σ 保存库与 LOD 自动线性拟合。</span>
+      <span id="fileInfo">未加载文件</span>
+    </footer>
+  </div>
+
+  <!-- 仿 Excel 表头右键菜单 -->
+  <div class="ctx-menu" id="colCtxMenu">
+    <button class="dropdown-item" id="ctxCopyWithHeader">复制选中列（含表头）<span class="shortcut">Ctrl+C</span></button>
+    <button class="dropdown-item" id="ctxCopyValuesOnly">复制选中列（仅数值）</button>
+    <div class="dropdown-sep" id="ctxEditSep"></div>
+    <button class="dropdown-item" id="ctxPasteCol">粘贴覆盖到选中修改列</button>
+    <button class="dropdown-item" id="ctxCutResetCol">剪切（复制并还原为原始值）</button>
+    <div class="dropdown-sep"></div>
+    <button class="dropdown-item" id="ctxSelectGroup">选中该组全部可见列</button>
+    <button class="dropdown-item" id="ctxSelectAllCols">全选所有列</button>
+    <button class="dropdown-item" id="ctxClearSel">取消选区</button>
+  </div>
+
+  <!-- 粘贴数据弹窗 -->
+  <div class="modal-backdrop" id="pasteModal">
+    <div class="modal-card">
+      <h3 id="pasteModalTitle">粘贴数据（支持 Excel / Origin 多行表头与多组 XY 列）</h3>
+      <div id="pasteModalHint" style="font-size:12px; color:var(--text-muted);">
+        自动保留顶部多行表头与每列的小数位数/科学计数法格式，并自动识别成对 XY 或共享 X。
+      </div>
+      <textarea id="pasteTextarea" wrap="off" placeholder="直接在此按 Ctrl+V 粘贴..."></textarea>
+      <div class="modal-actions">
+        <button class="btn" id="btnCancelPaste">取消</button>
+        <button class="btn btn-primary" id="btnConfirmPaste">导入粘贴数据</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 导出选项弹窗（选格式后再选数据范围 + 统计/σ/LOD 附加表） -->
+  <div class="modal-backdrop" id="exportModal">
+    <div class="modal-card narrow">
+      <h3 id="exportModalTitle">导出选项</h3>
+      <div style="display:flex; flex-direction:column; gap:7px;">
+        <label class="radio-card">
+          <input type="radio" name="exportScope" value="edited" checked style="margin-top:2px;" />
+          <div><strong>仅导出修改后数据</strong><div style="font-size:11.5px; color:var(--text-muted);">保持原表多行表头结构，输出修改后的 XY</div></div>
+        </label>
+        <label class="radio-card">
+          <input type="radio" name="exportScope" value="original" style="margin-top:2px;" />
+          <div><strong>仅导出原始数据</strong><div style="font-size:11.5px; color:var(--text-muted);">原样导出导入时的原始 XY 数据</div></div>
+        </label>
+        <label class="radio-card">
+          <input type="radio" name="exportScope" value="both" style="margin-top:2px;" />
+          <div><strong>全部导出（原 XY + 改 XY 并排对比）</strong><div style="font-size:11.5px; color:var(--text-muted);">每组并排 4 列，便于对照</div></div>
+        </label>
+      </div>
+      <div style="border-top:1px solid var(--border); padding-top:6px; display:flex; flex-direction:column; gap:4px;">
+        <label class="checkbox-row" id="rowExpStats" style="margin:0;"><input type="checkbox" id="chkExpStats" checked /><span id="lblExpStats">包含峰统计表</span></label>
+        <label class="checkbox-row" id="rowExpSigma" style="margin:0;"><input type="checkbox" id="chkExpSigma" checked /><span id="lblExpSigma">包含 σ 计算表与保存库</span></label>
+        <label class="checkbox-row" id="rowExpLod" style="margin:0;"><input type="checkbox" id="chkExpLod" checked /><span id="lblExpLod">包含 LOD 校准拟合表与结果</span></label>
+      </div>
+      <div class="modal-actions">
+        <button class="btn" id="btnCancelExport">取消</button>
+        <button class="btn btn-primary" id="btnConfirmExport">确认导出</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* =========================================================================
+       SECTION 3: STATE & HISTORY (WK-DataProc v4.0 + localStorage 持久化 σ 库)
+       ========================================================================= */
+    const MAX_HISTORY = 50;
+    const SIGMA_STORAGE_KEY = 'WK_DataProc_SavedSigmas_v1';
+    const PALETTE = [
+      '#2563eb', '#dc2626', '#059669', '#9333ea',
+      '#d97706', '#0891b2', '#be185d', '#4f46e5',
+      '#15803d', '#b45309', '#0f766e', '#7c2d12'
+    ];
+
+    function loadSavedSigmasFromStorage() {
+      try {
+        const raw = localStorage.getItem(SIGMA_STORAGE_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+      } catch { return []; }
+    }
+    function persistSavedSigmas() {
+      try { localStorage.setItem(SIGMA_STORAGE_KEY, JSON.stringify(AppState.savedSigmas)); } catch {}
+    }
+
+    const AppState = {
+      fileName: '',
+      headerRows: [], colNames: [], colGroups: [], colFormats: [],
+      rawRows: [], numericCols: [],
+
+      layoutMode: 'xyxy',
+      series: [],
+      activeSeriesIdx: 0,
+      manualXCol: 0, manualYCol: 1,
+
+      // 顶层工作大类与子模式
+      workGroup: 'edit',    // 'edit' | 'stat' | 'calc'
+      mode: 'erase',        // edit: erase|smooth|peakshift|move|brush|point|pan
+                            // stat: stat_box|stat_pick
+                            // calc: calc_sigma|calc_lod
+
+      // 编辑参数
+      interpMethod: 'hermite', anchorSpan: 6, keepNoise: false,
+      smoothMethod: 'gaussian', smoothWindow: 9, smoothIter: 3,
+      peakBaseMethod: 'linear', moveAxis: 'both',
+      brushRadius: 12, brushKernel: 'gaussian',
+      peakSelection: null,
+
+      // 统计模式状态
+      statAllVisible: true, showPeakMarkers: true,
+      peakGroupCounter: 1, peakUidCounter: 1,
+      peakStats: [],
+      editingStatUid: null,
+
+      // 计算模式 1：σ 空白标准偏差状态
+      sigmaPickMode: 'box_max', // 'box_max' | 'click_x' | 'click_pt'
+      sigmaUnit: 'A',
+      sigmaPoints: [],          // Array<{ uid, seriesIdx, seriesName, rowIdx, xVal, yVal, xStr, yStr }>
+      sigmaUidCounter: 1,
+      savedSigmas: loadSavedSigmasFromStorage(), // Array<{ id, name, sigma, mean, n, unit, createdAt }>
+
+      // 计算模式 2：LOD 校准曲线与拟合状态
+      lodRows: [],              // Array<{ uid, enabled, conc, yVal, yStr, source }>
+      lodUidCounter: 1,
+      lodSelectedSigmaId: '',
+      lodManualSigma: NaN,
+      lodFactor: 3,
+      lodConcUnit: 'μM',
+      lodFitResult: null,       // { slope, intercept, r2, n, lod, loq, sigmaUsed }
+
+      // 视图与右侧表格状态
+      showOrig: true, showPoints: false, highlightMod: true, zoomXOnly: false,
+      rightTab: 'data',         // 'data' | 'stats' | 'sigma' | 'lod'
+      showOrigCols: true, showEditCols: true, onlyModifiedRows: false,
+
+      tableCols: [],
+      selectedTableCols: new Set(),
+      lastClickedTableCol: -1,
+      ctxTargetTableCol: -1,
+      pasteTarget: 'main',      // 'main' | 'lod'
+      pendingExportFormat: 'xlsx',
+
+      view: { xMin: 0, xMax: 1, yMin: 0, yMax: 1 },
+      hoverIndex: -1, hoverSeriesIdx: -1,
+      mouseData: null, mousePx: null,
+      spaceDown: false, dragState: null, legendHitBoxes: [],
+
+      history: [], redoStack: []
+    };
+
+    const MODE_HINTS = {
+      erase:      '框选抹峰：按住左键横向框选尖峰区间，松手按两侧趋势平滑抹平。',
+      smooth:     '框选平滑：按住左键拉出 XY 二维矩形框，仅对框内曲线点实时平滑圆润，松手立即更新数据。',
+      peakshift:  '单峰挪位：第1步框选峰区间；第2步按住紫色选区左右拖动，峰平滑移位且整条曲线不断开。',
+      move:       '整体平移：按住画布上下左右拖动，整条曲线同步平移（支持锁定方向或精确输入）。',
+      brush:      '局部推拉：按住当前曲线上下拖动，影响半径内的点按平滑权重跟随形变。',
+      point:      '单点拖拽：靠近当前曲线某点按住左键上下拖动，仅修改该点 Y 值。',
+      pan:        '平移视图：左键拖动画布平移视角，滚轮缩放，双击重置视图。',
+      stat_box:   '框选寻峰：横向框选区间，自动按数据表顺序找出可见曲线最高峰 (X, Y) 并记录标注。',
+      stat_pick:  '手动选点：直接点击图上数据点记录 (X, Y)；也可在统计表点“重选”修改错误点。',
+      calc_sigma: '计算 σ：在空白曲线图上框选峰区间、点击固定电位或逐点取数，实时算样本标准偏差 σ 并命名永久保存。',
+      calc_lod:   'LOD 计算：从峰统计表一键导入或粘贴 (浓度C, 峰高Y)，勾选线性段自动画散点拟合直线得斜率 S，选用已存 σ 即得 LOD。'
+    };
+
+    function getRowCount() { return AppState.rawRows.length; }
+    function getActiveSeries() {
+      if (AppState.series.length === 0) return null;
+      return AppState.series[Math.max(0, Math.min(AppState.series.length - 1, AppState.activeSeriesIdx))];
+    }
+    function isValModified(orig, cur) {
+      if (Number.isNaN(orig) || Number.isNaN(cur)) return false;
+      return Math.abs(cur - orig) > Math.max(1, Math.abs(orig), Math.abs(cur)) * 1e-12;
+    }
+    function countSeriesModified(s) {
+      let c = 0;
+      for (let i = 0; i < s.origY.length; i++) if (isValModified(s.origX[i], s.curX[i]) || isValModified(s.origY[i], s.curY[i])) c++;
+      return c;
+    }
+
+    function pushHistory(label, seriesIdx = AppState.activeSeriesIdx) {
+      const s = AppState.series[seriesIdx]; if (!s) return;
+      AppState.history.push({ seriesIdx, xSnap: new Float64Array(s.curX), ySnap: new Float64Array(s.curY), label });
+      if (AppState.history.length > MAX_HISTORY) AppState.history.shift();
+      AppState.redoStack = [];
+      updateActionButtons();
+    }
+    function undo() {
+      if (AppState.history.length === 0) return;
+      const entry = AppState.history.pop(), s = AppState.series[entry.seriesIdx]; if (!s) return;
+      AppState.redoStack.push({ seriesIdx: entry.seriesIdx, xSnap: new Float64Array(s.curX), ySnap: new Float64Array(s.curY), label: entry.label });
+      s.curX = entry.xSnap; s.curY = entry.ySnap; AppState.activeSeriesIdx = entry.seriesIdx; s.visible = true;
+      setStatus(`已撤销：${entry.label}`); refreshAll();
+    }
+    function redo() {
+      if (AppState.redoStack.length === 0) return;
+      const entry = AppState.redoStack.pop(), s = AppState.series[entry.seriesIdx]; if (!s) return;
+      AppState.history.push({ seriesIdx: entry.seriesIdx, xSnap: new Float64Array(s.curX), ySnap: new Float64Array(s.curY), label: entry.label });
+      s.curX = entry.xSnap; s.curY = entry.ySnap; AppState.activeSeriesIdx = entry.seriesIdx; s.visible = true;
+      setStatus(`已恢复：${entry.label}`); refreshAll();
+    }
+
+    /* =========================================================================
+       SECTION 4: FORMAT PRESERVATION, PARSER & MULTI-SHEET EXPORTER
+       ========================================================================= */
+    function parseFormatSpec(str) {
+      if (!str) return null;
+      const s = str.trim();
+      const sci = s.match(/^[+-]?\d+(?:\.(\d+))?([eE])([+-]?)(\d+)$/);
+      if (sci) return { type: 'sci', decimals: sci[1] ? sci[1].length : 0, eChar: sci[2], expSignPlus: sci[3] === '+', expWidth: sci[4].length };
+      const fix = s.match(/^[+-]?\d+\.(\d+)$/);
+      if (fix) return { type: 'fixed', decimals: fix[1].length };
+      if (/^[+-]?\d+$/.test(s)) return { type: 'int', decimals: 0 };
+      return null;
+    }
+    function inferColumnFormat(rawRows, colIndex) {
+      const specs = [];
+      for (let r = 0; r < Math.min(rawRows.length, 40); r++) { const sp = parseFormatSpec(rawRows[r][colIndex]); if (sp) specs.push(sp); }
+      if (specs.length === 0) return { type: 'general', decimals: 5 };
+      const sciSpecs = specs.filter(s => s.type === 'sci');
+      if (sciSpecs.length >= specs.length * 0.4) return { ...sciSpecs[0], decimals: Math.max(...sciSpecs.map(s => s.decimals)) };
+      const fixSpecs = specs.filter(s => s.type === 'fixed');
+      if (fixSpecs.length > 0) return { type: 'fixed', decimals: Math.max(...fixSpecs.map(s => s.decimals)) };
+      return { type: 'int', decimals: 0 };
+    }
+    function formatLikeOriginal(val, origStr, colSpec) {
+      if (Number.isNaN(val) || !Number.isFinite(val)) return origStr ?? '';
+      const spec = parseFormatSpec(origStr) || colSpec || { type: 'general', decimals: 5 };
+      const cleanVal = Math.abs(val) < 1e-18 ? 0 : val;
+      if (spec.type === 'sci') {
+        const [mantissa, expPart] = cleanVal.toExponential(spec.decimals).split('e');
+        const expNum = Number(expPart);
+        return `${mantissa}${spec.eChar}${expNum < 0 ? '-' : '+'}${String(Math.abs(expNum)).padStart(spec.expWidth, '0')}`;
+      }
+      if (spec.type === 'fixed') return cleanVal.toFixed(spec.decimals);
+      if (spec.type === 'int') return Math.abs(cleanVal - Math.round(cleanVal)) < 1e-9 ? String(Math.round(cleanVal)) : Number(cleanVal.toPrecision(8)).toString();
+      return Number(cleanVal.toPrecision(8)).toString();
+    }
+    function getFormattedSeriesVal(s, row, axis) {
+      const origArr = axis === 'x' ? s.origX : s.origY, curArr = axis === 'x' ? s.curX : s.curY;
+      const colIdx = axis === 'x' ? s.xCol : s.yCol;
+      const origStr = colIdx >= 0 ? (AppState.rawRows[row][colIdx] ?? '') : String(row);
+      if (!isValModified(origArr[row], curArr[row])) return origStr;
+      return formatLikeOriginal(curArr[row], origStr, colIdx >= 0 ? AppState.colFormats[colIdx] : null);
+    }
+
+    function isNumericToken(t) { return t !== undefined && t !== null && t.trim() !== '' && !Number.isNaN(Number(t.trim())); }
+    function detectDelimiter(rawLines) {
+      const sample = rawLines.slice(Math.max(0, Math.min(rawLines.length - 1, 3)), Math.min(rawLines.length, 25));
+      const checkLines = sample.length > 0 ? sample : rawLines;
+      for (const sep of ['\t', ',', ';']) if (checkLines.filter(l => l.includes(sep)).length >= Math.max(1, checkLines.length * 0.5)) return sep;
+      return 'whitespace';
+    }
+    function splitLinePreserveEmpty(line, sep) {
+      return sep === 'whitespace' ? line.trim().split(/\s+/) : line.split(sep).map(s => s.trim().replace(/^"|"$/g, ''));
+    }
+    function isMostlyMonotonic(arr) {
+      let inc = 0, dec = 0, prev = NaN;
+      for (let i = 0; i < arr.length; i++) {
+        if (Number.isNaN(arr[i])) continue;
+        if (!Number.isNaN(prev)) { if (arr[i] > prev) inc++; else if (arr[i] < prev) dec++; }
+        prev = arr[i];
+      }
+      return (inc + dec) >= 4 && Math.max(inc, dec) / (inc + dec) >= 0.85;
+    }
+    function buildColumnMetadata(headerRows, colCount) {
+      const colGroups = Array(colCount).fill(''), colNames = Array(colCount).fill('');
+      if (headerRows.length === 0) { for (let c = 0; c < colCount; c++) colNames[c] = colCount === 1 ? 'Y' : `Col_${c + 1}`; return { colNames, colGroups }; }
+      const expandedRows = headerRows.map(row => {
+        const padded = Array.from({ length: colCount }, (_, c) => (row[c] || '').trim());
+        const nonEmpty = padded.filter(Boolean).length;
+        if (nonEmpty >= 2 && nonEmpty <= Math.ceil(colCount / 2)) { let last = ''; return padded.map(v => { if (v) last = v; return last; }); }
+        return padded;
+      });
+      const bottomRow = expandedRows[expandedRows.length - 1];
+      const groupRow = expandedRows.length >= 2 ? expandedRows[expandedRows.length - 2] : null;
+      const gNonEmptyOrig = headerRows.length >= 2 ? headerRows[headerRows.length - 2].filter(Boolean).length : 0;
+      for (let c = 0; c < colCount; c++) {
+        const g = (groupRow && gNonEmptyOrig >= 2) ? (groupRow[c] || '') : '', b = bottomRow[c] || '';
+        colGroups[c] = g; colNames[c] = (g && b && g !== b) ? `${g} · ${b}` : (b || g || `Col_${c + 1}`);
+      }
+      return { colNames, colGroups };
+    }
+    function autoDetectLayoutMode(colCount, numericCols, colNames) {
+      if (colCount <= 2) return 'xyyy';
+      if (colCount >= 4 && colCount % 2 === 0) {
+        let monoEven = 0; const pairs = colCount / 2;
+        for (let p = 0; p < pairs; p++) if (isMostlyMonotonic(numericCols[p * 2])) monoEven++;
+        const b0 = (colNames[0] || '').split(' · ').pop(), b2 = (colNames[2] || '').split(' · ').pop();
+        if (monoEven >= Math.ceil(pairs * 0.5) || (b0 && b0 === b2)) return 'xyxy';
+      }
+      return 'xyyy';
+    }
+    function makeIndexArray(n) { const a = new Float64Array(n); for (let i = 0; i < n; i++) a[i] = i; return a; }
+
+    function rebuildSeriesList() {
+      const colCount = AppState.colNames.length, n = getRowCount();
+      const prevVis = new Map(AppState.series.map(s => [s.yCol, s.visible]));
+      const list = [];
+      const mk = (id, name, xCol, yCol, ci) => {
+        const origX = xCol === -1 ? makeIndexArray(n) : AppState.numericCols[xCol], origY = AppState.numericCols[yCol];
+        return { id, name, xCol, yCol, color: PALETTE[ci % PALETTE.length], visible: prevVis.has(yCol) ? prevVis.get(yCol) : true, origX, origY, curX: new Float64Array(origX), curY: new Float64Array(origY) };
+      };
+      if (colCount > 0) {
+        if (AppState.layoutMode === 'xyxy' && colCount >= 2) {
+          for (let p = 0; p < Math.floor(colCount / 2); p++) {
+            const xCol = p * 2, yCol = p * 2 + 1;
+            list.push(mk(p, AppState.colGroups[yCol] || AppState.colGroups[xCol] || AppState.colNames[yCol] || `曲线 ${p + 1}`, xCol, yCol, p));
+          }
+        } else if (AppState.layoutMode === 'xyyy') {
+          if (colCount === 1) list.push(mk(0, AppState.colNames[0] || 'Y', -1, 0, 0));
+          else for (let c = 1; c < colCount; c++) list.push(mk(c - 1, AppState.colGroups[c] || AppState.colNames[c] || `Y${c}`, 0, c, c - 1));
+        } else {
+          const xCol = Math.max(-1, Math.min(colCount - 1, AppState.manualXCol)), yCol = Math.max(0, Math.min(colCount - 1, AppState.manualYCol));
+          list.push(mk(0, AppState.colNames[yCol] || `Col_${yCol + 1}`, xCol, yCol, 0));
+        }
+      }
+      AppState.series = list; AppState.activeSeriesIdx = 0; AppState.peakSelection = null;
+      AppState.peakStats = []; AppState.peakGroupCounter = 1; AppState.editingStatUid = null;
+      AppState.sigmaPoints = []; AppState.selectedTableCols.clear();
+      AppState.history = []; AppState.redoStack = [];
+      dom.selLayoutMode.value = AppState.layoutMode;
+      dom.manualColBox.style.display = AppState.layoutMode === 'manual' ? '' : 'none';
+      dom.seriesListBox.style.display = AppState.layoutMode === 'manual' ? 'none' : '';
+    }
+
+    function parseDelimitedText(text, fileName = '粘贴数据') {
+      const cleaned = text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+      const rawLines = cleaned.split('\n').filter(l => l.trim().length > 0);
+      if (rawLines.length < 2) { alert('有效数据行数不足（至少需要 2 行）。'); return false; }
+
+      const sep = detectDelimiter(rawLines);
+      const tokenized = rawLines.map(l => splitLinePreserveEmpty(l, sep));
+      let dataStartIdx = -1;
+      for (let i = 0; i < tokenized.length; i++) {
+        const nonEmpty = tokenized[i].filter(t => t !== '');
+        if (nonEmpty.length > 0 && nonEmpty.filter(isNumericToken).length >= Math.max(1, Math.ceil(nonEmpty.length * 0.6))) { dataStartIdx = i; break; }
+      }
+      if (dataStartIdx === -1) { alert('未检测到数值行。'); return false; }
+
+      const headerRows = tokenized.slice(0, dataStartIdx), rawRows = [];
+      let colCount = 0;
+      for (const row of tokenized.slice(dataStartIdx)) { if (!row.some(isNumericToken)) continue; colCount = Math.max(colCount, row.length); rawRows.push(row); }
+      if (rawRows.length < 2) { alert('有效数值行不足 2 行。'); return false; }
+
+      for (const hr of headerRows) colCount = Math.max(colCount, hr.length);
+      const normHeaders = headerRows.map(hr => Array.from({ length: colCount }, (_, c) => hr[c] ?? ''));
+      const numericCols = Array.from({ length: colCount }, () => new Float64Array(rawRows.length));
+      for (let r = 0; r < rawRows.length; r++) {
+        for (let c = 0; c < colCount; c++) {
+          const val = rawRows[r][c] ?? ''; rawRows[r][c] = val;
+          numericCols[c][r] = isNumericToken(val) ? Number(val) : NaN;
+        }
+      }
+
+      const { colNames, colGroups } = buildColumnMetadata(normHeaders, colCount);
+      AppState.fileName = fileName; AppState.headerRows = normHeaders; AppState.colNames = colNames; AppState.colGroups = colGroups;
+      AppState.colFormats = Array.from({ length: colCount }, (_, c) => inferColumnFormat(rawRows, c));
+      AppState.rawRows = rawRows; AppState.numericCols = numericCols;
+      AppState.manualXCol = colCount === 1 ? -1 : 0; AppState.manualYCol = colCount === 1 ? 0 : 1;
+
+      AppState.layoutMode = autoDetectLayoutMode(colCount, numericCols, colNames);
+      populateManualColumnSelectors(); rebuildSeriesList(); fitViewToData(); refreshAll();
+      dom.fileInfo.textContent = `${fileName} · ${rawRows.length} 行 × ${colCount} 列 · ${AppState.series.length} 条曲线`;
+      setStatus(`已导入 ${rawRows.length} 行 × ${colCount} 列。`);
+      return true;
+    }
+
+    function buildExportMatrix(scope = 'edited') {
+      const n = getRowCount();
+      if (scope === 'original') {
+        return { headerMatrix: AppState.headerRows.map(hr => [...hr]), strMatrix: AppState.rawRows.map(r => [...r]), numMatrix: AppState.rawRows.map((_, r) => AppState.numericCols.map(col => col[r])) };
+      }
+      if (scope === 'both') {
+        const gRow = [], subRow = [];
+        AppState.series.forEach(s => { gRow.push(s.name, '', '', ''); subRow.push('原X', '原Y', '改X', '改Y'); });
+        const strMatrix = [], numMatrix = [];
+        for (let r = 0; r < n; r++) {
+          const sRow = [], nRow = [];
+          for (const s of AppState.series) {
+            sRow.push(s.xCol >= 0 ? (AppState.rawRows[r][s.xCol] ?? '') : String(r), AppState.rawRows[r][s.yCol] ?? '', getFormattedSeriesVal(s, r, 'x'), getFormattedSeriesVal(s, r, 'y'));
+            nRow.push(s.origX[r], s.origY[r], s.curX[r], s.curY[r]);
+          }
+          strMatrix.push(sRow); numMatrix.push(nRow);
+        }
+        return { headerMatrix: [gRow, subRow], strMatrix, numMatrix };
+      }
+      if (AppState.layoutMode === 'xyxy' && AppState.series.length * 2 <= AppState.colNames.length) {
+        const colCount = AppState.colNames.length, headerMatrix = AppState.headerRows.map(hr => [...hr]), strMatrix = [], numMatrix = [];
+        for (let r = 0; r < n; r++) {
+          const sRow = [...AppState.rawRows[r]], nRow = Array.from({ length: colCount }, (_, c) => AppState.numericCols[c][r]);
+          for (const s of AppState.series) {
+            if (s.xCol >= 0) { sRow[s.xCol] = getFormattedSeriesVal(s, r, 'x'); nRow[s.xCol] = s.curX[r]; }
+            sRow[s.yCol] = getFormattedSeriesVal(s, r, 'y'); nRow[s.yCol] = s.curY[r];
+          }
+          strMatrix.push(sRow); numMatrix.push(nRow);
+        }
+        return { headerMatrix, strMatrix, numMatrix };
+      }
+      const headerMatrix = [AppState.series.flatMap(s => [s.name, '']), AppState.series.flatMap(s => [s.xCol >= 0 ? AppState.colNames[s.xCol] : 'Index', AppState.colNames[s.yCol]])];
+      const strMatrix = [], numMatrix = [];
+      for (let r = 0; r < n; r++) {
+        const sRow = [], nRow = [];
+        for (const s of AppState.series) { sRow.push(getFormattedSeriesVal(s, r, 'x'), getFormattedSeriesVal(s, r, 'y')); nRow.push(s.curX[r], s.curY[r]); }
+        strMatrix.push(sRow); numMatrix.push(nRow);
+      }
+      return { headerMatrix, strMatrix, numMatrix };
+    }
+
+    function buildStatsMatrix() {
+      const sorted = getSortedPeakStats();
+      const headerMatrix = [['峰组', '曲线名称', '峰位 X', '峰高 Y', '数据行号']];
+      const strMatrix = [], numMatrix = [];
+      for (const st of sorted) {
+        const s = AppState.series[st.seriesIdx];
+        strMatrix.push([st.groupName, s ? s.name : `曲线${st.seriesIdx + 1}`, st.xStr, st.yStr, String(st.rowIdx + 1)]);
+        numMatrix.push([NaN, NaN, st.xVal, st.yVal, st.rowIdx + 1]);
+      }
+      return { headerMatrix, strMatrix, numMatrix };
+    }
+
+    function buildSigmaMatrix() {
+      const headerMatrix = [['序号', '来源曲线', '电位/X', `响应值 Y (${AppState.sigmaUnit})`, '行号#']];
+      const strMatrix = [], numMatrix = [];
+      AppState.sigmaPoints.forEach((p, idx) => {
+        strMatrix.push([String(idx + 1), p.seriesName, p.xStr, p.yStr, String(p.rowIdx + 1)]);
+        numMatrix.push([idx + 1, NaN, p.xVal, p.yVal, p.rowIdx + 1]);
+      });
+      const stats = computeSampleStats(AppState.sigmaPoints.map(p => p.yVal));
+      if (stats) {
+        strMatrix.push(['汇总', `N=${stats.n}`, `均值=${formatScientificNice(stats.mean)}`, `σ=${formatScientificNice(stats.sigma)}`, `RSD=${stats.rsd.toFixed(2)}%`]);
+        numMatrix.push([NaN, NaN, NaN, NaN, NaN]);
+      }
+      if (AppState.savedSigmas.length > 0) {
+        strMatrix.push(['', '', '', '', ''], ['已保存 σ 库', '名称', 'σ 值', '均值 ȳ', '样本数/单位']);
+        numMatrix.push([NaN, NaN, NaN, NaN, NaN], [NaN, NaN, NaN, NaN, NaN]);
+        AppState.savedSigmas.forEach((sv, i) => {
+          strMatrix.push([String(i + 1), sv.name, formatScientificNice(sv.sigma), formatScientificNice(sv.mean), `N=${sv.n} (${sv.unit})`]);
+          numMatrix.push([i + 1, NaN, sv.sigma, sv.mean, NaN]);
+        });
+      }
+      return { headerMatrix, strMatrix, numMatrix };
+    }
+
+    function buildLodMatrix() {
+      const headerMatrix = [['序号', '参与拟合', `浓度 C (${AppState.lodConcUnit})`, '响应值 Y', '拟合预测 Ŷ', '来源']];
+      const strMatrix = [], numMatrix = [];
+      const fit = AppState.lodFitResult;
+      AppState.lodRows.forEach((row, idx) => {
+        const yHat = (fit && !Number.isNaN(row.conc)) ? (fit.slope * row.conc + fit.intercept) : NaN;
+        const cStr = Number.isNaN(row.conc) ? '' : String(row.conc);
+        const yHatStr = Number.isNaN(yHat) ? '' : formatScientificNice(yHat);
+        strMatrix.push([String(idx + 1), row.enabled ? '是' : '否', cStr, row.yStr || (Number.isNaN(row.yVal) ? '' : String(row.yVal)), yHatStr, row.source || '']);
+        numMatrix.push([idx + 1, NaN, row.conc, row.yVal, yHat, NaN]);
+      });
+      if (fit) {
+        strMatrix.push(
+          ['拟合汇总', `N=${fit.n}`, `斜率S=${formatScientificNice(Math.abs(fit.slope))}`, `截距b=${formatScientificNice(fit.intercept)}`, `R²=${fit.r2.toFixed(6)}`, ''],
+          ['LOD结果', `系数=${AppState.lodFactor}`, `σ=${Number.isFinite(fit.sigmaUsed) ? formatScientificNice(fit.sigmaUsed) : '--'}`, `LOD=${Number.isFinite(fit.lod) ? formatScientificNice(fit.lod) + ' ' + AppState.lodConcUnit : '--'}`, `LOQ=${Number.isFinite(fit.loq) ? formatScientificNice(fit.loq) + ' ' + AppState.lodConcUnit : '--'}`, '']
+        );
+        numMatrix.push([NaN, NaN, NaN, NaN, NaN, NaN], [NaN, NaN, NaN, NaN, NaN, NaN]);
+      }
+      return { headerMatrix, strMatrix, numMatrix };
+    }
+
+    function triggerDownload(blob, filename, msg) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = filename; a.click();
+      URL.revokeObjectURL(url); setStatus(msg);
+    }
+    function getBaseFileName() { return (AppState.fileName || 'WK_DataProc').replace(/\.[^.]+$/, ''); }
+
+    function executeExport(format, scope, opts) {
+      const mainM = buildExportMatrix(scope);
+      const scopeSuffix = scope === 'original' ? 'orig' : (scope === 'both' ? 'all' : 'edited');
+      const extras = [];
+      if (opts.includeStats && AppState.peakStats.length > 0) extras.push({ name: 'PeakStats', ...buildStatsMatrix() });
+      if (opts.includeSigma && (AppState.sigmaPoints.length > 0 || AppState.savedSigmas.length > 0)) extras.push({ name: 'SigmaCalc', ...buildSigmaMatrix() });
+      if (opts.includeLod && AppState.lodRows.length > 0) extras.push({ name: 'LODCalc', ...buildLodMatrix() });
+
+      if (format === 'csv' || format === 'txt') {
+        const sep = format === 'csv' ? ',' : '\t';
+        const lines = [...mainM.headerMatrix.map(r => r.join(sep)), ...mainM.strMatrix.map(r => r.join(sep))];
+        for (const ex of extras) {
+          lines.push('', `--- ${ex.name} ---`, ...ex.headerMatrix.map(r => r.join(sep)), ...ex.strMatrix.map(r => r.join(sep)));
+        }
+        const content = (format === 'csv' ? '\uFEFF' : '') + lines.join('\r\n');
+        const fname = `${getBaseFileName()}_${scopeSuffix}.${format}`;
+        triggerDownload(new Blob([content], { type: 'text/plain;charset=utf-8;' }), fname, `已导出 ${fname}。`);
+        return;
+      }
+
+      const sheets = [{ name: 'CurveData', ...mainM }, ...extras];
+      const fname = `${getBaseFileName()}_${scopeSuffix}.xlsx`;
+      triggerDownload(buildMultiSheetXlsxBlob(sheets), fname, `已导出原生 Excel ${fname}（共 ${sheets.length} 个工作表）。`);
+    }
+
+    function xmlEscape(s) {
+      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+    }
+    function colIndexToExcelLetter(idx) {
+      let n = idx + 1, out = '';
+      while (n > 0) { const rem = (n - 1) % 26; out = String.fromCharCode(65 + rem) + out; n = Math.floor((n - 1) / 26); }
+      return out;
+    }
+    function buildSheetXml(headerMatrix, strMatrix, numMatrix) {
+      const rowsXml = []; let rowNum = 1;
+      for (const hr of headerMatrix) {
+        const cells = [];
+        hr.forEach((val, c) => { if (val !== '') cells.push(`<c r="${colIndexToExcelLetter(c)}${rowNum}" t="inlineStr"><is><t>${xmlEscape(val)}</t></is></c>`); });
+        rowsXml.push(`<row r="${rowNum}">${cells.join('')}</row>`); rowNum++;
+      }
+      for (let r = 0; r < strMatrix.length; r++) {
+        const cells = [];
+        for (let c = 0; c < strMatrix[r].length; c++) {
+          const ref = `${colIndexToExcelLetter(c)}${rowNum}`;
+          const nv = numMatrix[r] ? numMatrix[r][c] : NaN;
+          if (!Number.isNaN(nv) && Number.isFinite(nv) && !Number.isNaN(Number(strMatrix[r][c])) && strMatrix[r][c] !== '') {
+            cells.push(`<c r="${ref}"><v>${Number(strMatrix[r][c])}</v></c>`);
+          } else if (strMatrix[r][c] !== '') {
+            cells.push(`<c r="${ref}" t="inlineStr"><is><t>${xmlEscape(strMatrix[r][c])}</t></is></c>`);
+          }
+        }
+        rowsXml.push(`<row r="${rowNum}">${cells.join('')}</row>`); rowNum++;
+      }
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rowsXml.join('')}</sheetData></worksheet>`;
+    }
+    function buildMinimalZip(files) {
+      const enc = new TextEncoder(), crcTable = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1); crcTable[i] = c >>> 0; }
+      const crc32 = bytes => { let c = 0xffffffff; for (let i = 0; i < bytes.length; i++) c = crcTable[(c ^ bytes[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+      const localParts = [], centralParts = []; let offset = 0;
+      for (const f of files) {
+        const nameBytes = enc.encode(f.name), dataBytes = enc.encode(f.content), crc = crc32(dataBytes), size = dataBytes.length;
+        const lh = new ArrayBuffer(30 + nameBytes.length), lv = new DataView(lh);
+        lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true); lv.setUint16(6, 0x0800, true);
+        lv.setUint32(14, crc, true); lv.setUint32(18, size, true); lv.setUint32(22, size, true); lv.setUint16(26, nameBytes.length, true);
+        new Uint8Array(lh, 30).set(nameBytes); localParts.push(new Uint8Array(lh), dataBytes);
+        const ch = new ArrayBuffer(46 + nameBytes.length), cv = new DataView(ch);
+        cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true); cv.setUint16(8, 0x0800, true);
+        cv.setUint32(16, crc, true); cv.setUint32(20, size, true); cv.setUint32(24, size, true); cv.setUint16(28, nameBytes.length, true); cv.setUint32(42, offset, true);
+        new Uint8Array(ch, 46).set(nameBytes); centralParts.push(new Uint8Array(ch));
+        offset += 30 + nameBytes.length + size;
+      }
+      let centralSize = 0; for (const p of centralParts) centralSize += p.length;
+      const eocd = new ArrayBuffer(22), ev = new DataView(eocd);
+      ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true);
+      ev.setUint32(12, centralSize, true); ev.setUint32(16, offset, true);
+      return new Blob([...localParts, ...centralParts, new Uint8Array(eocd)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    }
+    function buildMultiSheetXlsxBlob(sheets) {
+      const overrides = sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('');
+      const sheetTags = sheets.map((sh, i) => `<sheet name="${xmlEscape(sh.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('');
+      const relTags = sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('');
+      const files = [
+        { name: '[Content_Types].xml', content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${overrides}</Types>` },
+        { name: '_rels/.rels', content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
+        { name: 'xl/workbook.xml', content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheetTags}</sheets></workbook>` },
+        { name: 'xl/_rels/workbook.xml.rels', content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relTags}</Relationships>` }
+      ];
+      sheets.forEach((sh, i) => files.push({ name: `xl/worksheets/sheet${i + 1}.xml`, content: buildSheetXml(sh.headerMatrix, sh.strMatrix, sh.numMatrix) }));
+      return buildMinimalZip(files);
+    }
+
+    async function copyToClipboard(text, msg) {
+      try { await navigator.clipboard.writeText(text); setStatus(msg); }
+      catch {
+        const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+        setStatus(msg);
+      }
+    }
+
+    /* =========================================================================
+       SECTION 5: MATH & ALGORITHMS (抹峰 / 2D平滑 / 单峰挪位 / σ / 线性拟合与LOD)
+       ========================================================================= */
+    function formatScientificNice(v) {
+      if (Number.isNaN(v) || !Number.isFinite(v)) return '--';
+      if (v === 0) return '0';
+      if (Math.abs(v) >= 1e5 || Math.abs(v) < 1e-3) {
+        const [m, e] = v.toExponential(4).split('e');
+        const en = Number(e);
+        return `${m}E${en < 0 ? '-' : '+'}${String(Math.abs(en)).padStart(2, '0')}`;
+      }
+      return Number(v.toPrecision(6)).toString();
+    }
+
+    /** 样本标准偏差 σ = sqrt(sum((y - mean)^2) / (N - 1)) */
+    function computeSampleStats(values) {
+      const valid = values.filter(v => !Number.isNaN(v) && Number.isFinite(v));
+      const n = valid.length;
+      if (n === 0) return null;
+      const mean = valid.reduce((a, b) => a + b, 0) / n;
+      if (n < 2) return { n, mean, sigma: 0, rsd: 0 };
+      const ss = valid.reduce((acc, v) => acc + (v - mean) ** 2, 0);
+      const sigma = Math.sqrt(ss / (n - 1));
+      const rsd = Math.abs(mean) > 1e-18 ? (sigma / Math.abs(mean)) * 100 : 0;
+      return { n, mean, sigma, rsd };
+    }
+
+    /** 普通最小二乘线性回归 Y = slope * C + intercept，返回 slope, intercept, r2 */
+    function computeLinearRegression(points) {
+      const valid = points.filter(p => !Number.isNaN(p.c) && !Number.isNaN(p.y) && Number.isFinite(p.c) && Number.isFinite(p.y));
+      const n = valid.length;
+      if (n < 2) return null;
+      let sx = 0, sy = 0, sxx = 0, sxy = 0, syy = 0;
+      for (const p of valid) { sx += p.c; sy += p.y; sxx += p.c * p.c; sxy += p.c * p.y; syy += p.y * p.y; }
+      const denom = n * sxx - sx * sx;
+      if (Math.abs(denom) < 1e-24) return null;
+      const slope = (n * sxy - sx * sy) / denom;
+      const intercept = (sy - slope * sx) / n;
+      const meanY = sy / n;
+      let ssTot = 0, ssRes = 0;
+      for (const p of valid) {
+        const yHat = slope * p.c + intercept;
+        ssTot += (p.y - meanY) ** 2;
+        ssRes += (p.y - yHat) ** 2;
+      }
+      const r2 = ssTot > 1e-30 ? Math.max(0, 1 - ssRes / ssTot) : 1;
+      return { n, slope, intercept, r2 };
+    }
+
+    function recomputeLodFit() {
+      const enabledPts = AppState.lodRows.filter(r => r.enabled).map(r => ({ c: r.conc, y: r.yVal }));
+      const reg = computeLinearRegression(enabledPts);
+      if (!reg) {
+        AppState.lodFitResult = null;
+        renderLodLiveCard();
+        return;
+      }
+      const sigmaUsed = AppState.lodManualSigma;
+      const S = Math.abs(reg.slope);
+      const lod = (Number.isFinite(sigmaUsed) && sigmaUsed > 0 && S > 1e-24) ? (AppState.lodFactor * sigmaUsed / S) : NaN;
+      const loq = (Number.isFinite(sigmaUsed) && sigmaUsed > 0 && S > 1e-24) ? (10 * sigmaUsed / S) : NaN;
+      AppState.lodFitResult = { ...reg, sigmaUsed, lod, loq };
+      renderLodLiveCard();
+    }
+
+    function computePeakErase(xArr, yArr, idxStart, idxEnd, method, anchorSpan, keepNoise) {
+      const n = yArr.length, len = idxEnd - idxStart + 1, out = new Float64Array(len);
+      const leftIdx = Math.max(0, idxStart - 1), rightIdx = Math.min(n - 1, idxEnd + 1);
+      const x0 = xArr[leftIdx], y0 = yArr[leftIdx], x1 = xArr[rightIdx], y1 = yArr[rightIdx], dx = (x1 - x0) || 1;
+      if (method === 'linear' || len <= 1) {
+        for (let k = 0; k < len; k++) out[k] = y0 + (y1 - y0) * ((xArr[idxStart + k] - x0) / dx);
+      } else if (method === 'hermite') {
+        const m0 = estimateSlope(xArr, yArr, Math.max(0, leftIdx - anchorSpan + 1), leftIdx);
+        const m1 = estimateSlope(xArr, yArr, rightIdx, Math.min(n - 1, rightIdx + anchorSpan - 1));
+        for (let k = 0; k < len; k++) {
+          const t = Math.max(0, Math.min(1, (xArr[idxStart + k] - x0) / dx)), t2 = t * t, t3 = t2 * t;
+          out[k] = (2 * t3 - 3 * t2 + 1) * y0 + (t3 - 2 * t2 + t) * dx * m0 + (-2 * t3 + 3 * t2) * y1 + (t3 - t2) * dx * m1;
+        }
+      } else {
+        const xs = [], ys = [];
+        for (let i = Math.max(0, leftIdx - anchorSpan + 1); i <= leftIdx; i++) { xs.push(xArr[i]); ys.push(yArr[i]); }
+        for (let i = rightIdx; i <= Math.min(n - 1, rightIdx + anchorSpan - 1); i++) { xs.push(xArr[i]); ys.push(yArr[i]); }
+        const xMid = 0.5 * (x0 + x1), xScale = Math.abs(x1 - x0) || 1;
+        const coeffs = fitQuadratic(xs.map(x => (x - xMid) / xScale), ys);
+        if (coeffs) for (let k = 0; k < len; k++) { const u = (xArr[idxStart + k] - xMid) / xScale; out[k] = coeffs[0] + coeffs[1] * u + coeffs[2] * u * u; }
+        else for (let k = 0; k < len; k++) out[k] = y0 + (y1 - y0) * ((xArr[idxStart + k] - x0) / dx);
+      }
+      if (keepNoise && len > 2) {
+        const sigma = estimateLocalNoise(yArr, leftIdx, rightIdx, Math.max(5, anchorSpan));
+        if (sigma > 0) for (let k = 0; k < len; k++) {
+          const w = Math.sin(Math.PI * (k + 1) / (len + 1));
+          const pseudo = Math.sin((idxStart + k) * 12.9898 + 78.233) * 43758.5453;
+          out[k] += ((pseudo - Math.floor(pseudo)) * 2 - 1) * sigma * 0.85 * w;
+        }
+      }
+      return out;
+    }
+
+    function computeBoxSmooth(xArr, yArr, indices, method, windowSize, iterations) {
+      const n = yArr.length, m = indices.length;
+      if (m === 0) return new Float64Array(0);
+      const inBox = new Uint8Array(n); for (let k = 0; k < m; k++) inBox[indices[k]] = 1;
+      const half = Math.max(1, Math.floor(windowSize / 2));
+      let work = new Float64Array(yArr);
+      for (let iter = 0; iter < Math.max(1, iterations); iter++) {
+        const next = new Float64Array(work);
+        for (let k = 0; k < m; k++) {
+          const i = indices[k], i0 = Math.max(0, i - half), i1 = Math.min(n - 1, i + half);
+          if (method === 'sg' && (i1 - i0 + 1) >= 5) {
+            const us = [], ys = [], xCenter = xArr[i], scale = Math.max(Math.abs(xArr[i1] - xArr[i0]), 1e-12);
+            for (let j = i0; j <= i1; j++) if (!Number.isNaN(xArr[j]) && !Number.isNaN(work[j])) { us.push((xArr[j] - xCenter) / scale); ys.push(work[j]); }
+            const coeffs = fitQuadratic(us, ys); if (coeffs) next[i] = coeffs[0];
+          } else if (method === 'gaussian') {
+            const sigma = Math.max(0.8, half / 1.8); let sum = 0, wSum = 0;
+            for (let j = i0; j <= i1; j++) { if (Number.isNaN(work[j])) continue; const w = Math.exp(-0.5 * ((j - i) / sigma) ** 2); sum += work[j] * w; wSum += w; }
+            if (wSum > 0) next[i] = sum / wSum;
+          } else {
+            let sum = 0, cnt = 0; for (let j = i0; j <= i1; j++) if (!Number.isNaN(work[j])) { sum += work[j]; cnt++; }
+            if (cnt > 0) next[i] = sum / cnt;
+          }
+        }
+        work = next;
+      }
+      const out = new Float64Array(m);
+      for (let k = 0; k < m; k++) {
+        const i = indices[k], isEdge = (m >= 4) && ((i === 0 || !inBox[i - 1]) || (i === n - 1 || !inBox[i + 1]));
+        out[k] = isEdge ? (0.35 * yArr[i] + 0.65 * work[i]) : work[i];
+      }
+      return out;
+    }
+
+    function computeLocalPeakShift(xArr, yArr, idxStart, idxEnd, shiftX, baseMethod) {
+      const n = yArr.length, outY = new Float64Array(yArr);
+      if (idxEnd <= idxStart || Math.abs(shiftX) < 1e-15) return outY;
+      const base = computePeakErase(xArr, yArr, idxStart, idxEnd, baseMethod, 6, false);
+      const len = idxEnd - idxStart + 1, peakX = new Float64Array(len), peakDelta = new Float64Array(len);
+      for (let k = 0; k < len; k++) { peakX[k] = xArr[idxStart + k]; peakDelta[k] = yArr[idxStart + k] - base[k]; outY[idxStart + k] = base[k]; }
+      peakDelta[0] = 0; peakDelta[len - 1] = 0;
+      const xMinPeak = Math.min(peakX[0], peakX[len - 1]), xMaxPeak = Math.max(peakX[0], peakX[len - 1]), asc = peakX[len - 1] >= peakX[0];
+      for (let i = 0; i < n; i++) {
+        const xSrc = xArr[i] - shiftX; if (xSrc < xMinPeak || xSrc > xMaxPeak) continue;
+        let lo = 0, hi = len - 1;
+        while (hi - lo > 1) { const mid = (lo + hi) >> 1; if ((asc && peakX[mid] <= xSrc) || (!asc && peakX[mid] >= xSrc)) lo = mid; else hi = mid; }
+        const t = Math.max(0, Math.min(1, (xSrc - peakX[lo]) / ((peakX[hi] - peakX[lo]) || 1)));
+        outY[i] += peakDelta[lo] + (peakDelta[hi] - peakDelta[lo]) * t;
+      }
+      return outY;
+    }
+
+    function estimateSlope(xArr, yArr, i0, i1) {
+      if (i1 <= i0) return 0; let sx = 0, sy = 0, sxx = 0, sxy = 0, cnt = 0;
+      for (let i = i0; i <= i1; i++) { if (Number.isNaN(xArr[i]) || Number.isNaN(yArr[i])) continue; sx += xArr[i]; sy += yArr[i]; sxx += xArr[i] * xArr[i]; sxy += xArr[i] * yArr[i]; cnt++; }
+      const d = cnt * sxx - sx * sx; return (cnt < 2 || Math.abs(d) < 1e-18) ? 0 : (cnt * sxy - sx * sy) / d;
+    }
+    function fitQuadratic(uArr, yArr) {
+      let s0 = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0, t0 = 0, t1 = 0, t2 = 0;
+      for (let i = 0; i < uArr.length; i++) { const u = uArr[i], y = yArr[i]; if (Number.isNaN(u) || Number.isNaN(y)) continue; const u2 = u * u; s0++; s1 += u; s2 += u2; s3 += u2 * u; s4 += u2 * u2; t0 += y; t1 += u * y; t2 += u2 * y; }
+      return s0 < 3 ? null : solve3x3([[s0, s1, s2], [s1, s2, s3], [s2, s3, s4]], [t0, t1, t2]);
+    }
+    function solve3x3(A, b) {
+      const M = A.map((row, i) => [...row, b[i]]);
+      for (let col = 0; col < 3; col++) {
+        let p = col; for (let r = col + 1; r < 3; r++) if (Math.abs(M[r][col]) > Math.abs(M[p][col])) p = r;
+        if (Math.abs(M[p][col]) < 1e-14) return null;
+        [M[col], M[p]] = [M[p], M[col]];
+        const div = M[col][col]; for (let c = col; c < 4; c++) M[col][c] /= div;
+        for (let r = 0; r < 3; r++) { if (r === col) continue; const f = M[r][col]; for (let c = col; c < 4; c++) M[r][c] -= f * M[col][c]; }
+      }
+      return [M[0][3], M[1][3], M[2][3]];
+    }
+    function estimateLocalNoise(yArr, leftIdx, rightIdx, span) {
+      const diffs = [];
+      const add = (a, b) => { for (let i = a; i < b; i++) if (!Number.isNaN(yArr[i]) && !Number.isNaN(yArr[i + 1])) diffs.push(yArr[i + 1] - yArr[i]); };
+      add(Math.max(0, leftIdx - span), leftIdx); add(rightIdx, Math.min(yArr.length - 1, rightIdx + span));
+      if (diffs.length < 2) return 0;
+      const mean = diffs.reduce((a, b) => a + b, 0) / diffs.length;
+      return Math.sqrt(diffs.reduce((a, b) => a + (b - mean) ** 2, 0) / diffs.length) / Math.SQRT2;
+    }
+    function brushWeight(distIdx, radius, kernel) {
+      if (distIdx > radius) return 0; const u = distIdx / Math.max(1, radius);
+      if (kernel === 'gaussian') return Math.exp(-0.5 * (u * 2.2) ** 2) - Math.exp(-0.5 * 2.2 ** 2);
+      return kernel === 'cosine' ? 0.5 * (1 + Math.cos(Math.PI * u)) : 1 - u;
+    }
+    function getSortedPeakStats() {
+      return [...AppState.peakStats].sort((a, b) => (a.groupOrder - b.groupOrder) || (a.seriesIdx - b.seriesIdx) || (a.uid - b.uid));
+    }
+    function addOrUpdateStatRecord(seriesIdx, rowIdx, groupName, groupOrder) {
+      const s = AppState.series[seriesIdx]; if (!s || rowIdx < 0 || rowIdx >= s.curX.length) return;
+      AppState.peakStats.push({
+        uid: AppState.peakUidCounter++, groupName, groupOrder, seriesIdx, rowIdx,
+        xVal: s.curX[rowIdx], yVal: s.curY[rowIdx],
+        xStr: getFormattedSeriesVal(s, rowIdx, 'x'), yStr: getFormattedSeriesVal(s, rowIdx, 'y')
+      });
+    }
+
+    /* =========================================================================
+       SECTION 6: CANVAS RENDERER (双视图：多曲线视图 & LOD 散点线性拟合视图)
+       ========================================================================= */
+    const PAD = { left: 74, right: 24, top: 22, bottom: 44 };
+    function getPlotRect() {
+      const rect = dom.canvas.getBoundingClientRect();
+      return { w: rect.width, h: rect.height, x: PAD.left, y: PAD.top, pw: Math.max(10, rect.width - PAD.left - PAD.right), ph: Math.max(10, rect.height - PAD.top - PAD.bottom) };
+    }
+    function dataToPx(dx, dy, pr, v = AppState.view) {
+      return { x: pr.x + ((dx - v.xMin) / ((v.xMax - v.xMin) || 1)) * pr.pw, y: pr.y + pr.ph - ((dy - v.yMin) / ((v.yMax - v.yMin) || 1)) * pr.ph };
+    }
+    function pxToData(px, py, pr, v = AppState.view) {
+      return { x: v.xMin + ((px - pr.x) / pr.pw) * (v.xMax - v.xMin), y: v.yMin + ((pr.y + pr.ph - py) / pr.ph) * (v.yMax - v.yMin) };
+    }
+    function niceTicks(min, max, targetCount = 6) {
+      const span = max - min; if (!(span > 0) || !Number.isFinite(span)) return [min];
+      const rawStep = span / targetCount, pow10 = Math.pow(10, Math.floor(Math.log10(rawStep))), norm = rawStep / pow10;
+      const step = (norm >= 5 ? 10 : norm >= 2 ? 5 : norm >= 1 ? 2 : 1) * pow10;
+      const ticks = []; for (let v = Math.ceil(min / step) * step; v <= max + step * 1e-6; v += step) { ticks.push(Math.abs(v) < step * 1e-9 ? 0 : v); if (ticks.length > 30) break; }
+      return ticks;
+    }
+    function formatTick(v) {
+      if (Number.isNaN(v)) return '--';
+      if (Math.abs(v) >= 1e5 || (Math.abs(v) > 0 && Math.abs(v) < 1e-3)) return v.toExponential(2);
+      return Number(v.toPrecision(6)).toString();
+    }
+
+    function fitViewToData() {
+      const vis = AppState.series.filter(s => s.visible), targets = vis.length > 0 ? vis : AppState.series;
+      if (targets.length === 0) return;
+      let xMin = Infinity, xMax = -Infinity, yMin = Infinity, yMax = -Infinity;
+      for (const s of targets) {
+        for (let i = 0; i < s.origX.length; i++) {
+          for (const x of [s.origX[i], s.curX[i]]) if (!Number.isNaN(x)) { if (x < xMin) xMin = x; if (x > xMax) xMax = x; }
+          for (const y of [s.origY[i], s.curY[i]]) if (!Number.isNaN(y)) { if (y < yMin) yMin = y; if (y > yMax) yMax = y; }
+        }
+      }
+      if (!Number.isFinite(xMin)) { xMin = 0; xMax = 1; } if (!Number.isFinite(yMin)) { yMin = 0; yMax = 1; }
+      const xPad = (xMax - xMin) * 0.04 || 1, yPad = (yMax - yMin) * 0.08 || 1;
+      AppState.view = { xMin: xMin - xPad, xMax: xMax + xPad, yMin: yMin - yPad, yMax: yMax + yPad };
+    }
+
+    function drawPolyline(ctx, xArr, yArr, pr) {
+      ctx.beginPath(); let penDown = false;
+      for (let i = 0; i < xArr.length; i++) {
+        if (Number.isNaN(xArr[i]) || Number.isNaN(yArr[i])) { penDown = false; continue; }
+        const pt = dataToPx(xArr[i], yArr[i], pr);
+        if (!penDown) { ctx.moveTo(pt.x, pt.y); penDown = true; } else ctx.lineTo(pt.x, pt.y);
+      }
+      ctx.stroke();
+    }
+
+    /** 绘制 LOD 校准曲线散点图与线性拟合直线 */
+    function renderLodScatterPlot(ctx, pr) {
+      const validRows = AppState.lodRows.filter(r => !Number.isNaN(r.conc) && !Number.isNaN(r.yVal));
+      if (validRows.length === 0) {
+        ctx.fillStyle = '#64748b'; ctx.font = '14px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('请在左侧点击“从峰统计导入 Y”或“粘贴 C,Y”，并填好浓度 C 后自动绘制散点拟合图', pr.w / 2, pr.h / 2);
+        return;
+      }
+      let xMin = Infinity, xMax = -Infinity, yMin = Infinity, yMax = -Infinity;
+      for (const r of validRows) {
+        if (r.conc < xMin) xMin = r.conc; if (r.conc > xMax) xMax = r.conc;
+        if (r.yVal < yMin) yMin = r.yVal; if (r.yVal > yMax) yMax = r.yVal;
+      }
+      const xp = (xMax - xMin) * 0.12 || 1, yp = (yMax - yMin) * 0.14 || 1;
+      const v = { xMin: xMin - xp, xMax: xMax + xp, yMin: yMin - yp, yMax: yMax + yp };
+
+      // 网格与坐标轴
+      const xTicks = niceTicks(v.xMin, v.xMax, Math.max(4, Math.floor(pr.pw / 110)));
+      const yTicks = niceTicks(v.yMin, v.yMax, Math.max(4, Math.floor(pr.ph / 75)));
+      ctx.strokeStyle = '#edf1f7'; ctx.lineWidth = 1; ctx.beginPath();
+      for (const xt of xTicks) { const px = dataToPx(xt, 0, pr, v).x; ctx.moveTo(px, pr.y); ctx.lineTo(px, pr.y + pr.ph); }
+      for (const yt of yTicks) { const py = dataToPx(0, yt, pr, v).y; ctx.moveTo(pr.x, py); ctx.lineTo(pr.x + pr.pw, py); }
+      ctx.stroke();
+
+      ctx.save(); ctx.beginPath(); ctx.rect(pr.x, pr.y, pr.pw, pr.ph); ctx.clip();
+
+      // 拟合直线
+      const fit = AppState.lodFitResult;
+      if (fit) {
+        const enabledCs = validRows.filter(r => r.enabled).map(r => r.conc);
+        const cx0 = Math.min(...enabledCs), cx1 = Math.max(...enabledCs);
+        const p0 = dataToPx(cx0, fit.slope * cx0 + fit.intercept, pr, v);
+        const p1 = dataToPx(cx1, fit.slope * cx1 + fit.intercept, pr, v);
+        ctx.strokeStyle = '#e11d48'; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+      }
+
+      // 散点
+      for (const r of validRows) {
+        const pt = dataToPx(r.conc, r.yVal, pr, v);
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, r.enabled ? 5.5 : 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = r.enabled ? '#7c3aed' : '#cbd5e1';
+        ctx.fill();
+        ctx.lineWidth = 1.8; ctx.strokeStyle = r.enabled ? '#ffffff' : '#64748b'; ctx.stroke();
+      }
+
+      // 左上角拟合方程与 LOD 信息框
+      if (fit) {
+        const sign = fit.intercept >= 0 ? '+' : '-';
+        const line1 = `Y = ${formatScientificNice(fit.slope)} · C ${sign} ${formatScientificNice(Math.abs(fit.intercept))}`;
+        const line2 = `R² = ${fit.r2.toFixed(5)}   (N = ${fit.n})`;
+        const line3 = Number.isFinite(fit.lod)
+          ? `LOD (${AppState.lodFactor}σ/S) = ${formatScientificNice(fit.lod)} ${AppState.lodConcUnit}`
+          : '请先在左侧选择或输入 σ 以计算 LOD';
+        ctx.font = '600 12.5px Consolas, "Microsoft YaHei", sans-serif';
+        const bw = Math.max(ctx.measureText(line1).width, ctx.measureText(line2).width, ctx.measureText(line3).width) + 24;
+        const bx = pr.x + 14, by = pr.y + 12, bh = 72;
+        ctx.fillStyle = 'rgba(255,255,255,0.94)'; ctx.strokeStyle = '#c4b5fd'; ctx.lineWidth = 1.2;
+        ctx.fillRect(bx, by, bw, bh); ctx.strokeRect(bx, by, bw, bh);
+        ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+        ctx.fillStyle = '#1e293b'; ctx.fillText(line1, bx + 12, by + 10);
+        ctx.fillStyle = '#475569'; ctx.fillText(line2, bx + 12, by + 30);
+        ctx.fillStyle = '#7c3aed'; ctx.fillText(line3, bx + 12, by + 50);
+      }
+      ctx.restore();
+
+      // 坐标轴与标题
+      ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1; ctx.strokeRect(pr.x, pr.y, pr.pw, pr.ph);
+      ctx.fillStyle = '#475569'; ctx.font = '11px Consolas, monospace';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      for (const xt of xTicks) { const px = dataToPx(xt, 0, pr, v).x; ctx.beginPath(); ctx.moveTo(px, pr.y + pr.ph); ctx.lineTo(px, pr.y + pr.ph + 4); ctx.stroke(); ctx.fillText(formatTick(xt), px, pr.y + pr.ph + 6); }
+      ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      for (const yt of yTicks) { const py = dataToPx(0, yt, pr, v).y; ctx.beginPath(); ctx.moveTo(pr.x - 4, py); ctx.lineTo(pr.x, py); ctx.stroke(); ctx.fillText(formatTick(yt), pr.x - 7, py); }
+      ctx.fillStyle = '#1e293b'; ctx.font = '600 12px "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+      ctx.fillText(`Concentration C (${AppState.lodConcUnit})`, pr.x + pr.pw / 2, pr.h - 4);
+      ctx.save(); ctx.translate(14, pr.y + pr.ph / 2); ctx.rotate(-Math.PI / 2); ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      ctx.fillText('Peak Response Y', 0, 0); ctx.restore();
+    }
+
+    function renderPlot() {
+      const canvas = dom.canvas, pr = getPlotRect();
+      if (pr.w <= 0 || pr.h <= 0) return;
+      const dpr = window.devicePixelRatio || 1;
+      if (canvas.width !== Math.round(pr.w * dpr) || canvas.height !== Math.round(pr.h * dpr)) {
+        canvas.width = Math.round(pr.w * dpr); canvas.height = Math.round(pr.h * dpr);
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, pr.w, pr.h);
+
+      // 若当前处于 LOD 计算模式 -> 绘制散点图与线性拟合直线
+      if (AppState.mode === 'calc_lod') {
+        renderLodScatterPlot(ctx, pr);
+        return;
+      }
+
+      const n = getRowCount(), activeS = getActiveSeries();
+      if (n === 0 || !activeS) {
+        ctx.fillStyle = '#94a3b8'; ctx.font = '14px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('暂无数据：点击上方“导入数据”或直接拖入 CSV / TXT 文件', pr.w / 2, pr.h / 2);
+        return;
+      }
+
+      const xTicks = niceTicks(AppState.view.xMin, AppState.view.xMax, Math.max(4, Math.floor(pr.pw / 110)));
+      const yTicks = niceTicks(AppState.view.yMin, AppState.view.yMax, Math.max(4, Math.floor(pr.ph / 75)));
+      ctx.strokeStyle = '#edf1f7'; ctx.lineWidth = 1; ctx.beginPath();
+      for (const xt of xTicks) { const px = dataToPx(xt, 0, pr).x; ctx.moveTo(px, pr.y); ctx.lineTo(px, pr.y + pr.ph); }
+      for (const yt of yTicks) { const py = dataToPx(0, yt, pr).y; ctx.moveTo(pr.x, py); ctx.lineTo(pr.x + pr.pw, py); }
+      ctx.stroke();
+
+      ctx.save(); ctx.beginPath(); ctx.rect(pr.x, pr.y, pr.pw, pr.ph); ctx.clip();
+
+      // 1) 框选高亮
+      if (AppState.dragState && ['erase', 'smooth', 'peak_select', 'stat_box', 'sigma_box'].includes(AppState.dragState.type)) {
+        const left = Math.min(AppState.dragState.xPxStart, AppState.dragState.xPxEnd);
+        const width = Math.abs(AppState.dragState.xPxEnd - AppState.dragState.xPxStart);
+        const is2D = AppState.dragState.type === 'smooth';
+        const top = is2D ? Math.min(AppState.dragState.yPxStart, AppState.dragState.yPxEnd) : pr.y;
+        const height = is2D ? Math.abs(AppState.dragState.yPxEnd - AppState.dragState.yPxStart) : pr.ph;
+        const colorMap = {
+          erase: ['rgba(225,29,72,0.10)', 'rgba(225,29,72,0.7)'],
+          smooth: ['rgba(5,150,105,0.12)', 'rgba(5,150,105,0.85)'],
+          peak_select: ['rgba(147,51,234,0.12)', 'rgba(147,51,234,0.75)'],
+          stat_box: ['rgba(13,148,136,0.12)', 'rgba(13,148,136,0.8)'],
+          sigma_box: ['rgba(124,58,237,0.12)', 'rgba(124,58,237,0.8)']
+        };
+        const [fillC, strokeC] = colorMap[AppState.dragState.type];
+        ctx.fillStyle = fillC; ctx.fillRect(left, top, width, height);
+        ctx.strokeStyle = strokeC; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]); ctx.strokeRect(left, top, width, height); ctx.setLineDash([]);
+      }
+
+      if (AppState.mode === 'peakshift' && AppState.peakSelection && AppState.peakSelection.seriesId === activeS.id) {
+        const ps = AppState.peakSelection, shiftX = (AppState.dragState && AppState.dragState.type === 'peak_drag') ? AppState.dragState.shiftX : 0;
+        const pxL = dataToPx(ps.xStart + shiftX, 0, pr).x, pxR = dataToPx(ps.xEnd + shiftX, 0, pr).x;
+        ctx.fillStyle = 'rgba(147,51,234,0.13)'; ctx.fillRect(Math.min(pxL, pxR), pr.y, Math.abs(pxR - pxL), pr.ph);
+        ctx.strokeStyle = '#9333ea'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 3]); ctx.strokeRect(Math.min(pxL, pxR), pr.y, Math.abs(pxR - pxL), pr.ph); ctx.setLineDash([]);
+      }
+      if (AppState.mode === 'brush' && AppState.hoverIndex >= 0) {
+        const cIdx = (AppState.dragState && AppState.dragState.type === 'brush') ? AppState.dragState.centerIdx : AppState.hoverIndex;
+        const pxL = dataToPx(activeS.curX[Math.max(0, cIdx - AppState.brushRadius)], 0, pr).x, pxR = dataToPx(activeS.curX[Math.min(n - 1, cIdx + AppState.brushRadius)], 0, pr).x;
+        ctx.fillStyle = 'rgba(37,99,235,0.08)'; ctx.fillRect(Math.min(pxL, pxR), pr.y, Math.abs(pxR - pxL), pr.ph);
+      }
+
+      // 2) 非激活参考曲线
+      AppState.series.forEach((s, idx) => {
+        if (!s.visible || idx === AppState.activeSeriesIdx) return;
+        ctx.save(); ctx.globalAlpha = AppState.workGroup === 'edit' ? 0.65 : 0.92;
+        ctx.strokeStyle = s.color; ctx.lineWidth = AppState.workGroup === 'edit' ? 1.5 : 1.9;
+        drawPolyline(ctx, s.curX, s.curY, pr); ctx.restore();
+      });
+
+      // 3) 当前激活曲线
+      if (activeS.visible) {
+        if (AppState.showOrig && AppState.workGroup === 'edit') {
+          ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.4; ctx.setLineDash([5, 4]);
+          drawPolyline(ctx, activeS.origX, activeS.origY, pr); ctx.setLineDash([]);
+        }
+        ctx.strokeStyle = activeS.color; ctx.lineWidth = 2.4;
+        drawPolyline(ctx, activeS.curX, activeS.curY, pr);
+      }
+
+      // 4) 抹峰 / 2D 平滑实时绿线预览
+      if (AppState.dragState && AppState.dragState.type === 'erase' && AppState.dragState.preview) {
+        const { idxStart, preview } = AppState.dragState;
+        ctx.strokeStyle = '#059669'; ctx.lineWidth = 2.6; ctx.beginPath();
+        for (let k = 0; k < preview.length; k++) { const pt = dataToPx(activeS.curX[idxStart + k], preview[k], pr); if (k === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y); }
+        ctx.stroke();
+      } else if (AppState.dragState && AppState.dragState.type === 'smooth' && AppState.dragState.preview && AppState.dragState.indices.length > 0) {
+        const { indices, preview } = AppState.dragState;
+        ctx.strokeStyle = '#059669'; ctx.lineWidth = 2.8; ctx.beginPath();
+        for (let k = 0; k < indices.length; k++) {
+          const pt = dataToPx(activeS.curX[indices[k]], preview[k], pr);
+          if (k === 0 || indices[k] !== indices[k - 1] + 1) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y);
+        }
+        ctx.stroke();
+      }
+
+      // 5) 修改点高亮
+      if (activeS.visible && (AppState.showPoints || AppState.highlightMod)) {
+        const step = n > 12000 ? Math.ceil(n / 12000) : 1;
+        for (let i = 0; i < n; i += step) {
+          const mod = isValModified(activeS.origX[i], activeS.curX[i]) || isValModified(activeS.origY[i], activeS.curY[i]);
+          if (!AppState.showPoints && !(AppState.highlightMod && mod)) continue;
+          const pt = dataToPx(activeS.curX[i], activeS.curY[i], pr);
+          if (pt.x < pr.x - 4 || pt.x > pr.x + pr.pw + 4 || pt.y < pr.y - 4 || pt.y > pr.y + pr.ph + 4) continue;
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, mod ? 3.2 : 2.2, 0, Math.PI * 2);
+          ctx.fillStyle = mod ? '#ea580c' : activeS.color; ctx.fill();
+        }
+      }
+
+      // 6) 统计模式峰点标注
+      if (AppState.showPeakMarkers && AppState.peakStats.length > 0) {
+        for (const st of AppState.peakStats) {
+          const s = AppState.series[st.seriesIdx]; if (!s || !s.visible) continue;
+          const pt = dataToPx(st.xVal, st.yVal, pr);
+          if (pt.x < pr.x - 10 || pt.x > pr.x + pr.pw + 10 || pt.y < pr.y - 10 || pt.y > pr.y + pr.ph + 10) continue;
+          const isEditing = st.uid === AppState.editingStatUid, r = isEditing ? 7 : 5.5;
+          ctx.save(); ctx.beginPath(); ctx.moveTo(pt.x, pt.y - r); ctx.lineTo(pt.x + r, pt.y); ctx.lineTo(pt.x, pt.y + r); ctx.lineTo(pt.x - r, pt.y); ctx.closePath();
+          ctx.fillStyle = isEditing ? '#f59e0b' : '#ffffff'; ctx.fill(); ctx.lineWidth = 2.2; ctx.strokeStyle = isEditing ? '#b45309' : s.color; ctx.stroke();
+          ctx.font = '600 10.5px Consolas, "Microsoft YaHei", sans-serif'; ctx.fillStyle = '#0f172a'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+          ctx.fillText(`${st.groupName}(${formatTick(st.xVal)})`, pt.x, pt.y - r - 3); ctx.restore();
+        }
+      }
+
+      // 7) 计算 σ 模式下已提取空白点标注（紫色空心圆）
+      if (AppState.mode === 'calc_sigma' && AppState.sigmaPoints.length > 0) {
+        for (const p of AppState.sigmaPoints) {
+          const pt = dataToPx(p.xVal, p.yVal, pr);
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, 5, 0, Math.PI * 2);
+          ctx.fillStyle = '#f5f3ff'; ctx.fill(); ctx.lineWidth = 2.2; ctx.strokeStyle = '#7c3aed'; ctx.stroke();
+        }
+      }
+
+      // 8) 十字准星与悬停点
+      if (AppState.mousePx) {
+        ctx.strokeStyle = 'rgba(100, 116, 139, 0.35)'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(AppState.mousePx.x, pr.y); ctx.lineTo(AppState.mousePx.x, pr.y + pr.ph); ctx.moveTo(pr.x, AppState.mousePx.y); ctx.lineTo(pr.x + pr.pw, AppState.mousePx.y); ctx.stroke(); ctx.setLineDash([]);
+      }
+      const hoverS = AppState.series[AppState.hoverSeriesIdx >= 0 ? AppState.hoverSeriesIdx : AppState.activeSeriesIdx];
+      if (AppState.hoverIndex >= 0 && hoverS && hoverS.visible) {
+        const pt = dataToPx(hoverS.curX[AppState.hoverIndex], hoverS.curY[AppState.hoverIndex], pr);
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, 4.8, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 2.2;
+        ctx.strokeStyle = AppState.workGroup === 'calc' ? '#7c3aed' : (AppState.workGroup === 'stat' ? '#0d9488' : '#e11d48'); ctx.stroke();
+      }
+
+      // 9) 右上角图例
+      AppState.legendHitBoxes = [];
+      if (AppState.series.length > 1) {
+        const visibleList = AppState.series.map((s, idx) => ({ s, idx })).filter(o => o.s.visible);
+        if (visibleList.length > 0 && visibleList.length <= 16) {
+          ctx.font = '11.5px "Microsoft YaHei", sans-serif';
+          const maxW = Math.min(140, Math.max(...visibleList.map(o => ctx.measureText(o.s.name).width)));
+          const boxW = maxW + 38, rowH = 20, boxH = visibleList.length * rowH + 10;
+          const bx = pr.x + pr.pw - boxW - 10, by = pr.y + 10;
+          ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1;
+          ctx.fillRect(bx, by, boxW, boxH); ctx.strokeRect(bx, by, boxW, boxH);
+          visibleList.forEach((item, k) => {
+            const ry = by + 5 + k * rowH, isAct = item.idx === AppState.activeSeriesIdx;
+            if (isAct) { ctx.fillStyle = 'rgba(37,99,235,0.10)'; ctx.fillRect(bx + 2, ry, boxW - 4, rowH); }
+            ctx.strokeStyle = item.s.color; ctx.lineWidth = isAct ? 3 : 1.6;
+            ctx.beginPath(); ctx.moveTo(bx + 8, ry + rowH / 2); ctx.lineTo(bx + 24, ry + rowH / 2); ctx.stroke();
+            ctx.fillStyle = isAct ? '#1d4ed8' : '#334155';
+            ctx.font = isAct ? '600 11.5px "Microsoft YaHei", sans-serif' : '11.5px "Microsoft YaHei", sans-serif';
+            ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+            ctx.fillText(item.s.name, bx + 30, ry + rowH / 2, boxW - 36);
+            AppState.legendHitBoxes.push({ x: bx, y: ry, w: boxW, h: rowH, seriesIdx: item.idx });
+          });
+        }
+      }
+      ctx.restore();
+
+      ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1; ctx.strokeRect(pr.x, pr.y, pr.pw, pr.ph);
+      ctx.fillStyle = '#475569'; ctx.font = '11px Consolas, monospace';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      for (const xt of xTicks) { const px = dataToPx(xt, 0, pr).x; ctx.beginPath(); ctx.moveTo(px, pr.y + pr.ph); ctx.lineTo(px, pr.y + pr.ph + 4); ctx.stroke(); ctx.fillText(formatTick(xt), px, pr.y + pr.ph + 6); }
+      ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      for (const yt of yTicks) { const py = dataToPx(0, yt, pr).y; ctx.beginPath(); ctx.moveTo(pr.x - 4, py); ctx.lineTo(pr.x, py); ctx.stroke(); ctx.fillText(formatTick(yt), pr.x - 7, py); }
+      ctx.fillStyle = '#1e293b'; ctx.font = '600 12px "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+      ctx.fillText(activeS.xCol === -1 ? 'Index' : (AppState.colNames[activeS.xCol] || 'X'), pr.x + pr.pw / 2, pr.h - 4);
+      ctx.save(); ctx.translate(14, pr.y + pr.ph / 2); ctx.rotate(-Math.PI / 2); ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      ctx.fillText(AppState.colNames[activeS.yCol] || activeS.name, 0, 0); ctx.restore();
+    }
+
+    /* =========================================================================
+       SECTION 7: INTERACTION CONTROLLER
+       ========================================================================= */
+    function findNearestPoint(mousePx, pr, searchAllVisible = false) {
+      let bestSIdx = AppState.activeSeriesIdx, bestIdx = -1, bestDist2 = Infinity;
+      const targets = searchAllVisible
+        ? AppState.series.map((s, idx) => ({ s, idx })).filter(o => o.s.visible)
+        : [{ s: getActiveSeries(), idx: AppState.activeSeriesIdx }].filter(o => o.s);
+      for (const { s, idx } of targets) {
+        for (let i = 0; i < s.curX.length; i++) {
+          if (Number.isNaN(s.curX[i]) || Number.isNaN(s.curY[i])) continue;
+          const pt = dataToPx(s.curX[i], s.curY[i], pr);
+          const dx = pt.x - mousePx.x, dy = pt.y - mousePx.y;
+          const use2D = AppState.mode === 'point' || AppState.mode === 'stat_pick' || (AppState.mode === 'calc_sigma' && AppState.sigmaPickMode === 'click_pt');
+          const d2 = use2D ? (dx * dx + dy * dy) : (dx * dx + dy * dy * 0.15);
+          if (d2 < bestDist2) { bestDist2 = d2; bestIdx = i; bestSIdx = idx; }
+        }
+      }
+      return { seriesIdx: bestSIdx, rowIdx: bestIdx };
+    }
+    function findIndexRangeByX(xArr, xMinSel, xMaxSel) {
+      let idxStart = -1, idxEnd = -1;
+      for (let i = 0; i < xArr.length; i++) if (xArr[i] >= xMinSel && xArr[i] <= xMaxSel) { if (idxStart === -1) idxStart = i; idxEnd = i; }
+      return { idxStart, idxEnd };
+    }
+    function getCanvasMousePos(e) { const r = dom.canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+
+    function setupCanvasEvents() {
+      const canvas = dom.canvas;
+      canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+      canvas.addEventListener('mousedown', e => {
+        if (AppState.mode === 'calc_lod') return;
+        const s = getActiveSeries(); if (getRowCount() === 0 || !s) return;
+        const pos = getCanvasMousePos(e);
+
+        if (e.button === 0 && !AppState.spaceDown) {
+          for (const hb of AppState.legendHitBoxes) {
+            if (pos.x >= hb.x && pos.x <= hb.x + hb.w && pos.y >= hb.y && pos.y <= hb.y + hb.h) {
+              AppState.activeSeriesIdx = hb.seriesIdx; AppState.peakSelection = null; updatePeakShiftControls();
+              setStatus(`已切换当前目标曲线为：${AppState.series[hb.seriesIdx].name}`); refreshAll(); return;
+            }
+          }
+        }
+
+        const pr = getPlotRect(), dPos = pxToData(pos.x, pos.y, pr);
+        if (e.button === 2 || AppState.spaceDown || AppState.mode === 'pan') {
+          AppState.dragState = { type: 'pan', startPx: pos, startView: { ...AppState.view } };
+          canvas.style.cursor = 'grabbing'; return;
+        }
+        if (e.button !== 0) return;
+
+        // 计算模式：计算 σ 取数
+        if (AppState.mode === 'calc_sigma') {
+          if (AppState.sigmaPickMode === 'box_max') {
+            AppState.dragState = { type: 'sigma_box', xPxStart: pos.x, xPxEnd: pos.x, xDataStart: dPos.x };
+          } else if (AppState.sigmaPickMode === 'click_x') {
+            // 在点击的电位 X 处，对所有可见空白曲线取最近 X 点的 Y 值
+            const xTarget = dPos.x;
+            let added = 0;
+            AppState.series.forEach((ser, sIdx) => {
+              if (!ser.visible) return;
+              let bestR = -1, bestDx = Infinity;
+              for (let i = 0; i < ser.curX.length; i++) {
+                const dx = Math.abs(ser.curX[i] - xTarget);
+                if (dx < bestDx && !Number.isNaN(ser.curY[i])) { bestDx = dx; bestR = i; }
+              }
+              if (bestR >= 0) {
+                AppState.sigmaPoints.push({
+                  uid: AppState.sigmaUidCounter++, seriesIdx: sIdx, seriesName: ser.name, rowIdx: bestR,
+                  xVal: ser.curX[bestR], yVal: ser.curY[bestR],
+                  xStr: getFormattedSeriesVal(ser, bestR, 'x'), yStr: getFormattedSeriesVal(ser, bestR, 'y')
+                });
+                added++;
+              }
+            });
+            switchRightTab('sigma');
+            setStatus(`已在电位 X≈${formatTick(xTarget)} 处提取 ${added} 条空白曲线的响应值。`);
+            refreshAll();
+          } else {
+            const hit = findNearestPoint(pos, pr, true);
+            if (hit.rowIdx < 0) return;
+            const ser = AppState.series[hit.seriesIdx];
+            AppState.sigmaPoints.push({
+              uid: AppState.sigmaUidCounter++, seriesIdx: hit.seriesIdx, seriesName: ser.name, rowIdx: hit.rowIdx,
+              xVal: ser.curX[hit.rowIdx], yVal: ser.curY[hit.rowIdx],
+              xStr: getFormattedSeriesVal(ser, hit.rowIdx, 'x'), yStr: getFormattedSeriesVal(ser, hit.rowIdx, 'y')
+            });
+            switchRightTab('sigma');
+            setStatus(`已添加空白点：${ser.name} #${hit.rowIdx + 1}。`);
+            refreshAll();
+          }
+          return;
+        }
+
+        // 统计模式
+        if (AppState.mode === 'stat_box') { AppState.dragState = { type: 'stat_box', xPxStart: pos.x, xPxEnd: pos.x, xDataStart: dPos.x }; return; }
+        if (AppState.mode === 'stat_pick') {
+          const hit = findNearestPoint(pos, pr, AppState.editingStatUid === null ? AppState.statAllVisible : false);
+          if (hit.rowIdx < 0) return;
+          if (AppState.editingStatUid !== null) {
+            const rec = AppState.peakStats.find(r => r.uid === AppState.editingStatUid);
+            if (rec) {
+              const ts = AppState.series[rec.seriesIdx];
+              let bestR = hit.rowIdx, bestD = Infinity;
+              for (let i = 0; i < ts.curX.length; i++) { const pt = dataToPx(ts.curX[i], ts.curY[i], pr), d2 = (pt.x - pos.x) ** 2 + (pt.y - pos.y) ** 2; if (d2 < bestD) { bestD = d2; bestR = i; } }
+              rec.rowIdx = bestR; rec.xVal = ts.curX[bestR]; rec.yVal = ts.curY[bestR];
+              rec.xStr = getFormattedSeriesVal(ts, bestR, 'x'); rec.yStr = getFormattedSeriesVal(ts, bestR, 'y');
+              setStatus(`已修改「${rec.groupName} - ${ts.name}」为 #${bestR + 1}。`);
+            }
+            AppState.editingStatUid = null;
+          } else {
+            const gName = dom.txtPeakGroupName.value.trim() || `手动点${AppState.peakGroupCounter}`;
+            addOrUpdateStatRecord(hit.seriesIdx, hit.rowIdx, gName, AppState.peakGroupCounter++);
+            setStatus(`已手动记录「${AppState.series[hit.seriesIdx].name}」点 #${hit.rowIdx + 1}。`);
+          }
+          switchRightTab('stats'); refreshAll(); return;
+        }
+
+        // 编辑模式
+        if (AppState.mode === 'erase') {
+          AppState.dragState = { type: 'erase', xPxStart: pos.x, xPxEnd: pos.x, xDataStart: dPos.x, idxStart: -1, idxEnd: -1, preview: null };
+        } else if (AppState.mode === 'smooth') {
+          AppState.dragState = { type: 'smooth', xPxStart: pos.x, yPxStart: pos.y, xPxEnd: pos.x, yPxEnd: pos.y, xDataStart: dPos.x, yDataStart: dPos.y, indices: [], preview: null };
+        } else if (AppState.mode === 'peakshift') {
+          const ps = AppState.peakSelection;
+          if (ps && ps.seriesId === s.id && dPos.x >= ps.xStart && dPos.x <= ps.xEnd) {
+            pushHistory(`单峰挪位 (${s.name})`);
+            AppState.dragState = { type: 'peak_drag', startDataX: dPos.x, shiftX: 0, baseY: new Float64Array(s.curY) };
+            canvas.style.cursor = 'ew-resize';
+          } else AppState.dragState = { type: 'peak_select', xPxStart: pos.x, xPxEnd: pos.x, xDataStart: dPos.x };
+        } else if (AppState.mode === 'move') {
+          pushHistory(`整体平移 (${s.name})`);
+          AppState.dragState = { type: 'move', startData: dPos, baseX: new Float64Array(s.curX), baseY: new Float64Array(s.curY) };
+          canvas.style.cursor = 'move';
+        } else if (AppState.mode === 'brush') {
+          const { rowIdx } = findNearestPoint(pos, pr, false); if (rowIdx < 0) return;
+          pushHistory(`局部推拉 (${s.name})`);
+          AppState.dragState = { type: 'brush', centerIdx: rowIdx, startMouseY: dPos.y, baseSnapshot: new Float64Array(s.curY) };
+        } else if (AppState.mode === 'point') {
+          const { rowIdx } = findNearestPoint(pos, pr, false); if (rowIdx < 0) return;
+          pushHistory(`单点微调 #${rowIdx + 1} (${s.name})`);
+          AppState.dragState = { type: 'point', targetIdx: rowIdx };
+          s.curY[rowIdx] = dPos.y; renderPlot();
+        }
+      });
+
+      window.addEventListener('mousemove', e => {
+        if (AppState.mode === 'calc_lod') return;
+        const s = getActiveSeries(); if (getRowCount() === 0 || !s) return;
+        const pr = getPlotRect(), pos = getCanvasMousePos(e);
+        const inPlot = pos.x >= pr.x && pos.x <= pr.x + pr.pw && pos.y >= pr.y && pos.y <= pr.y + pr.ph;
+
+        if (inPlot || AppState.dragState) {
+          AppState.mousePx = pos; AppState.mouseData = pxToData(pos.x, pos.y, pr);
+          if (!AppState.dragState) {
+            const searchAll = (AppState.mode === 'stat_pick' && AppState.statAllVisible && AppState.editingStatUid === null) || (AppState.mode === 'calc_sigma' && AppState.sigmaPickMode === 'click_pt');
+            const hit = findNearestPoint(pos, pr, searchAll);
+            AppState.hoverIndex = hit.rowIdx; AppState.hoverSeriesIdx = hit.seriesIdx;
+            if (AppState.mode === 'peakshift' && AppState.peakSelection && AppState.peakSelection.seriesId === s.id) {
+              dom.canvas.style.cursor = (AppState.mouseData.x >= AppState.peakSelection.xStart && AppState.mouseData.x <= AppState.peakSelection.xEnd) ? 'ew-resize' : 'crosshair';
+            }
+          }
+          updateCoordReadout();
+        } else { AppState.mousePx = null; AppState.hoverIndex = -1; }
+
+        const ds = AppState.dragState; if (!ds) { renderPlot(); return; }
+
+        if (ds.type === 'pan') {
+          const sv = ds.startView, dxData = ((pos.x - ds.startPx.x) / pr.pw) * (sv.xMax - sv.xMin), dyData = ((pos.y - ds.startPx.y) / pr.ph) * (sv.yMax - sv.yMin);
+          AppState.view = { xMin: sv.xMin - dxData, xMax: sv.xMax - dxData, yMin: sv.yMin + dyData, yMax: sv.yMax + dyData }; renderPlot();
+        } else if (ds.type === 'erase') {
+          ds.xPxEnd = Math.max(pr.x, Math.min(pr.x + pr.pw, pos.x));
+          const xDataEnd = pxToData(ds.xPxEnd, pos.y, pr).x;
+          const { idxStart, idxEnd } = findIndexRangeByX(s.curX, Math.min(ds.xDataStart, xDataEnd), Math.max(ds.xDataStart, xDataEnd));
+          ds.idxStart = idxStart; ds.idxEnd = idxEnd;
+          ds.preview = (idxStart >= 0 && idxEnd >= idxStart) ? computePeakErase(s.curX, s.curY, idxStart, idxEnd, AppState.interpMethod, AppState.anchorSpan, AppState.keepNoise) : null;
+          renderPlot();
+        } else if (ds.type === 'smooth') {
+          ds.xPxEnd = Math.max(pr.x, Math.min(pr.x + pr.pw, pos.x)); ds.yPxEnd = Math.max(pr.y, Math.min(pr.y + pr.ph, pos.y));
+          const endData = pxToData(ds.xPxEnd, ds.yPxEnd, pr);
+          const xMin = Math.min(ds.xDataStart, endData.x), xMax = Math.max(ds.xDataStart, endData.x), yMin = Math.min(ds.yDataStart, endData.y), yMax = Math.max(ds.yDataStart, endData.y);
+          const indices = [];
+          for (let i = 0; i < s.curX.length; i++) if (!Number.isNaN(s.curX[i]) && !Number.isNaN(s.curY[i]) && s.curX[i] >= xMin && s.curX[i] <= xMax && s.curY[i] >= yMin && s.curY[i] <= yMax) indices.push(i);
+          ds.indices = indices;
+          ds.preview = indices.length > 0 ? computeBoxSmooth(s.curX, s.curY, indices, AppState.smoothMethod, AppState.smoothWindow, AppState.smoothIter) : null;
+          renderPlot();
+        } else if (ds.type === 'peak_select' || ds.type === 'stat_box' || ds.type === 'sigma_box') {
+          ds.xPxEnd = Math.max(pr.x, Math.min(pr.x + pr.pw, pos.x)); renderPlot();
+        } else if (ds.type === 'peak_drag') {
+          ds.shiftX = pxToData(pos.x, pos.y, pr).x - ds.startDataX;
+          s.curY = computeLocalPeakShift(s.curX, ds.baseY, AppState.peakSelection.idxStart, AppState.peakSelection.idxEnd, ds.shiftX, AppState.peakBaseMethod);
+          dom.numPeakShiftX.value = Number(ds.shiftX.toPrecision(5)); renderPlot();
+        } else if (ds.type === 'move') {
+          const curD = pxToData(pos.x, pos.y, pr), dx = AppState.moveAxis === 'y' ? 0 : (curD.x - ds.startData.x), dy = AppState.moveAxis === 'x' ? 0 : (curD.y - ds.startData.y);
+          for (let i = 0; i < s.curX.length; i++) { s.curX[i] = ds.baseX[i] + dx; s.curY[i] = ds.baseY[i] + dy; }
+          dom.numMoveDx.value = Number(dx.toPrecision(5)); dom.numMoveDy.value = Number(dy.toPrecision(5)); renderPlot();
+        } else if (ds.type === 'brush') {
+          const deltaY = pxToData(pos.x, pos.y, pr).y - ds.startMouseY, c = ds.centerIdx, r = AppState.brushRadius;
+          for (let i = Math.max(0, c - r); i <= Math.min(s.curY.length - 1, c + r); i++) s.curY[i] = ds.baseSnapshot[i] + deltaY * brushWeight(Math.abs(i - c), r, AppState.brushKernel);
+          AppState.hoverIndex = c; renderPlot();
+        } else if (ds.type === 'point') {
+          s.curY[ds.targetIdx] = pxToData(pos.x, pos.y, pr).y; AppState.hoverIndex = ds.targetIdx; renderPlot();
+        }
+      });
+
+      window.addEventListener('mouseup', () => {
+        const ds = AppState.dragState, s = getActiveSeries(); if (!ds) return;
+        AppState.dragState = null; updateCanvasCursor();
+
+        if (ds.type === 'erase') {
+          if (ds.preview && ds.idxStart >= 0 && ds.idxEnd >= ds.idxStart) {
+            pushHistory(`框选抹峰 [${s.name} #${ds.idxStart + 1}~#${ds.idxEnd + 1}]`);
+            for (let k = 0; k < ds.preview.length; k++) s.curY[ds.idxStart + k] = ds.preview[k];
+            setStatus(`已完成「${s.name}」框选抹峰（共 ${ds.preview.length} 点）。`); refreshAll();
+          } else renderPlot();
+        } else if (ds.type === 'smooth') {
+          if (ds.preview && ds.indices && ds.indices.length > 0) {
+            pushHistory(`框选平滑 [${s.name} ${ds.indices.length}点]`);
+            let maxDelta = 0;
+            for (let k = 0; k < ds.indices.length; k++) { const idx = ds.indices[k]; maxDelta = Math.max(maxDelta, Math.abs(ds.preview[k] - s.curY[idx])); s.curY[idx] = ds.preview[k]; }
+            setStatus(`已完成「${s.name}」XY 框选平滑（更新 ${ds.indices.length} 点，最大 ΔY=${formatTick(maxDelta)}）。`); refreshAll();
+          } else { setStatus('所选 XY 矩形框内未包含当前曲线的数据点。'); renderPlot(); }
+        } else if (ds.type === 'stat_box') {
+          const pr = getPlotRect(), xEndData = pxToData(ds.xPxEnd, pr.y, pr).x;
+          if (Math.abs(ds.xPxEnd - ds.xPxStart) < 4) { renderPlot(); return; }
+          const xMinSel = Math.min(ds.xDataStart, xEndData), xMaxSel = Math.max(ds.xDataStart, xEndData);
+          const gOrder = AppState.peakGroupCounter++, gName = dom.txtPeakGroupName.value.trim() || `峰${gOrder}`;
+          let foundCnt = 0;
+          AppState.series.forEach((ser, sIdx) => {
+            if (AppState.statAllVisible ? !ser.visible : sIdx !== AppState.activeSeriesIdx) return;
+            let bestRow = -1, bestY = -Infinity;
+            for (let i = 0; i < ser.curX.length; i++) if (ser.curX[i] >= xMinSel && ser.curX[i] <= xMaxSel && !Number.isNaN(ser.curY[i]) && ser.curY[i] > bestY) { bestY = ser.curY[i]; bestRow = i; }
+            if (bestRow >= 0) { addOrUpdateStatRecord(sIdx, bestRow, gName, gOrder); foundCnt++; }
+          });
+          if (foundCnt > 0) { dom.txtPeakGroupName.value = ''; switchRightTab('stats'); setStatus(`已统计到 ${foundCnt} 条曲线的最高峰（按数据表顺序记录）。`); }
+          refreshAll();
+        } else if (ds.type === 'sigma_box') {
+          const pr = getPlotRect(), xEndData = pxToData(ds.xPxEnd, pr.y, pr).x;
+          if (Math.abs(ds.xPxEnd - ds.xPxStart) < 4) { renderPlot(); return; }
+          const xMinSel = Math.min(ds.xDataStart, xEndData), xMaxSel = Math.max(ds.xDataStart, xEndData);
+          let foundCnt = 0;
+          AppState.series.forEach((ser, sIdx) => {
+            if (!ser.visible) return;
+            let bestRow = -1, bestY = -Infinity;
+            for (let i = 0; i < ser.curX.length; i++) if (ser.curX[i] >= xMinSel && ser.curX[i] <= xMaxSel && !Number.isNaN(ser.curY[i]) && ser.curY[i] > bestY) { bestY = ser.curY[i]; bestRow = i; }
+            if (bestRow >= 0) {
+              AppState.sigmaPoints.push({
+                uid: AppState.sigmaUidCounter++, seriesIdx: sIdx, seriesName: ser.name, rowIdx: bestRow,
+                xVal: ser.curX[bestRow], yVal: ser.curY[bestRow],
+                xStr: getFormattedSeriesVal(ser, bestRow, 'x'), yStr: getFormattedSeriesVal(ser, bestRow, 'y')
+              });
+              foundCnt++;
+            }
+          });
+          if (foundCnt > 0) { switchRightTab('sigma'); setStatus(`已提取 ${foundCnt} 条空白曲线在区间内的最高点用于计算 σ。`); }
+          refreshAll();
+        } else if (ds.type === 'peak_select') {
+          const pr = getPlotRect(), xEndData = pxToData(ds.xPxEnd, pr.y, pr).x;
+          const { idxStart, idxEnd } = findIndexRangeByX(s.curX, Math.min(ds.xDataStart, xEndData), Math.max(ds.xDataStart, xEndData));
+          if (idxStart >= 0 && idxEnd > idxStart + 1) {
+            AppState.peakSelection = { seriesId: s.id, idxStart, idxEnd, xStart: Math.min(s.curX[idxStart], s.curX[idxEnd]), xEnd: Math.max(s.curX[idxStart], s.curX[idxEnd]) };
+            updatePeakShiftControls(); setStatus(`已选中峰区间 [#${idxStart + 1}~#${idxEnd + 1}]：按住紫色选区左右拖动即可挪动。`);
+          }
+          renderPlot();
+        } else if (ds.type === 'peak_drag') {
+          if (AppState.peakSelection && Math.abs(ds.shiftX) > 1e-12) {
+            const { idxStart, idxEnd } = findIndexRangeByX(s.curX, AppState.peakSelection.xStart + ds.shiftX, AppState.peakSelection.xEnd + ds.shiftX);
+            if (idxStart >= 0 && idxEnd > idxStart + 1) AppState.peakSelection = { seriesId: s.id, idxStart, idxEnd, xStart: Math.min(s.curX[idxStart], s.curX[idxEnd]), xEnd: Math.max(s.curX[idxStart], s.curX[idxEnd]) };
+            setStatus(`已将峰位平移 ΔX = ${formatTick(ds.shiftX)}。`);
+          }
+          refreshAll();
+        } else if (ds.type === 'move' || ds.type === 'brush' || ds.type === 'point') {
+          setStatus(`已更新「${s.name}」数据。`); refreshAll();
+        }
+      });
+
+      canvas.addEventListener('wheel', e => {
+        if (getRowCount() === 0 || AppState.mode === 'calc_lod') return;
+        e.preventDefault();
+        const pr = getPlotRect(), pos = getCanvasMousePos(e), center = pxToData(pos.x, pos.y, pr), factor = e.deltaY < 0 ? 0.82 : 1.22, v = AppState.view;
+        AppState.view = { xMin: center.x - (center.x - v.xMin) * factor, xMax: center.x + (v.xMax - center.x) * factor, yMin: AppState.zoomXOnly ? v.yMin : center.y - (center.y - v.yMin) * factor, yMax: AppState.zoomXOnly ? v.yMax : center.y + (v.yMax - center.y) * factor };
+        renderPlot();
+      }, { passive: false });
+
+      canvas.addEventListener('dblclick', () => { if (AppState.mode === 'pan') { fitViewToData(); renderPlot(); } });
+      window.addEventListener('keydown', e => {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+        if (e.code === 'Space') { AppState.spaceDown = true; canvas.style.cursor = 'grab'; }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
+      });
+      window.addEventListener('keyup', e => { if (e.code === 'Space') { AppState.spaceDown = false; updateCanvasCursor(); } });
+    }
+
+    function setupPanelResizers() {
+      const bindDrag = (resizerEl, targetEl, direction) => {
+        resizerEl.addEventListener('mousedown', e => {
+          e.preventDefault(); const startX = e.clientX, startW = targetEl.getBoundingClientRect().width;
+          resizerEl.classList.add('dragging'); document.body.style.cursor = 'col-resize';
+          const onMove = ev => {
+            const dx = ev.clientX - startX, nextW = direction === 'left' ? startW + dx : startW - dx;
+            targetEl.style.width = `${Math.max(direction === 'left' ? 225 : 270, Math.min(direction === 'left' ? 440 : Math.floor(window.innerWidth * 0.76), nextW))}px`;
+          };
+          const onUp = () => { resizerEl.classList.remove('dragging'); document.body.style.cursor = ''; window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); };
+          window.addEventListener('mousemove', onMove); window.addEventListener('mouseup', onUp);
+        });
+      };
+      bindDrag(dom.resizerLeft, dom.sidebarLeft, 'left'); bindDrag(dom.resizerRight, dom.sidebarRight, 'right');
+      if (window.ResizeObserver) new ResizeObserver(() => renderPlot()).observe(dom.canvasWrap);
+    }
+
+    function updateCanvasCursor() {
+      if (AppState.mode === 'calc_lod') dom.canvas.style.cursor = 'default';
+      else if (AppState.spaceDown || AppState.mode === 'pan') dom.canvas.style.cursor = 'grab';
+      else if (AppState.mode === 'move') dom.canvas.style.cursor = 'move';
+      else if (AppState.mode === 'brush') dom.canvas.style.cursor = 'ns-resize';
+      else dom.canvas.style.cursor = 'crosshair';
+    }
+
+    /* =========================================================================
+       SECTION 8: 4-TAB REALTIME TABLES (曲线 / 峰统计 / σ / LOD) & UI BINDINGS
+       ========================================================================= */
+    const dom = {
+      fileInput: document.getElementById('fileInput'),
+      sigmaJsonInput: document.getElementById('sigmaJsonInput'),
+      ddImport: document.getElementById('ddImport'), ddExport: document.getElementById('ddExport'), btnExportMenu: document.getElementById('btnExportMenu'),
+      miImportFile: document.getElementById('miImportFile'), miOpenPaste: document.getElementById('miOpenPaste'), miLoadDemo: document.getElementById('miLoadDemo'),
+      miExportXlsx: document.getElementById('miExportXlsx'), miExportCsv: document.getElementById('miExportCsv'), miExportTxt: document.getElementById('miExportTxt'),
+      miCopyAllEdited: document.getElementById('miCopyAllEdited'), miCopyActiveXY: document.getElementById('miCopyActiveXY'),
+      btnUndo: document.getElementById('btnUndo'), btnRedo: document.getElementById('btnRedo'), btnResetData: document.getElementById('btnResetData'), btnToggleTable: document.getElementById('btnToggleTable'),
+      sidebarLeft: document.getElementById('sidebarLeft'), sidebarRight: document.getElementById('sidebarRight'), resizerLeft: document.getElementById('resizerLeft'), resizerRight: document.getElementById('resizerRight'), canvasWrap: document.getElementById('canvasWrap'),
+
+      selLayoutMode: document.getElementById('selLayoutMode'), manualColBox: document.getElementById('manualColBox'), selXCol: document.getElementById('selXCol'), selYCol: document.getElementById('selYCol'),
+      seriesListBox: document.getElementById('seriesListBox'), seriesList: document.getElementById('seriesList'), seriesCountBadge: document.getElementById('seriesCountBadge'), btnShowAllSeries: document.getElementById('btnShowAllSeries'),
+
+      panelWorkMode: document.getElementById('panelWorkMode'),
+      tabEditGroup: document.getElementById('tabEditGroup'), tabStatGroup: document.getElementById('tabStatGroup'), tabCalcGroup: document.getElementById('tabCalcGroup'),
+      editModesGrid: document.getElementById('editModesGrid'), statModesGrid: document.getElementById('statModesGrid'), calcModesGrid: document.getElementById('calcModesGrid'),
+      modeBtns: Array.from(document.querySelectorAll('.mode-btn')), modeHint: document.getElementById('modeHint'),
+
+      panelEraseOpts: document.getElementById('panelEraseOpts'), selInterp: document.getElementById('selInterp'), numAnchorSpan: document.getElementById('numAnchorSpan'), chkKeepNoise: document.getElementById('chkKeepNoise'),
+      panelSmoothOpts: document.getElementById('panelSmoothOpts'), selSmoothMethod: document.getElementById('selSmoothMethod'), rngSmoothWin: document.getElementById('rngSmoothWin'), lblSmoothWin: document.getElementById('lblSmoothWin'), numSmoothIter: document.getElementById('numSmoothIter'),
+      panelPeakShiftOpts: document.getElementById('panelPeakShiftOpts'), selPeakBase: document.getElementById('selPeakBase'), numPeakShiftX: document.getElementById('numPeakShiftX'), btnApplyPeakShift: document.getElementById('btnApplyPeakShift'), btnClearPeakSel: document.getElementById('btnClearPeakSel'),
+      panelMoveOpts: document.getElementById('panelMoveOpts'), selMoveAxis: document.getElementById('selMoveAxis'), numMoveDx: document.getElementById('numMoveDx'), numMoveDy: document.getElementById('numMoveDy'), btnApplyMove: document.getElementById('btnApplyMove'),
+      panelBrushOpts: document.getElementById('panelBrushOpts'), rngBrushRadius: document.getElementById('rngBrushRadius'), lblBrushRadius: document.getElementById('lblBrushRadius'), selBrushKernel: document.getElementById('selBrushKernel'),
+      panelStatOpts: document.getElementById('panelStatOpts'), txtPeakGroupName: document.getElementById('txtPeakGroupName'), chkStatAllVisible: document.getElementById('chkStatAllVisible'), chkShowPeakMarkers: document.getElementById('chkShowPeakMarkers'), btnClearAllStats: document.getElementById('btnClearAllStats'),
+
+      panelCalcSigma: document.getElementById('panelCalcSigma'), selSigmaPickMode: document.getElementById('selSigmaPickMode'), txtSigmaUnit: document.getElementById('txtSigmaUnit'),
+      sigmaLiveCard: document.getElementById('sigmaLiveCard'), btnSaveSigma: document.getElementById('btnSaveSigma'), btnClearSigmaPts: document.getElementById('btnClearSigmaPts'),
+      savedSigmaList: document.getElementById('savedSigmaList'), btnExportSigmaJson: document.getElementById('btnExportSigmaJson'), btnImportSigmaJson: document.getElementById('btnImportSigmaJson'),
+
+      panelCalcLod: document.getElementById('panelCalcLod'), btnImportFromStats: document.getElementById('btnImportFromStats'), btnPasteLodData: document.getElementById('btnPasteLodData'),
+      selLodSigma: document.getElementById('selLodSigma'), numLodManualSigma: document.getElementById('numLodManualSigma'), selLodFactor: document.getElementById('selLodFactor'), txtConcUnit: document.getElementById('txtConcUnit'),
+      lodLiveCard: document.getElementById('lodLiveCard'), btnCopyLodSummary: document.getElementById('btnCopyLodSummary'),
+
+      chkShowOrig: document.getElementById('chkShowOrig'), chkShowPoints: document.getElementById('chkShowPoints'), chkHighlightMod: document.getElementById('chkHighlightMod'), chkZoomXOnly: document.getElementById('chkZoomXOnly'), btnResetView: document.getElementById('btnResetView'),
+      dropZone: document.getElementById('dropZone'), dropOverlay: document.getElementById('dropOverlay'), canvas: document.getElementById('plotCanvas'), coordReadout: document.getElementById('coordReadout'), canvasSubHint: document.getElementById('canvasSubHint'),
+
+      tabDataTable: document.getElementById('tabDataTable'), tabStatTable: document.getElementById('tabStatTable'), tabSigmaTable: document.getElementById('tabSigmaTable'), tabLodTable: document.getElementById('tabLodTable'),
+      dataTableControls: document.getElementById('dataTableControls'), statTableControls: document.getElementById('statTableControls'), sigmaTableControls: document.getElementById('sigmaTableControls'), lodTableControls: document.getElementById('lodTableControls'),
+      btnCopyStatTable: document.getElementById('btnCopyStatTable'), btnCopySigmaTable: document.getElementById('btnCopySigmaTable'), btnCopyLodTable: document.getElementById('btnCopyLodTable'), btnAddLodRow: document.getElementById('btnAddLodRow'),
+      chkShowOrigCols: document.getElementById('chkShowOrigCols'), chkShowEditCols: document.getElementById('chkShowEditCols'), chkOnlyModified: document.getElementById('chkOnlyModified'),
+      tableStats: document.getElementById('tableStats'), dataTableHead: document.getElementById('dataTableHead'), dataTableBody: document.getElementById('dataTableBody'),
+      statusMsg: document.getElementById('statusMsg'), fileInfo: document.getElementById('fileInfo'),
+
+      colCtxMenu: document.getElementById('colCtxMenu'), ctxCopyWithHeader: document.getElementById('ctxCopyWithHeader'), ctxCopyValuesOnly: document.getElementById('ctxCopyValuesOnly'),
+      ctxEditSep: document.getElementById('ctxEditSep'), ctxPasteCol: document.getElementById('ctxPasteCol'), ctxCutResetCol: document.getElementById('ctxCutResetCol'),
+      ctxSelectGroup: document.getElementById('ctxSelectGroup'), ctxSelectAllCols: document.getElementById('ctxSelectAllCols'), ctxClearSel: document.getElementById('ctxClearSel'),
+
+      pasteModal: document.getElementById('pasteModal'), pasteModalTitle: document.getElementById('pasteModalTitle'), pasteModalHint: document.getElementById('pasteModalHint'),
+      pasteTextarea: document.getElementById('pasteTextarea'), btnCancelPaste: document.getElementById('btnCancelPaste'), btnConfirmPaste: document.getElementById('btnConfirmPaste'),
+
+      exportModal: document.getElementById('exportModal'), exportModalTitle: document.getElementById('exportModalTitle'),
+      rowExpStats: document.getElementById('rowExpStats'), chkExpStats: document.getElementById('chkExpStats'), lblExpStats: document.getElementById('lblExpStats'),
+      rowExpSigma: document.getElementById('rowExpSigma'), chkExpSigma: document.getElementById('chkExpSigma'), lblExpSigma: document.getElementById('lblExpSigma'),
+      rowExpLod: document.getElementById('rowExpLod'), chkExpLod: document.getElementById('chkExpLod'), lblExpLod: document.getElementById('lblExpLod'),
+      btnCancelExport: document.getElementById('btnCancelExport'), btnConfirmExport: document.getElementById('btnConfirmExport')
+    };
+
+    function setStatus(msg) { dom.statusMsg.textContent = msg; }
+    function updatePeakShiftControls() {
+      const hasSel = Boolean(AppState.peakSelection && getActiveSeries() && AppState.peakSelection.seriesId === getActiveSeries().id);
+      dom.btnApplyPeakShift.disabled = !hasSel; dom.btnClearPeakSel.disabled = !hasSel;
+    }
+    function updateCoordReadout() {
+      if (AppState.mode === 'calc_lod') { dom.coordReadout.textContent = 'LOD 校准散点与线性拟合视图'; return; }
+      if (!AppState.mouseData) return;
+      const md = AppState.mouseData, s = AppState.series[AppState.hoverSeriesIdx >= 0 ? AppState.hoverSeriesIdx : AppState.activeSeriesIdx];
+      let txt = `[${s ? s.name : '-'}] 光标: (${formatTick(md.x)}, ${formatTick(md.y)})`;
+      if (AppState.hoverIndex >= 0 && s) txt += ` | #${AppState.hoverIndex + 1}: (${getFormattedSeriesVal(s, AppState.hoverIndex, 'x')}, ${getFormattedSeriesVal(s, AppState.hoverIndex, 'y')})`;
+      dom.coordReadout.textContent = txt;
+    }
+    function populateManualColumnSelectors() {
+      dom.selXCol.innerHTML = '<option value="-1">[行号索引 0..N]</option>'; dom.selYCol.innerHTML = '';
+      AppState.colNames.forEach((name, i) => {
+        dom.selXCol.insertAdjacentHTML('beforeend', `<option value="${i}">${i + 1}: ${name}</option>`);
+        dom.selYCol.insertAdjacentHTML('beforeend', `<option value="${i}">${i + 1}: ${name}</option>`);
+      });
+      dom.selXCol.value = String(AppState.manualXCol); dom.selYCol.value = String(AppState.manualYCol);
+    }
+
+    function renderSeriesList() {
+      dom.seriesCountBadge.textContent = `${AppState.series.length} 条`; dom.seriesList.innerHTML = '';
+      AppState.series.forEach((s, idx) => {
+        const isAct = idx === AppState.activeSeriesIdx, modCnt = countSeriesModified(s);
+        const div = document.createElement('div'); div.className = 'series-item' + (isAct ? ' active' : '');
+        div.innerHTML = `<input type="checkbox" ${s.visible ? 'checked' : ''} title="显隐" /><span class="series-swatch" style="background:${s.color};"></span><span class="series-name" title="${s.name}">${s.name}</span>${modCnt > 0 ? `<span class="series-badge">改${modCnt}</span>` : ''}`;
+        div.querySelector('input').addEventListener('click', e => { e.stopPropagation(); s.visible = e.target.checked; renderPlot(); });
+        div.addEventListener('click', () => { AppState.activeSeriesIdx = idx; s.visible = true; AppState.peakSelection = null; updatePeakShiftControls(); setStatus(`已切换目标曲线：${s.name}`); refreshAll(); });
+        dom.seriesList.appendChild(div);
+      });
+    }
+
+    function renderSigmaPanelAndLibrary() {
+      const stats = computeSampleStats(AppState.sigmaPoints.map(p => p.yVal));
+      dom.btnSaveSigma.disabled = !stats || stats.n < 2;
+      if (!stats) {
+        dom.sigmaLiveCard.innerHTML = `<div>样本数 N: <strong>0</strong></div><div>均值 ȳ: --</div><div>标准偏差 σ: <span class="big-val">--</span></div>`;
+      } else {
+        dom.sigmaLiveCard.innerHTML = `<div>样本数 N: <strong>${stats.n}</strong>${stats.n < 10 ? ' <span style="color:#d97706;">(建议≥10次)</span>' : ''}</div><div>均值 ȳ: ${formatScientificNice(stats.mean)} ${AppState.sigmaUnit}</div><div>标准偏差 σ: <span class="big-val">${formatScientificNice(stats.sigma)}</span> ${AppState.sigmaUnit}</div><div>RSD: ${stats.rsd.toFixed(2)}%</div>`;
+      }
+
+      // 渲染已保存 σ 库 + 更新 LOD 下拉框
+      dom.savedSigmaList.innerHTML = '';
+      dom.selLodSigma.innerHTML = '<option value="">-- 请选择已保存的 σ --</option>';
+      if (AppState.savedSigmas.length === 0) {
+        dom.savedSigmaList.innerHTML = '<div style="font-size:11.5px;color:#64748b;padding:6px;text-align:center;">暂无已保存 σ</div>';
+      } else {
+        AppState.savedSigmas.forEach(sv => {
+          const item = document.createElement('div');
+          item.className = 'series-item' + (sv.id === AppState.lodSelectedSigmaId ? ' sigma-active' : '');
+          item.innerHTML = `<span class="series-name" title="${sv.name} (${formatScientificNice(sv.sigma)} ${sv.unit}, N=${sv.n})">${sv.name}<div style="font-size:10.5px;color:#64748b;">σ=${formatScientificNice(sv.sigma)} ${sv.unit} (N=${sv.n})</div></span><button class="btn btn-xs btn-danger" data-del-sigma="${sv.id}" title="删除">删</button>`;
+          item.addEventListener('click', e => {
+            if (e.target.closest('[data-del-sigma]')) return;
+            AppState.lodSelectedSigmaId = sv.id;
+            AppState.lodManualSigma = sv.sigma;
+            dom.selLodSigma.value = sv.id;
+            dom.numLodManualSigma.value = sv.sigma;
+            recomputeLodFit();
+            renderSigmaPanelAndLibrary();
+            setStatus(`已选用 σ「${sv.name}」= ${formatScientificNice(sv.sigma)} ${sv.unit}。`);
+          });
+          item.querySelector('[data-del-sigma]').addEventListener('click', () => {
+            AppState.savedSigmas = AppState.savedSigmas.filter(x => x.id !== sv.id);
+            persistSavedSigmas();
+            if (AppState.lodSelectedSigmaId === sv.id) AppState.lodSelectedSigmaId = '';
+            renderSigmaPanelAndLibrary();
+            if (AppState.rightTab === 'sigma') renderDataTable();
+          });
+          dom.savedSigmaList.appendChild(item);
+
+          const opt = document.createElement('option');
+          opt.value = sv.id;
+          opt.textContent = `${sv.name} (${formatScientificNice(sv.sigma)} ${sv.unit})`;
+          dom.selLodSigma.appendChild(opt);
+        });
+        dom.selLodSigma.value = AppState.lodSelectedSigmaId;
+      }
+    }
+
+    function renderLodLiveCard() {
+      const fit = AppState.lodFitResult;
+      if (!fit) {
+        dom.lodLiveCard.innerHTML = `<div>拟合方程: --（至少需 2 个有效 C, Y 点）</div><div>斜率 S: -- | R²: --</div><div>LOD: <span class="big-val">--</span></div>`;
+        return;
+      }
+      const sign = fit.intercept >= 0 ? '+' : '-';
+      dom.lodLiveCard.innerHTML = `
+        <div>Y = ${formatScientificNice(fit.slope)}·C ${sign} ${formatScientificNice(Math.abs(fit.intercept))}</div>
+        <div>斜率 S: <strong>${formatScientificNice(Math.abs(fit.slope))}</strong> | R²: <strong>${fit.r2.toFixed(5)}</strong></div>
+        <div>LOD (${AppState.lodFactor}σ/S): <span class="big-val">${Number.isFinite(fit.lod) ? formatScientificNice(fit.lod) + ' ' + AppState.lodConcUnit : '待选 σ'}</span></div>
+        <div>LOQ (10σ/S): ${Number.isFinite(fit.loq) ? formatScientificNice(fit.loq) + ' ' + AppState.lodConcUnit : '--'}</div>
+      `;
+    }
+
+    function switchRightTab(tab) {
+      AppState.rightTab = tab;
+      AppState.selectedTableCols.clear(); AppState.lastClickedTableCol = -1;
+      dom.tabDataTable.className = 'seg-tab' + (tab === 'data' ? ' active' : '');
+      dom.tabStatTable.className = 'seg-tab' + (tab === 'stats' ? ' active-stat' : '');
+      dom.tabSigmaTable.className = 'seg-tab' + (tab === 'sigma' ? ' active-calc' : '');
+      dom.tabLodTable.className = 'seg-tab' + (tab === 'lod' ? ' active-calc' : '');
+      dom.dataTableControls.style.display = tab === 'data' ? '' : 'none';
+      dom.statTableControls.style.display = tab === 'stats' ? '' : 'none';
+      dom.sigmaTableControls.style.display = tab === 'sigma' ? '' : 'none';
+      dom.lodTableControls.style.display = tab === 'lod' ? '' : 'none';
+      renderDataTable();
+    }
+
+    function renderDataTable() {
+      dom.tabStatTable.textContent = `峰统计(${AppState.peakStats.length})`;
+      dom.tabSigmaTable.textContent = `σ计算(${AppState.sigmaPoints.length})`;
+      dom.tabLodTable.textContent = `LOD(${AppState.lodRows.length})`;
+
+      if (AppState.rightTab === 'stats') { renderStatsTable(); return; }
+      if (AppState.rightTab === 'sigma') { renderSigmaTable(); return; }
+      if (AppState.rightTab === 'lod') { renderLodTable(); return; }
+
+      const n = getRowCount(), thead = dom.dataTableHead, tbody = dom.dataTableBody;
+      thead.innerHTML = ''; tbody.innerHTML = '';
+      if (n === 0 || AppState.series.length === 0) { dom.tableStats.textContent = '0 行'; return; }
+
+      const showOrig = AppState.showOrigCols, showEdit = AppState.showEditCols;
+      if (!showOrig && !showEdit) {
+        thead.innerHTML = '<tr class="row-single"><th>提示</th></tr>';
+        tbody.innerHTML = '<tr><td style="text-align:center;padding:24px;color:#64748b;">已同时隐藏原始与修改数据，请至少勾选一项显示。</td></tr>';
+        AppState.tableCols = []; return;
+      }
+
+      const tCols = [], gCells = ['<th class="th-idx" rowspan="2" data-tcol="all" title="点击全选/取消全选">#</th>'], subCells = [];
+      const spanPerSeries = (showOrig ? 2 : 0) + (showEdit ? 2 : 0);
+
+      AppState.series.forEach((s, sIdx) => {
+        const isAct = sIdx === AppState.activeSeriesIdx, sepG = sIdx > 0 ? ' sep-group-left' : '';
+        gCells.push(`<th colspan="${spanPerSeries}" data-gidx="${sIdx}" class="${isAct ? 'th-group-active' : ''}${sepG}" title="点分组头选中该组全部可见列">${s.name}${isAct ? ' ★' : ''}</th>`);
+        const kinds = [];
+        if (showOrig) kinds.push({ kind: 'origX', sub: '原 X', isOrig: true }, { kind: 'origY', sub: '原 Y', isOrig: true });
+        if (showEdit) kinds.push({ kind: 'editX', sub: '改 X', isOrig: false }, { kind: 'editY', sub: '改 Y', isOrig: false });
+        kinds.forEach((item, localIdx) => {
+          const ci = tCols.length;
+          tCols.push({ sIdx, kind: item.kind, label: `${s.name}_${item.sub.replace(' ', '')}`, sub: item.sub, isOrig: item.isOrig });
+          const isSel = AppState.selectedTableCols.has(ci);
+          const sepCls = (localIdx === 0 && sIdx > 0) ? ' sep-group-left' : (showOrig && showEdit && localIdx === 2 ? ' sep-orig-edit' : '');
+          subCells.push(`<th class="${item.isOrig ? 'th-orig' : 'th-edit'}${isSel ? ' col-selected' : ''}${sepCls}" data-tcol="${ci}">${item.sub}</th>`);
+        });
+      });
+      AppState.tableCols = tCols;
+      thead.innerHTML = `<tr class="row-group">${gCells.join('')}</tr><tr class="row-sub">${subCells.join('')}</tr>`;
+
+      let totalModRows = 0; const rowsToShow = [];
+      for (let r = 0; r < n; r++) {
+        let rowMod = false;
+        for (const s of AppState.series) if (isValModified(s.origX[r], s.curX[r]) || isValModified(s.origY[r], s.curY[r])) { rowMod = true; break; }
+        if (rowMod) totalModRows++;
+        if (AppState.onlyModifiedRows && !rowMod) continue;
+        rowsToShow.push(r);
+      }
+      dom.tableStats.textContent = `${n} 行(改${totalModRows})`;
+
+      const limit = 1500, frag = document.createDocumentFragment();
+      for (const r of rowsToShow.slice(0, limit)) {
+        const tr = document.createElement('tr'), tds = [`<td class="td-idx">${r + 1}</td>`];
+        tCols.forEach((tc, ci) => {
+          const s = AppState.series[tc.sIdx];
+          let text = '', isMod = false;
+          if (tc.kind === 'origX') text = s.xCol >= 0 ? (AppState.rawRows[r][s.xCol] ?? '') : String(r);
+          else if (tc.kind === 'origY') text = AppState.rawRows[r][s.yCol] ?? '';
+          else if (tc.kind === 'editX') { text = getFormattedSeriesVal(s, r, 'x'); isMod = isValModified(s.origX[r], s.curX[r]); }
+          else { text = getFormattedSeriesVal(s, r, 'y'); isMod = isValModified(s.origY[r], s.curY[r]); }
+          const isSel = AppState.selectedTableCols.has(ci), localIdx = ci % spanPerSeries;
+          const sepCls = (localIdx === 0 && tc.sIdx > 0) ? ' sep-group-left' : (showOrig && showEdit && localIdx === 2 ? ' sep-orig-edit' : '');
+          const cls = `${tc.isOrig ? 'td-orig' : 'td-edit'}${isSel ? ' col-selected' : ''}${isMod ? ' cell-modified' : ''}${sepCls}`;
+          const attrs = tc.isOrig ? '' : ` data-row="${r}" data-sidx="${tc.sIdx}" data-axis="${tc.kind === 'editX' ? 'x' : 'y'}" title="双击手改"`;
+          tds.push(`<td class="${cls}"${attrs}>${text}</td>`);
+        });
+        tr.innerHTML = tds.join(''); frag.appendChild(tr);
+      }
+      if (rowsToShow.length > limit) {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td colspan="${tCols.length + 1}" style="text-align:center;color:#64748b;padding:8px;">仅展示前 ${limit} 行（共 ${rowsToShow.length} 行）</td>`;
+        frag.appendChild(tr);
+      }
+      tbody.appendChild(frag);
+    }
+
+    function renderStatsTable() {
+      const thead = dom.dataTableHead, tbody = dom.dataTableBody; thead.innerHTML = ''; tbody.innerHTML = '';
+      const sorted = getSortedPeakStats(); dom.tableStats.textContent = `${sorted.length} 条`;
+      const statCols = [{ key: 'groupName', label: '峰组' }, { key: 'seriesName', label: '曲线' }, { key: 'xStr', label: '峰位 X' }, { key: 'yStr', label: '峰高 Y' }, { key: 'rowNum', label: '行号#' }];
+      AppState.tableCols = statCols.map(c => ({ kind: 'stat', key: c.key, label: c.label }));
+      const ths = ['<th class="th-idx" data-tcol="all">#</th>', ...statCols.map((c, ci) => `<th class="${AppState.selectedTableCols.has(ci) ? 'col-selected' : ''}" data-tcol="${ci}">${c.label}</th>`), '<th>操作</th>'];
+      thead.innerHTML = `<tr class="row-single">${ths.join('')}</tr>`;
+      if (sorted.length === 0) { tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:24px;color:#64748b;">暂无峰统计记录：请切到「统计模式」框选峰区间或手动选点。</td></tr>'; return; }
+      const frag = document.createDocumentFragment();
+      sorted.forEach((st, idx) => {
+        const s = AppState.series[st.seriesIdx], tr = document.createElement('tr');
+        if (st.uid === AppState.editingStatUid) tr.className = 'stat-row-editing';
+        const vals = [st.groupName, s ? s.name : `曲线${st.seriesIdx + 1}`, st.xStr, st.yStr, String(st.rowIdx + 1)];
+        const tds = [`<td class="td-idx">${idx + 1}</td>`, ...vals.map((v, ci) => `<td class="${AppState.selectedTableCols.has(ci) ? 'col-selected' : ''}" ${ci <= 1 ? 'style="text-align:left;"' : ''}>${v}</td>`)];
+        tds.push(`<td style="text-align:center;"><button class="btn btn-xs" data-stat-repick="${st.uid}">重选</button> <button class="btn btn-xs btn-danger" data-stat-del="${st.uid}">删</button></td>`);
+        tr.innerHTML = tds.join(''); frag.appendChild(tr);
+      });
+      tbody.appendChild(frag);
+    }
+
+    function renderSigmaTable() {
+      const thead = dom.dataTableHead, tbody = dom.dataTableBody; thead.innerHTML = ''; tbody.innerHTML = '';
+      dom.tableStats.textContent = `${AppState.sigmaPoints.length} 点`;
+      const cols = [{ key: 'seriesName', label: '空白曲线' }, { key: 'xStr', label: '电位/X' }, { key: 'yStr', label: `响应 Y (${AppState.sigmaUnit})` }, { key: 'rowNum', label: '行号#' }];
+      AppState.tableCols = cols.map(c => ({ kind: 'sigma', key: c.key, label: c.label }));
+      const ths = ['<th class="th-idx" data-tcol="all">#</th>', ...cols.map((c, ci) => `<th class="${AppState.selectedTableCols.has(ci) ? 'col-selected' : ''}" data-tcol="${ci}">${c.label}</th>`), '<th>删</th>'];
+      thead.innerHTML = `<tr class="row-single">${ths.join('')}</tr>`;
+      if (AppState.sigmaPoints.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:24px;color:#64748b;">暂无空白样本点：请在左侧「计算模式 → 计算 σ」中框选或点击空白曲线取数。</td></tr>';
+        return;
+      }
+      const frag = document.createDocumentFragment();
+      AppState.sigmaPoints.forEach((p, idx) => {
+        const tr = document.createElement('tr'), vals = [p.seriesName, p.xStr, p.yStr, String(p.rowIdx + 1)];
+        const tds = [`<td class="td-idx">${idx + 1}</td>`, ...vals.map((v, ci) => `<td class="${AppState.selectedTableCols.has(ci) ? 'col-selected' : ''}" ${ci === 0 ? 'style="text-align:left;"' : ''}>${v}</td>`), `<td style="text-align:center;"><button class="btn btn-xs btn-danger" data-sigma-del="${p.uid}">删</button></td>`];
+        tr.innerHTML = tds.join(''); frag.appendChild(tr);
+      });
+      const stats = computeSampleStats(AppState.sigmaPoints.map(p => p.yVal));
+      if (stats) {
+        const tr = document.createElement('tr'); tr.className = 'summary-row';
+        tr.innerHTML = `<td class="td-idx">Σ</td><td style="text-align:left;">N=${stats.n}</td><td>ȳ=${formatScientificNice(stats.mean)}</td><td>σ=${formatScientificNice(stats.sigma)}</td><td>RSD ${stats.rsd.toFixed(2)}%</td><td></td>`;
+        frag.appendChild(tr);
+      }
+      tbody.appendChild(frag);
+    }
+
+    function renderLodTable() {
+      const thead = dom.dataTableHead, tbody = dom.dataTableBody; thead.innerHTML = ''; tbody.innerHTML = '';
+      dom.tableStats.textContent = `${AppState.lodRows.length} 行`;
+      const cols = [{ key: 'conc', label: `浓度 C (${AppState.lodConcUnit})` }, { key: 'yStr', label: '响应值 Y' }, { key: 'yHat', label: '拟合 Ŷ' }, { key: 'source', label: '来源' }];
+      AppState.tableCols = cols.map(c => ({ kind: 'lod', key: c.key, label: c.label }));
+      const ths = ['<th class="th-idx" data-tcol="all">#</th>', '<th>拟合</th>', ...cols.map((c, ci) => `<th class="${AppState.selectedTableCols.has(ci) ? 'col-selected' : ''}" data-tcol="${ci}">${c.label}</th>`), '<th>删</th>'];
+      thead.innerHTML = `<tr class="row-single">${ths.join('')}</tr>`;
+      if (AppState.lodRows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:24px;color:#64748b;">暂无校准数据：点击左侧“从峰统计导入 Y”或“粘贴 C,Y”，或点右上角“+加行”。</td></tr>';
+        return;
+      }
+      const fit = AppState.lodFitResult, frag = document.createDocumentFragment();
+      AppState.lodRows.forEach((row, idx) => {
+        const yHat = (fit && !Number.isNaN(row.conc)) ? formatScientificNice(fit.slope * row.conc + fit.intercept) : '--';
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="td-idx">${idx + 1}</td>
+          <td style="text-align:center;"><input type="checkbox" data-lod-en="${row.uid}" ${row.enabled ? 'checked' : ''} /></td>
+          <td class="${AppState.selectedTableCols.has(0) ? 'col-selected' : ''}"><input class="cell-input" type="number" step="any" data-lod-c="${row.uid}" value="${Number.isNaN(row.conc) ? '' : row.conc}" placeholder="输浓度" /></td>
+          <td class="${AppState.selectedTableCols.has(1) ? 'col-selected' : ''}"><input class="cell-input" type="text" data-lod-y="${row.uid}" value="${row.yStr || (Number.isNaN(row.yVal) ? '' : row.yVal)}" /></td>
+          <td class="${AppState.selectedTableCols.has(2) ? 'col-selected' : ''}">${yHat}</td>
+          <td class="${AppState.selectedTableCols.has(3) ? 'col-selected' : ''}" style="text-align:left;color:#64748b;">${row.source || ''}</td>
+          <td style="text-align:center;"><button class="btn btn-xs btn-danger" data-lod-del="${row.uid}">删</button></td>
+        `;
+        frag.appendChild(tr);
+      });
+      if (fit) {
+        const tr1 = document.createElement('tr'); tr1.className = 'summary-row';
+        tr1.innerHTML = `<td class="td-idx">Fit</td><td colspan="6" style="text-align:left;">斜率 S = ${formatScientificNice(Math.abs(fit.slope))} | 截距 b = ${formatScientificNice(fit.intercept)} | R² = ${fit.r2.toFixed(5)} | LOD = ${Number.isFinite(fit.lod) ? formatScientificNice(fit.lod) + ' ' + AppState.lodConcUnit : '待选σ'} | LOQ = ${Number.isFinite(fit.loq) ? formatScientificNice(fit.loq) + ' ' + AppState.lodConcUnit : '--'}</td>`;
+        frag.appendChild(tr1);
+      }
+      tbody.appendChild(frag);
+    }
+
+    function copyTableCols(colIndices, withHeader = true) {
+      const cols = [...colIndices].sort((a, b) => a - b).filter(c => c >= 0 && c < AppState.tableCols.length);
+      if (cols.length === 0) return;
+
+      if (AppState.rightTab === 'stats') {
+        const sorted = getSortedPeakStats(), lines = [];
+        if (withHeader) lines.push(cols.map(c => AppState.tableCols[c].label).join('\t'));
+        for (const st of sorted) {
+          const s = AppState.series[st.seriesIdx], map = { groupName: st.groupName, seriesName: s ? s.name : '', xStr: st.xStr, yStr: st.yStr, rowNum: String(st.rowIdx + 1) };
+          lines.push(cols.map(c => map[AppState.tableCols[c].key]).join('\t'));
+        }
+        copyToClipboard(lines.join('\r\n'), `已复制峰统计表 ${cols.length} 列。`); return;
+      }
+      if (AppState.rightTab === 'sigma') {
+        const lines = [];
+        if (withHeader) lines.push(cols.map(c => AppState.tableCols[c].label).join('\t'));
+        for (const p of AppState.sigmaPoints) {
+          const map = { seriesName: p.seriesName, xStr: p.xStr, yStr: p.yStr, rowNum: String(p.rowIdx + 1) };
+          lines.push(cols.map(c => map[AppState.tableCols[c].key]).join('\t'));
+        }
+        copyToClipboard(lines.join('\r\n'), `已复制 σ 计算表 ${cols.length} 列。`); return;
+      }
+      if (AppState.rightTab === 'lod') {
+        const fit = AppState.lodFitResult, lines = [];
+        if (withHeader) lines.push(cols.map(c => AppState.tableCols[c].label).join('\t'));
+        for (const r of AppState.lodRows) {
+          const yHat = (fit && !Number.isNaN(r.conc)) ? formatScientificNice(fit.slope * r.conc + fit.intercept) : '';
+          const map = { conc: Number.isNaN(r.conc) ? '' : String(r.conc), yStr: r.yStr || (Number.isNaN(r.yVal) ? '' : String(r.yVal)), yHat, source: r.source || '' };
+          lines.push(cols.map(c => map[AppState.tableCols[c].key]).join('\t'));
+        }
+        copyToClipboard(lines.join('\r\n'), `已复制 LOD 表 ${cols.length} 列。`); return;
+      }
+
+      const n = getRowCount(); if (n === 0) return;
+      const lines = [];
+      if (withHeader) lines.push(cols.map(c => AppState.tableCols[c].label).join('\t'));
+      for (let r = 0; r < n; r++) {
+        if (AppState.onlyModifiedRows) {
+          let rowMod = false;
+          for (const s of AppState.series) if (isValModified(s.origX[r], s.curX[r]) || isValModified(s.origY[r], s.curY[r])) { rowMod = true; break; }
+          if (!rowMod) continue;
+        }
+        lines.push(cols.map(c => {
+          const tc = AppState.tableCols[c], s = AppState.series[tc.sIdx];
+          if (tc.kind === 'origX') return s.xCol >= 0 ? (AppState.rawRows[r][s.xCol] ?? '') : String(r);
+          if (tc.kind === 'origY') return AppState.rawRows[r][s.yCol] ?? '';
+          if (tc.kind === 'editX') return getFormattedSeriesVal(s, r, 'x');
+          return getFormattedSeriesVal(s, r, 'y');
+        }).join('\t'));
+      }
+      copyToClipboard(lines.join('\r\n'), `已复制 ${cols.length} 列（${lines.length} 行，${withHeader ? '含表头' : '仅数值'}）。`);
+    }
+
+    async function pasteIntoSelectedEditCol() {
+      if (AppState.rightTab !== 'data') return;
+      const editCols = Array.from(AppState.selectedTableCols).sort((a, b) => a - b).filter(ci => AppState.tableCols[ci] && !AppState.tableCols[ci].isOrig);
+      if (editCols.length === 0) { alert('请先选中至少一个“修改列（改 X / 改 Y）”。'); return; }
+      let text = '';
+      try { text = await navigator.clipboard.readText(); } catch { text = prompt('请直接粘贴数值列：') || ''; }
+      if (!text.trim()) return;
+      const parsedRows = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').map(l => l.trim()).filter(Boolean).map(l => l.split(/\t|,|;|\s+/).map(v => Number(v))).filter(row => row.some(v => !Number.isNaN(v)));
+      if (parsedRows.length === 0) { alert('未检测到有效数字。'); return; }
+      const firstTc = AppState.tableCols[editCols[0]]; pushHistory(`粘贴覆盖列 (${firstTc.label})`, firstTc.sIdx);
+      const applyRows = Math.min(getRowCount(), parsedRows.length);
+      for (let r = 0; r < applyRows; r++) editCols.forEach((ci, k) => {
+        const val = parsedRows[r][k]; if (val === undefined || Number.isNaN(val)) return;
+        const tc = AppState.tableCols[ci], s = AppState.series[tc.sIdx];
+        if (tc.kind === 'editX') s.curX[r] = val; else s.curY[r] = val;
+      });
+      setStatus(`已粘贴 ${applyRows} 行到选中的 ${editCols.length} 个修改列。`); refreshAll();
+    }
+
+    function cutAndResetSelectedCols() {
+      if (AppState.rightTab !== 'data') return;
+      const cols = Array.from(AppState.selectedTableCols).sort((a, b) => a - b); if (cols.length === 0) return;
+      copyTableCols(cols, false);
+      let resetCount = 0; const touched = new Set();
+      for (const ci of cols) {
+        const tc = AppState.tableCols[ci]; if (!tc || tc.isOrig) continue;
+        if (!touched.has(tc.sIdx)) { pushHistory(`还原列 (${tc.label})`, tc.sIdx); touched.add(tc.sIdx); }
+        const s = AppState.series[tc.sIdx];
+        if (tc.kind === 'editX') s.curX = new Float64Array(s.origX); else s.curY = new Float64Array(s.origY);
+        resetCount++;
+      }
+      if (resetCount > 0) { setStatus(`已复制并将 ${resetCount} 个修改列还原为原始值。`); refreshAll(); }
+    }
+
+    function updateActionButtons() {
+      const hasData = getRowCount() > 0, hLen = AppState.history.length, rLen = AppState.redoStack.length;
+      dom.btnUndo.disabled = hLen === 0; dom.btnRedo.disabled = rLen === 0;
+      dom.btnUndo.textContent = hLen > 0 ? `撤销 (${hLen})` : '撤销';
+      dom.btnRedo.textContent = rLen > 0 ? `恢复 (${rLen})` : '恢复';
+      dom.btnUndo.title = hLen > 0 ? `撤销：${AppState.history[hLen - 1].label}` : '撤销 (Ctrl+Z)';
+      dom.btnRedo.title = rLen > 0 ? `恢复：${AppState.redoStack[rLen - 1].label}` : '恢复 (Ctrl+Y)';
+      dom.btnResetData.disabled = !hasData;
+      dom.btnExportMenu.disabled = !hasData && AppState.lodRows.length === 0 && AppState.savedSigmas.length === 0;
+      updatePeakShiftControls();
+    }
+
+    function refreshAll() {
+      updateActionButtons();
+      renderSeriesList();
+      renderSigmaPanelAndLibrary();
+      recomputeLodFit();
+      renderPlot();
+      renderDataTable();
+    }
+
+    function setWorkGroup(group) {
+      AppState.workGroup = group;
+      dom.tabEditGroup.className = 'workmode-tab' + (group === 'edit' ? ' active-edit' : '');
+      dom.tabStatGroup.className = 'workmode-tab' + (group === 'stat' ? ' active-stat' : '');
+      dom.tabCalcGroup.className = 'workmode-tab' + (group === 'calc' ? ' active-calc' : '');
+      dom.editModesGrid.style.display = group === 'edit' ? '' : 'none';
+      dom.statModesGrid.style.display = group === 'stat' ? '' : 'none';
+      dom.calcModesGrid.style.display = group === 'calc' ? '' : 'none';
+      dom.panelWorkMode.classList.toggle('stat-theme', group === 'stat');
+      dom.panelWorkMode.classList.toggle('calc-theme', group === 'calc');
+
+      if (group === 'stat') setMode(AppState.mode.startsWith('stat_') ? AppState.mode : 'stat_box');
+      else if (group === 'calc') setMode(AppState.mode.startsWith('calc_') ? AppState.mode : 'calc_sigma');
+      else { AppState.editingStatUid = null; setMode((AppState.mode.startsWith('stat_') || AppState.mode.startsWith('calc_')) ? 'erase' : AppState.mode); }
+    }
+
+    function setMode(mode) {
+      AppState.mode = mode;
+      const isStat = mode.startsWith('stat_'), isCalc = mode.startsWith('calc_');
+      dom.modeBtns.forEach(b => {
+        b.classList.remove('btn-active', 'btn-stat-active', 'btn-calc-active');
+        if (b.dataset.mode === mode) b.classList.add(isCalc ? 'btn-calc-active' : (isStat ? 'btn-stat-active' : 'btn-active'));
+      });
+      dom.modeHint.textContent = MODE_HINTS[mode] || '';
+      dom.panelEraseOpts.style.display = mode === 'erase' ? '' : 'none';
+      dom.panelSmoothOpts.style.display = mode === 'smooth' ? '' : 'none';
+      dom.panelPeakShiftOpts.style.display = mode === 'peakshift' ? '' : 'none';
+      dom.panelMoveOpts.style.display = mode === 'move' ? '' : 'none';
+      dom.panelBrushOpts.style.display = mode === 'brush' ? '' : 'none';
+      dom.panelStatOpts.style.display = isStat ? '' : 'none';
+      dom.panelCalcSigma.style.display = mode === 'calc_sigma' ? '' : 'none';
+      dom.panelCalcLod.style.display = mode === 'calc_lod' ? '' : 'none';
+
+      if (mode === 'calc_sigma') switchRightTab('sigma');
+      else if (mode === 'calc_lod') { switchRightTab('lod'); recomputeLodFit(); }
+
+      dom.canvasSubHint.textContent = mode === 'calc_lod'
+        ? '在右侧表格勾选参与拟合的点，或修改浓度 C，散点图与 LOD 自动更新'
+        : '滚轮缩放 · 右键/空格平移视图 · Ctrl+Z 撤销 · Ctrl+Y 恢复';
+      updateCanvasCursor(); updateCoordReadout(); renderPlot();
+    }
+
+    function openExportModal(format) {
+      AppState.pendingExportFormat = format;
+      const names = { xlsx: 'Excel (.xlsx)', csv: 'CSV (.csv)', txt: 'TXT (.txt)' };
+      dom.exportModalTitle.textContent = `导出为 ${names[format]} — 选择数据范围`;
+      dom.rowExpStats.style.display = AppState.peakStats.length > 0 ? '' : 'none';
+      dom.lblExpStats.textContent = `包含峰统计表（${AppState.peakStats.length} 条）`;
+      dom.rowExpSigma.style.display = (AppState.sigmaPoints.length > 0 || AppState.savedSigmas.length > 0) ? '' : 'none';
+      dom.lblExpSigma.textContent = `包含 σ 计算表与保存库（${AppState.sigmaPoints.length} 点 / ${AppState.savedSigmas.length} 已存）`;
+      dom.rowExpLod.style.display = AppState.lodRows.length > 0 ? '' : 'none';
+      dom.lblExpLod.textContent = `包含 LOD 校准拟合表与结果（${AppState.lodRows.length} 行）`;
+      dom.exportModal.classList.add('open');
+    }
+
+    function loadDemoData() {
+      const lines = [
+        'RhB+Pb\t\t\t\t\t',
+        '1uM\t\t3uM\t\t5uM\t',
+        'E-average(V)\tDeltaI(A)\tE-average(V)\tDeltaI(A)\tE-average(V)\tDeltaI(A)'
+      ];
+      const n = 220;
+      for (let i = 0; i < n; i++) {
+        const x = -1.0 + (i / (n - 1)) * 2.2;
+        const base = 5.5e-6 + 1.2e-6 * Math.exp(-(((x + 0.8) / 0.45) ** 2));
+        const p1 = 1.2e-5 * Math.exp(-0.5 * ((x - 0.14) / 0.085) ** 2);
+        const p2 = 2.6e-5 * Math.exp(-0.5 * ((x - 0.14) / 0.085) ** 2);
+        const p3 = 4.0e-5 * Math.exp(-0.5 * ((x - 0.14) / 0.085) ** 2);
+        const spike1 = 1.1e-5 * Math.exp(-0.5 * ((x + 0.42) / 0.011) ** 2);
+        const jitter = (x > -0.25 && x < 0.0) ? Math.sin(i * 2.3) * 1.4e-6 : 0;
+        const y1 = base + p1 + spike1 + jitter + Math.sin(i * 17) * 1.5e-7;
+        const y2 = base + p2 + Math.cos(i * 13) * 1.2e-7;
+        const y3 = base + p3 + Math.sin(i * 23) * 1.2e-7;
+        const fmtSci = v => { const [m, e] = v.toExponential(5).split('e'); const en = Number(e); return `${m}E${en < 0 ? '-' : '+'}${String(Math.abs(en)).padStart(2, '0')}`; };
+        lines.push(`${x.toFixed(5)}\t${fmtSci(y1)}\t${(x + 0.0002).toFixed(5)}\t${fmtSci(y2)}\t${(x - 0.0002).toFixed(5)}\t${fmtSci(y3)}`);
+      }
+      parseDelimitedText(lines.join('\n'), '示例_1-3-5uM多组SWV.tsv');
+    }
+
+    function closeAllPopups() { dom.ddImport.classList.remove('open'); dom.ddExport.classList.remove('open'); dom.colCtxMenu.classList.remove('open'); }
+
+    function bindEvents() {
+      document.querySelectorAll('[data-dd]').forEach(btn => {
+        btn.addEventListener('click', e => {
+          e.stopPropagation();
+          const target = document.getElementById(btn.dataset.dd), wasOpen = target.classList.contains('open');
+          closeAllPopups(); if (!wasOpen) target.classList.add('open');
+        });
+      });
+      window.addEventListener('click', () => closeAllPopups());
+
+      dom.miImportFile.addEventListener('click', () => dom.fileInput.click());
+      dom.miOpenPaste.addEventListener('click', () => {
+        AppState.pasteTarget = 'main';
+        dom.pasteModalTitle.textContent = '粘贴曲线数据（支持 Excel / Origin 多行表头与多组 XY 列）';
+        dom.pasteModalHint.textContent = '自动保留顶部多行表头与每列的小数位数/科学计数法格式。';
+        dom.pasteTextarea.value = ''; dom.pasteModal.classList.add('open'); dom.pasteTextarea.focus();
+      });
+      dom.miLoadDemo.addEventListener('click', loadDemoData);
+
+      dom.fileInput.addEventListener('change', e => {
+        const file = e.target.files[0]; if (!file) return;
+        const reader = new FileReader(); reader.onload = ev => parseDelimitedText(String(ev.target.result || ''), file.name);
+        reader.readAsText(file, 'utf-8'); dom.fileInput.value = '';
+      });
+      dom.dropZone.addEventListener('dragover', e => { e.preventDefault(); dom.dropOverlay.classList.add('visible'); });
+      dom.dropZone.addEventListener('dragleave', e => { if (!dom.dropZone.contains(e.relatedTarget)) dom.dropOverlay.classList.remove('visible'); });
+      dom.dropZone.addEventListener('drop', e => {
+        e.preventDefault(); dom.dropOverlay.classList.remove('visible');
+        const file = e.dataTransfer.files[0]; if (!file) return;
+        const reader = new FileReader(); reader.onload = ev => parseDelimitedText(String(ev.target.result || ''), file.name);
+        reader.readAsText(file, 'utf-8');
+      });
+
+      dom.btnCancelPaste.addEventListener('click', () => dom.pasteModal.classList.remove('open'));
+      dom.btnConfirmPaste.addEventListener('click', () => {
+        if (AppState.pasteTarget === 'lod') {
+          const lines = dom.pasteTextarea.value.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').map(l => l.trim()).filter(Boolean);
+          let added = 0;
+          for (const line of lines) {
+            const parts = line.split(/\t|,|;|\s+/).filter(Boolean);
+            if (parts.length >= 2 && isNumericToken(parts[0]) && isNumericToken(parts[1])) {
+              AppState.lodRows.push({ uid: AppState.lodUidCounter++, enabled: true, conc: Number(parts[0]), yVal: Number(parts[1]), yStr: parts[1], source: '粘贴' });
+              added++;
+            }
+          }
+          if (added > 0) { dom.pasteModal.classList.remove('open'); setStatus(`已向 LOD 表粘贴 ${added} 行 (C, Y) 数据。`); refreshAll(); }
+          else alert('未解析到有效的两列数值（浓度 C 和 响应值 Y）。');
+        } else {
+          if (parseDelimitedText(dom.pasteTextarea.value, '粘贴数据.csv')) dom.pasteModal.classList.remove('open');
+        }
+      });
+
+      // 两步导出
+      dom.miExportXlsx.addEventListener('click', () => openExportModal('xlsx'));
+      dom.miExportCsv.addEventListener('click', () => openExportModal('csv'));
+      dom.miExportTxt.addEventListener('click', () => openExportModal('txt'));
+      dom.btnCancelExport.addEventListener('click', () => dom.exportModal.classList.remove('open'));
+      dom.btnConfirmExport.addEventListener('click', () => {
+        const scope = document.querySelector('input[name="exportScope"]:checked').value;
+        executeExport(AppState.pendingExportFormat, scope, {
+          includeStats: dom.chkExpStats.checked,
+          includeSigma: dom.chkExpSigma.checked,
+          includeLod: dom.chkExpLod.checked
+        });
+        dom.exportModal.classList.remove('open');
+      });
+
+      dom.miCopyAllEdited.addEventListener('click', () => {
+        const { headerMatrix, strMatrix } = buildExportMatrix('edited');
+        copyToClipboard([...headerMatrix.map(r => r.join('\t')), ...strMatrix.map(r => r.join('\t'))].join('\r\n'), '已复制全部修改后数据。');
+      });
+      dom.miCopyActiveXY.addEventListener('click', () => {
+        const s = getActiveSeries(); if (!s) return;
+        const lines = [`${s.name}_X\t${s.name}_Y`];
+        for (let r = 0; r < getRowCount(); r++) lines.push(`${getFormattedSeriesVal(s, r, 'x')}\t${getFormattedSeriesVal(s, r, 'y')}`);
+        copyToClipboard(lines.join('\r\n'), `已复制「${s.name}」修改后 X+Y。`);
+      });
+
+      dom.btnUndo.addEventListener('click', undo);
+      dom.btnRedo.addEventListener('click', redo);
+      dom.btnResetData.addEventListener('click', () => {
+        const s = getActiveSeries(); if (!s) return;
+        pushHistory(`还原曲线 (${s.name})`); s.curX = new Float64Array(s.origX); s.curY = new Float64Array(s.origY);
+        setStatus(`已将「${s.name}」还原为原始 XY。`); refreshAll();
+      });
+      dom.btnToggleTable.addEventListener('click', () => {
+        const collapsed = dom.sidebarRight.classList.toggle('collapsed');
+        dom.resizerRight.style.display = collapsed ? 'none' : '';
+        dom.btnToggleTable.textContent = collapsed ? '展开数据表' : '收起数据表'; renderPlot();
+      });
+
+      dom.selLayoutMode.addEventListener('change', () => { AppState.layoutMode = dom.selLayoutMode.value; rebuildSeriesList(); fitViewToData(); refreshAll(); });
+      dom.selXCol.addEventListener('change', () => { AppState.manualXCol = Number(dom.selXCol.value); rebuildSeriesList(); fitViewToData(); refreshAll(); });
+      dom.selYCol.addEventListener('change', () => { AppState.manualYCol = Number(dom.selYCol.value); rebuildSeriesList(); fitViewToData(); refreshAll(); });
+      dom.btnShowAllSeries.addEventListener('click', () => { AppState.series.forEach(s => { s.visible = true; }); fitViewToData(); refreshAll(); });
+
+      // 3 大模式切换
+      dom.tabEditGroup.addEventListener('click', () => setWorkGroup('edit'));
+      dom.tabStatGroup.addEventListener('click', () => setWorkGroup('stat'));
+      dom.tabCalcGroup.addEventListener('click', () => setWorkGroup('calc'));
+      dom.modeBtns.forEach(btn => btn.addEventListener('click', () => setMode(btn.dataset.mode)));
+
+      // 编辑参数
+      dom.selInterp.addEventListener('change', () => { AppState.interpMethod = dom.selInterp.value; });
+      dom.numAnchorSpan.addEventListener('change', () => { AppState.anchorSpan = Math.max(2, Math.min(50, Number(dom.numAnchorSpan.value) || 6)); });
+      dom.chkKeepNoise.addEventListener('change', () => { AppState.keepNoise = dom.chkKeepNoise.checked; });
+      dom.selSmoothMethod.addEventListener('change', () => { AppState.smoothMethod = dom.selSmoothMethod.value; });
+      dom.rngSmoothWin.addEventListener('input', () => { AppState.smoothWindow = Number(dom.rngSmoothWin.value); dom.lblSmoothWin.textContent = String(AppState.smoothWindow); });
+      dom.numSmoothIter.addEventListener('change', () => { AppState.smoothIter = Math.max(1, Math.min(10, Number(dom.numSmoothIter.value) || 1)); });
+      dom.selPeakBase.addEventListener('change', () => { AppState.peakBaseMethod = dom.selPeakBase.value; });
+      dom.btnApplyPeakShift.addEventListener('click', () => {
+        const s = getActiveSeries(), ps = AppState.peakSelection; if (!s || !ps || ps.seriesId !== s.id) return;
+        const shiftX = Number(dom.numPeakShiftX.value); if (Number.isNaN(shiftX) || shiftX === 0) return;
+        pushHistory(`单峰精确挪位 ΔX=${shiftX} (${s.name})`);
+        s.curY = computeLocalPeakShift(s.curX, s.curY, ps.idxStart, ps.idxEnd, shiftX, AppState.peakBaseMethod);
+        const { idxStart, idxEnd } = findIndexRangeByX(s.curX, ps.xStart + shiftX, ps.xEnd + shiftX);
+        if (idxStart >= 0 && idxEnd > idxStart + 1) AppState.peakSelection = { seriesId: s.id, idxStart, idxEnd, xStart: Math.min(s.curX[idxStart], s.curX[idxEnd]), xEnd: Math.max(s.curX[idxStart], s.curX[idxEnd]) };
+        refreshAll();
+      });
+      dom.btnClearPeakSel.addEventListener('click', () => { AppState.peakSelection = null; updatePeakShiftControls(); renderPlot(); });
+      dom.selMoveAxis.addEventListener('change', () => { AppState.moveAxis = dom.selMoveAxis.value; });
+      dom.btnApplyMove.addEventListener('click', () => {
+        const s = getActiveSeries(); if (!s) return;
+        const dx = Number(dom.numMoveDx.value) || 0, dy = Number(dom.numMoveDy.value) || 0; if (dx === 0 && dy === 0) return;
+        pushHistory(`整体精确平移 (${s.name})`); for (let i = 0; i < s.curX.length; i++) { s.curX[i] += dx; s.curY[i] += dy; }
+        refreshAll();
+      });
+      dom.rngBrushRadius.addEventListener('input', () => { AppState.brushRadius = Number(dom.rngBrushRadius.value); dom.lblBrushRadius.textContent = String(AppState.brushRadius); renderPlot(); });
+      dom.selBrushKernel.addEventListener('change', () => { AppState.brushKernel = dom.selBrushKernel.value; });
+
+      // 统计模式选项
+      dom.chkStatAllVisible.addEventListener('change', () => { AppState.statAllVisible = dom.chkStatAllVisible.checked; });
+      dom.chkShowPeakMarkers.addEventListener('change', () => { AppState.showPeakMarkers = dom.chkShowPeakMarkers.checked; renderPlot(); });
+      dom.btnClearAllStats.addEventListener('click', () => { AppState.peakStats = []; AppState.peakGroupCounter = 1; AppState.editingStatUid = null; refreshAll(); });
+
+      // 计算 σ 控件
+      dom.selSigmaPickMode.addEventListener('change', () => { AppState.sigmaPickMode = dom.selSigmaPickMode.value; });
+      dom.txtSigmaUnit.addEventListener('input', () => { AppState.sigmaUnit = dom.txtSigmaUnit.value.trim() || 'A'; renderSigmaPanelAndLibrary(); if (AppState.rightTab === 'sigma') renderDataTable(); });
+      dom.btnClearSigmaPts.addEventListener('click', () => { AppState.sigmaPoints = []; refreshAll(); });
+      dom.btnSaveSigma.addEventListener('click', () => {
+        const stats = computeSampleStats(AppState.sigmaPoints.map(p => p.yVal)); if (!stats || stats.n < 2) return;
+        const defaultName = `空白σ_${new Date().toISOString().slice(5, 10).replace('-', '')}`;
+        const name = prompt(`请输入该空白标准偏差 σ (${formatScientificNice(stats.sigma)} ${AppState.sigmaUnit}, N=${stats.n}) 的名称：`, defaultName);
+        if (!name || !name.trim()) return;
+        const id = `sig_${Date.now()}`;
+        AppState.savedSigmas.unshift({ id, name: name.trim(), sigma: stats.sigma, mean: stats.mean, n: stats.n, unit: AppState.sigmaUnit, createdAt: new Date().toLocaleString() });
+        persistSavedSigmas();
+        AppState.lodSelectedSigmaId = id; AppState.lodManualSigma = stats.sigma; dom.numLodManualSigma.value = stats.sigma;
+        setStatus(`已保存 σ「${name.trim()}」到本地，下次打开可直接调用。`);
+        refreshAll();
+      });
+      dom.btnExportSigmaJson.addEventListener('click', () => {
+        triggerDownload(new Blob([JSON.stringify(AppState.savedSigmas, null, 2)], { type: 'application/json' }), 'WK-DataProc_sigma_library.json', '已导出 σ 保存库 JSON 备份。');
+      });
+      dom.btnImportSigmaJson.addEventListener('click', () => dom.sigmaJsonInput.click());
+      dom.sigmaJsonInput.addEventListener('change', e => {
+        const f = e.target.files[0]; if (!f) return;
+        const r = new FileReader();
+        r.onload = ev => {
+          try {
+            const arr = JSON.parse(String(ev.target.result || '[]'));
+            if (!Array.isArray(arr)) throw new Error();
+            const existingIds = new Set(AppState.savedSigmas.map(x => x.id));
+            arr.forEach(item => { if (item && item.name && Number.isFinite(item.sigma) && !existingIds.has(item.id)) AppState.savedSigmas.push(item); });
+            persistSavedSigmas(); refreshAll(); setStatus('已导入 σ 保存库。');
+          } catch { alert('JSON 文件格式无效。'); }
+        };
+        r.readAsText(f, 'utf-8'); dom.sigmaJsonInput.value = '';
+      });
+
+      // LOD 控件
+      dom.btnImportFromStats.addEventListener('click', () => {
+        const sorted = getSortedPeakStats();
+        if (sorted.length === 0) { alert('峰统计表为空，请先在「统计模式」中框选统计各条曲线的峰。'); return; }
+        AppState.lodRows = sorted.map(st => {
+          const s = AppState.series[st.seriesIdx], sName = s ? s.name : '';
+          // 尝试从曲线名中自动提取数字作为预填浓度（如 "1uM" -> 1）
+          const m = sName.match(/([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/);
+          const guessC = m ? Number(m[1]) : NaN;
+          return { uid: AppState.lodUidCounter++, enabled: true, conc: guessC, yVal: st.yVal, yStr: st.yStr, source: `${st.groupName}-${sName}` };
+        });
+        switchRightTab('lod'); setStatus(`已从峰统计表导入 ${AppState.lodRows.length} 条峰值数据，请核对/填写浓度 C。`); refreshAll();
+      });
+      dom.btnPasteLodData.addEventListener('click', () => {
+        AppState.pasteTarget = 'lod';
+        dom.pasteModalTitle.textContent = '粘贴 LOD 校准数据（两列：浓度 C 与 响应值 Y）';
+        dom.pasteModalHint.textContent = '每行两列（Tab / 逗号 / 空格分隔），第 1 列浓度 C，第 2 列峰响应值 Y。';
+        dom.pasteTextarea.value = ''; dom.pasteModal.classList.add('open'); dom.pasteTextarea.focus();
+      });
+      dom.selLodSigma.addEventListener('change', () => {
+        const id = dom.selLodSigma.value; AppState.lodSelectedSigmaId = id;
+        const found = AppState.savedSigmas.find(x => x.id === id);
+        if (found) { AppState.lodManualSigma = found.sigma; dom.numLodManualSigma.value = found.sigma; }
+        recomputeLodFit(); renderPlot(); if (AppState.rightTab === 'lod') renderDataTable();
+      });
+      dom.numLodManualSigma.addEventListener('input', () => {
+        const v = Number(dom.numLodManualSigma.value); AppState.lodManualSigma = Number.isNaN(v) ? NaN : v;
+        recomputeLodFit(); renderPlot(); if (AppState.rightTab === 'lod') renderDataTable();
+      });
+      dom.selLodFactor.addEventListener('change', () => { AppState.lodFactor = Number(dom.selLodFactor.value) || 3; recomputeLodFit(); renderPlot(); if (AppState.rightTab === 'lod') renderDataTable(); });
+      dom.txtConcUnit.addEventListener('input', () => { AppState.lodConcUnit = dom.txtConcUnit.value.trim() || 'μM'; renderLodLiveCard(); renderPlot(); if (AppState.rightTab === 'lod') renderDataTable(); });
+      dom.btnCopyLodSummary.addEventListener('click', () => {
+        const fit = AppState.lodFitResult; if (!fit) { alert('暂无有效拟合结果。'); return; }
+        const sign = fit.intercept >= 0 ? '+' : '-';
+        const txt = `Y = ${formatScientificNice(fit.slope)} C ${sign} ${formatScientificNice(Math.abs(fit.intercept))}, R² = ${fit.r2.toFixed(5)} (N = ${fit.n}), σ = ${formatScientificNice(fit.sigmaUsed)}, LOD = ${formatScientificNice(fit.lod)} ${AppState.lodConcUnit} (S/N = ${AppState.lodFactor}), LOQ = ${formatScientificNice(fit.loq)} ${AppState.lodConcUnit}`;
+        copyToClipboard(txt, '已复制拟合方程与 LOD 计算结论。');
+      });
+
+      dom.chkShowOrig.addEventListener('change', () => { AppState.showOrig = dom.chkShowOrig.checked; renderPlot(); });
+      dom.chkShowPoints.addEventListener('change', () => { AppState.showPoints = dom.chkShowPoints.checked; renderPlot(); });
+      dom.chkHighlightMod.addEventListener('change', () => { AppState.highlightMod = dom.chkHighlightMod.checked; renderPlot(); });
+      dom.chkZoomXOnly.addEventListener('change', () => { AppState.zoomXOnly = dom.chkZoomXOnly.checked; });
+      dom.btnResetView.addEventListener('click', () => { fitViewToData(); renderPlot(); });
+
+      // 右侧 4 标签切换与快捷复制
+      [dom.tabDataTable, dom.tabStatTable, dom.tabSigmaTable, dom.tabLodTable].forEach(t => t.addEventListener('click', () => switchRightTab(t.dataset.rtab)));
+      dom.chkShowOrigCols.addEventListener('change', () => { AppState.showOrigCols = dom.chkShowOrigCols.checked; AppState.selectedTableCols.clear(); renderDataTable(); });
+      dom.chkShowEditCols.addEventListener('change', () => { AppState.showEditCols = dom.chkShowEditCols.checked; AppState.selectedTableCols.clear(); renderDataTable(); });
+      dom.chkOnlyModified.addEventListener('change', () => { AppState.onlyModifiedRows = dom.chkOnlyModified.checked; renderDataTable(); });
+      dom.btnCopyStatTable.addEventListener('click', () => { const m = buildStatsMatrix(); copyToClipboard([...m.headerMatrix.map(r => r.join('\t')), ...m.strMatrix.map(r => r.join('\t'))].join('\r\n'), '已复制完整峰统计表。'); });
+      dom.btnCopySigmaTable.addEventListener('click', () => { const m = buildSigmaMatrix(); copyToClipboard([...m.headerMatrix.map(r => r.join('\t')), ...m.strMatrix.map(r => r.join('\t'))].join('\r\n'), '已复制完整 σ 计算表。'); });
+      dom.btnCopyLodTable.addEventListener('click', () => { const m = buildLodMatrix(); copyToClipboard([...m.headerMatrix.map(r => r.join('\t')), ...m.strMatrix.map(r => r.join('\t'))].join('\r\n'), '已复制完整 LOD 计算表。'); });
+      dom.btnAddLodRow.addEventListener('click', () => { AppState.lodRows.push({ uid: AppState.lodUidCounter++, enabled: true, conc: NaN, yVal: NaN, yStr: '', source: '手动' }); refreshAll(); });
+
+      // 表头选列 & 右键菜单
+      dom.dataTableHead.addEventListener('click', e => {
+        const gTh = e.target.closest('th[data-gidx]');
+        if (gTh) {
+          const sIdx = Number(gTh.dataset.gidx); if (!e.ctrlKey && !e.metaKey) AppState.selectedTableCols.clear();
+          AppState.tableCols.forEach((tc, ci) => { if (tc.sIdx === sIdx) AppState.selectedTableCols.add(ci); });
+          renderDataTable(); return;
+        }
+        const th = e.target.closest('th[data-tcol]'); if (!th) return;
+        const total = AppState.tableCols.length;
+        if (th.dataset.tcol === 'all') {
+          if (AppState.selectedTableCols.size === total) AppState.selectedTableCols.clear();
+          else for (let c = 0; c < total; c++) AppState.selectedTableCols.add(c);
+          AppState.lastClickedTableCol = -1; renderDataTable(); return;
+        }
+        const col = Number(th.dataset.tcol);
+        if (e.shiftKey && AppState.lastClickedTableCol >= 0) {
+          const a = Math.min(AppState.lastClickedTableCol, col), b = Math.max(AppState.lastClickedTableCol, col);
+          if (!e.ctrlKey && !e.metaKey) AppState.selectedTableCols.clear();
+          for (let c = a; c <= b; c++) AppState.selectedTableCols.add(c);
+        } else if (e.ctrlKey || e.metaKey) {
+          if (AppState.selectedTableCols.has(col)) AppState.selectedTableCols.delete(col); else AppState.selectedTableCols.add(col);
+          AppState.lastClickedTableCol = col;
+        } else {
+          if (AppState.selectedTableCols.size === 1 && AppState.selectedTableCols.has(col)) AppState.selectedTableCols.clear();
+          else { AppState.selectedTableCols.clear(); AppState.selectedTableCols.add(col); }
+          AppState.lastClickedTableCol = col;
+        }
+        renderDataTable();
+      });
+      dom.dataTableHead.addEventListener('dblclick', e => {
+        const th = e.target.closest('th[data-tcol]'); if (!th || th.dataset.tcol === 'all') return;
+        const col = Number(th.dataset.tcol); AppState.selectedTableCols.clear(); AppState.selectedTableCols.add(col);
+        renderDataTable(); copyTableCols([col], true);
+      });
+      dom.dataTableHead.addEventListener('contextmenu', e => {
+        const th = e.target.closest('th[data-tcol], th[data-gidx]'); if (!th) return;
+        e.preventDefault(); closeAllPopups();
+        if (th.dataset.gidx !== undefined) {
+          const sIdx = Number(th.dataset.gidx); AppState.selectedTableCols.clear();
+          AppState.tableCols.forEach((tc, ci) => { if (tc.sIdx === sIdx) AppState.selectedTableCols.add(ci); });
+          AppState.ctxTargetTableCol = AppState.tableCols.findIndex(tc => tc.sIdx === sIdx); renderDataTable();
+        } else if (th.dataset.tcol !== 'all') {
+          const col = Number(th.dataset.tcol); AppState.ctxTargetTableCol = col;
+          if (!AppState.selectedTableCols.has(col)) { AppState.selectedTableCols.clear(); AppState.selectedTableCols.add(col); AppState.lastClickedTableCol = col; renderDataTable(); }
+        }
+        const isDataTab = AppState.rightTab === 'data';
+        const hasEditCol = isDataTab && Array.from(AppState.selectedTableCols).some(ci => AppState.tableCols[ci] && !AppState.tableCols[ci].isOrig);
+        dom.ctxPasteCol.style.display = isDataTab ? '' : 'none'; dom.ctxCutResetCol.style.display = isDataTab ? '' : 'none';
+        dom.ctxEditSep.style.display = isDataTab ? '' : 'none'; dom.ctxSelectGroup.style.display = isDataTab ? '' : 'none';
+        dom.ctxPasteCol.disabled = !hasEditCol; dom.ctxCutResetCol.disabled = !hasEditCol;
+        const menu = dom.colCtxMenu; menu.classList.add('open');
+        menu.style.left = `${Math.min(e.clientX, window.innerWidth - menu.offsetWidth - 6)}px`;
+        menu.style.top = `${Math.min(e.clientY, window.innerHeight - menu.offsetHeight - 6)}px`;
+      });
+
+      dom.ctxCopyWithHeader.addEventListener('click', () => copyTableCols(AppState.selectedTableCols, true));
+      dom.ctxCopyValuesOnly.addEventListener('click', () => copyTableCols(AppState.selectedTableCols, false));
+      dom.ctxPasteCol.addEventListener('click', pasteIntoSelectedEditCol);
+      dom.ctxCutResetCol.addEventListener('click', cutAndResetSelectedCols);
+      dom.ctxSelectGroup.addEventListener('click', () => {
+        const tc = AppState.tableCols[AppState.ctxTargetTableCol]; if (!tc) return;
+        AppState.selectedTableCols.clear(); AppState.tableCols.forEach((c, ci) => { if (c.sIdx === tc.sIdx) AppState.selectedTableCols.add(ci); }); renderDataTable();
+      });
+      dom.ctxSelectAllCols.addEventListener('click', () => { for (let c = 0; c < AppState.tableCols.length; c++) AppState.selectedTableCols.add(c); renderDataTable(); });
+      dom.ctxClearSel.addEventListener('click', () => { AppState.selectedTableCols.clear(); renderDataTable(); });
+
+      window.addEventListener('keydown', e => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
+          if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+          const selText = window.getSelection ? window.getSelection().toString() : '';
+          if (!selText && AppState.selectedTableCols.size > 0) { e.preventDefault(); copyTableCols(AppState.selectedTableCols, true); }
+        }
+      });
+
+      // 表格内交互（统计表重选/删、σ表删、LOD表勾选/编辑/删、曲线表双击手改）
+      dom.dataTableBody.addEventListener('click', e => {
+        const delStat = e.target.closest('[data-stat-del]');
+        if (delStat) { const uid = Number(delStat.dataset.statDel); AppState.peakStats = AppState.peakStats.filter(r => r.uid !== uid); if (AppState.editingStatUid === uid) AppState.editingStatUid = null; refreshAll(); return; }
+        const repick = e.target.closest('[data-stat-repick]');
+        if (repick) {
+          const uid = Number(repick.dataset.statRepick), rec = AppState.peakStats.find(r => r.uid === uid); if (!rec) return;
+          AppState.editingStatUid = uid; AppState.activeSeriesIdx = rec.seriesIdx; setWorkGroup('stat'); setMode('stat_pick');
+          setStatus(`请在图上点击「${AppState.series[rec.seriesIdx].name}」上的正确峰点。`); refreshAll(); return;
+        }
+        const delSigma = e.target.closest('[data-sigma-del]');
+        if (delSigma) { const uid = Number(delSigma.dataset.sigmaDel); AppState.sigmaPoints = AppState.sigmaPoints.filter(p => p.uid !== uid); refreshAll(); return; }
+        const delLod = e.target.closest('[data-lod-del]');
+        if (delLod) { const uid = Number(delLod.dataset.lodDel); AppState.lodRows = AppState.lodRows.filter(r => r.uid !== uid); refreshAll(); return; }
+      });
+
+      dom.dataTableBody.addEventListener('change', e => {
+        const enChk = e.target.closest('[data-lod-en]');
+        if (enChk) {
+          const row = AppState.lodRows.find(r => r.uid === Number(enChk.dataset.lodEn));
+          if (row) { row.enabled = enChk.checked; recomputeLodFit(); renderPlot(); renderDataTable(); }
+          return;
+        }
+        const cInp = e.target.closest('[data-lod-c]');
+        if (cInp) {
+          const row = AppState.lodRows.find(r => r.uid === Number(cInp.dataset.lodC));
+          if (row) { row.conc = cInp.value === '' ? NaN : Number(cInp.value); recomputeLodFit(); renderPlot(); renderDataTable(); }
+          return;
+        }
+        const yInp = e.target.closest('[data-lod-y]');
+        if (yInp) {
+          const row = AppState.lodRows.find(r => r.uid === Number(yInp.dataset.lodY));
+          if (row) { row.yStr = yInp.value.trim(); row.yVal = isNumericToken(row.yStr) ? Number(row.yStr) : NaN; recomputeLodFit(); renderPlot(); renderDataTable(); }
+        }
+      });
+
+      dom.dataTableBody.addEventListener('dblclick', e => {
+        const td = e.target.closest('td.td-edit'); if (!td) return;
+        const r = Number(td.dataset.row), sIdx = Number(td.dataset.sidx), axis = td.dataset.axis, s = AppState.series[sIdx];
+        const input = prompt(`修改「${s.name}」第 #${r + 1} 行的 ${axis.toUpperCase()} 值：`, getFormattedSeriesVal(s, r, axis));
+        if (input === null) return; const val = Number(input.trim()); if (Number.isNaN(val)) { alert('请输入有效数字'); return; }
+        pushHistory(`手改 ${s.name} #${r + 1}`, sIdx);
+        if (axis === 'x') s.curX[r] = val; else s.curY[r] = val;
+        AppState.activeSeriesIdx = sIdx; refreshAll();
+      });
+
+      window.addEventListener('resize', () => renderPlot());
+    }
+
+    /* 初始化 */
+    setupCanvasEvents();
+    setupPanelResizers();
+    bindEvents();
+    setWorkGroup('edit');
+    loadDemoData();
+
+    /* PWA Service Worker 注册与桌面安装引导（仅在 http/https 下启用，不影响本地 file:// 双击） */
+    (function setupPwa() {
+      if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      }
+      let deferredPrompt = null;
+      const btnInstall = document.getElementById('btnInstallPwa');
+      window.addEventListener('beforeinstallprompt', e => {
+        e.preventDefault();
+        deferredPrompt = e;
+        if (btnInstall) btnInstall.style.display = '';
+      });
+      if (btnInstall) {
+        btnInstall.addEventListener('click', async () => {
+          if (!deferredPrompt) return;
+          deferredPrompt.prompt();
+          await deferredPrompt.userChoice;
+          deferredPrompt = null;
+          btnInstall.style.display = 'none';
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
