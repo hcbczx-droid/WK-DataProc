@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#2563eb" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
-  <title>WK-DataProc (v4.1)</title>
+  <title>WK-DataProc (v4.2)</title>
   <style>
     /* =========================================================================
        SECTION 1: STYLES (WK-DataProc v4.0 编辑 / 统计 / 计算 三大模式)
@@ -358,7 +358,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v4.1</span>
+        <span class="ver">v4.2</span>
       </div>
 
       <div class="toolbar-group">
@@ -1246,9 +1246,28 @@
 
     function buildExportMatrix(scope = 'edited') {
       const n = getRowCount();
+      const styleMap = new Map(); // "r,c" -> 1(寻峰最高点金黄高亮) | 2(空白σ点淡紫高亮)
+      const markCell = (r, c, styleId) => {
+        if (r < 0 || r >= n || c < 0) return;
+        const key = `${r},${c}`;
+        // 寻峰最高点样式 (1) 优先于 σ 点样式 (2)
+        if (!styleMap.has(key) || styleId === 1) styleMap.set(key, styleId);
+      };
+
       if (scope === 'original') {
-        return { headerMatrix: AppState.headerRows.map(hr => [...hr]), strMatrix: AppState.rawRows.map(r => [...r]), numMatrix: AppState.rawRows.map((_, r) => AppState.numericCols.map(col => col[r])) };
+        for (const p of AppState.sigmaPoints) {
+          const s = AppState.series[p.seriesIdx]; if (!s) continue;
+          if (s.xCol >= 0) markCell(p.rowIdx, s.xCol, 2);
+          markCell(p.rowIdx, s.yCol, 2);
+        }
+        for (const st of AppState.peakStats) {
+          const s = AppState.series[st.seriesIdx]; if (!s) continue;
+          if (s.xCol >= 0) markCell(st.rowIdx, s.xCol, 1);
+          markCell(st.rowIdx, s.yCol, 1);
+        }
+        return { headerMatrix: AppState.headerRows.map(hr => [...hr]), strMatrix: AppState.rawRows.map(r => [...r]), numMatrix: AppState.rawRows.map((_, r) => AppState.numericCols.map(col => col[r])), styleMap };
       }
+
       if (scope === 'both') {
         const gRow = [], subRow = [];
         AppState.series.forEach(s => { gRow.push(s.name, '', '', ''); subRow.push('原X', '原Y', '改X', '改Y'); });
@@ -1261,8 +1280,16 @@
           }
           strMatrix.push(sRow); numMatrix.push(nRow);
         }
-        return { headerMatrix: [gRow, subRow], strMatrix, numMatrix };
+        // 原X、原Y、改X、改Y 全部 4 格同时高亮，便于左右对照
+        for (const p of AppState.sigmaPoints) {
+          for (let k = 0; k < 4; k++) markCell(p.rowIdx, p.seriesIdx * 4 + k, 2);
+        }
+        for (const st of AppState.peakStats) {
+          for (let k = 0; k < 4; k++) markCell(st.rowIdx, st.seriesIdx * 4 + k, 1);
+        }
+        return { headerMatrix: [gRow, subRow], strMatrix, numMatrix, styleMap };
       }
+
       if (AppState.layoutMode === 'xyxy' && AppState.series.length * 2 <= AppState.colNames.length) {
         const colCount = AppState.colNames.length, headerMatrix = AppState.headerRows.map(hr => [...hr]), strMatrix = [], numMatrix = [];
         for (let r = 0; r < n; r++) {
@@ -1273,8 +1300,19 @@
           }
           strMatrix.push(sRow); numMatrix.push(nRow);
         }
-        return { headerMatrix, strMatrix, numMatrix };
+        for (const p of AppState.sigmaPoints) {
+          const s = AppState.series[p.seriesIdx]; if (!s) continue;
+          if (s.xCol >= 0) markCell(p.rowIdx, s.xCol, 2);
+          markCell(p.rowIdx, s.yCol, 2);
+        }
+        for (const st of AppState.peakStats) {
+          const s = AppState.series[st.seriesIdx]; if (!s) continue;
+          if (s.xCol >= 0) markCell(st.rowIdx, s.xCol, 1);
+          markCell(st.rowIdx, s.yCol, 1);
+        }
+        return { headerMatrix, strMatrix, numMatrix, styleMap };
       }
+
       const headerMatrix = [AppState.series.flatMap(s => [s.name, '']), AppState.series.flatMap(s => [s.xCol >= 0 ? AppState.colNames[s.xCol] : 'Index', AppState.colNames[s.yCol]])];
       const strMatrix = [], numMatrix = [];
       for (let r = 0; r < n; r++) {
@@ -1282,7 +1320,9 @@
         for (const s of AppState.series) { sRow.push(getFormattedSeriesVal(s, r, 'x'), getFormattedSeriesVal(s, r, 'y')); nRow.push(s.curX[r], s.curY[r]); }
         strMatrix.push(sRow); numMatrix.push(nRow);
       }
-      return { headerMatrix, strMatrix, numMatrix };
+      for (const p of AppState.sigmaPoints) { markCell(p.rowIdx, p.seriesIdx * 2, 2); markCell(p.rowIdx, p.seriesIdx * 2 + 1, 2); }
+      for (const st of AppState.peakStats) { markCell(st.rowIdx, st.seriesIdx * 2, 1); markCell(st.rowIdx, st.seriesIdx * 2 + 1, 1); }
+      return { headerMatrix, strMatrix, numMatrix, styleMap };
     }
 
     function buildStatsMatrix() {
@@ -1422,7 +1462,7 @@
       while (n > 0) { const rem = (n - 1) % 26; out = String.fromCharCode(65 + rem) + out; n = Math.floor((n - 1) / 26); }
       return out;
     }
-    function buildSheetXml(headerMatrix, strMatrix, numMatrix) {
+    function buildSheetXml(headerMatrix, strMatrix, numMatrix, styleMap = null) {
       const rowsXml = []; let rowNum = 1;
       for (const hr of headerMatrix) {
         const cells = [];
@@ -1433,11 +1473,13 @@
         const cells = [];
         for (let c = 0; c < strMatrix[r].length; c++) {
           const ref = `${colIndexToExcelLetter(c)}${rowNum}`;
+          const styleId = styleMap ? styleMap.get(`${r},${c}`) : undefined;
+          const sAttr = styleId ? ` s="${styleId}"` : '';
           const nv = numMatrix[r] ? numMatrix[r][c] : NaN;
           if (!Number.isNaN(nv) && Number.isFinite(nv) && !Number.isNaN(Number(strMatrix[r][c])) && strMatrix[r][c] !== '') {
-            cells.push(`<c r="${ref}"><v>${Number(strMatrix[r][c])}</v></c>`);
-          } else if (strMatrix[r][c] !== '') {
-            cells.push(`<c r="${ref}" t="inlineStr"><is><t>${xmlEscape(strMatrix[r][c])}</t></is></c>`);
+            cells.push(`<c r="${ref}"${sAttr}><v>${Number(strMatrix[r][c])}</v></c>`);
+          } else if (strMatrix[r][c] !== '' || sAttr) {
+            cells.push(`<c r="${ref}"${sAttr} t="inlineStr"><is><t>${xmlEscape(strMatrix[r][c])}</t></is></c>`);
           }
         }
         rowsXml.push(`<row r="${rowNum}">${cells.join('')}</row>`); rowNum++;
@@ -1467,17 +1509,48 @@
       ev.setUint32(12, centralSize, true); ev.setUint32(16, offset, true);
       return new Blob([...localParts, ...centralParts, new Uint8Array(eocd)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     }
+    function buildXlsxStylesXml() {
+      // 标准 OOXML styles.xml：s="0"普通；s="1"寻峰最高点金黄底+深棕加粗；s="2"空白σ点淡紫底+深紫加粗
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <fonts count="3">
+    <font><sz val="11"/><name val="Calibri"/></font>
+    <font><b/><sz val="11"/><color rgb="FF9A3412"/><name val="Calibri"/></font>
+    <font><b/><sz val="11"/><color rgb="FF5B21B6"/><name val="Calibri"/></font>
+  </fonts>
+  <fills count="4">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFFF59D"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFEDE9FE"/><bgColor indexed="64"/></patternFill></fill>
+  </fills>
+  <borders count="1">
+    <border><left/><right/><top/><bottom/><diagonal/></border>
+  </borders>
+  <cellStyleXfs count="1">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
+  </cellStyleXfs>
+  <cellXfs count="3">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+    <xf numFmtId="0" fontId="2" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+  </cellXfs>
+</styleSheet>`;
+    }
+
     function buildMultiSheetXlsxBlob(sheets) {
       const overrides = sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('');
       const sheetTags = sheets.map((sh, i) => `<sheet name="${xmlEscape(sh.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('');
       const relTags = sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('');
+      const stylesRelId = `rId${sheets.length + 1}`;
       const files = [
-        { name: '[Content_Types].xml', content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${overrides}</Types>` },
+        { name: '[Content_Types].xml', content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${overrides}</Types>` },
         { name: '_rels/.rels', content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
         { name: 'xl/workbook.xml', content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheetTags}</sheets></workbook>` },
-        { name: 'xl/_rels/workbook.xml.rels', content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relTags}</Relationships>` }
+        { name: 'xl/_rels/workbook.xml.rels', content: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relTags}<Relationship Id="${stylesRelId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
+        { name: 'xl/styles.xml', content: buildXlsxStylesXml() }
       ];
-      sheets.forEach((sh, i) => files.push({ name: `xl/worksheets/sheet${i + 1}.xml`, content: buildSheetXml(sh.headerMatrix, sh.strMatrix, sh.numMatrix) }));
+      sheets.forEach((sh, i) => files.push({ name: `xl/worksheets/sheet${i + 1}.xml`, content: buildSheetXml(sh.headerMatrix, sh.strMatrix, sh.numMatrix, sh.styleMap) }));
       return buildMinimalZip(files);
     }
 
