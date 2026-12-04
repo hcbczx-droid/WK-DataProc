@@ -283,6 +283,8 @@
     table.data-table td.td-edit:hover { outline: 1px solid var(--primary); outline-offset: -1px; }
     table.data-table td.col-selected { background: #eff6ff !important; }
     table.data-table td.cell-modified { background: var(--mod-bg) !important; color: var(--mod-text) !important; font-weight: 600; }
+    table.data-table td.cell-sigma { background: #ede9fe !important; color: #5b21b6 !important; font-weight: 700; }
+    table.data-table td.cell-peak { background: #fef08a !important; color: #9a3412 !important; font-weight: 700; }
     table.data-table tr.stat-row-editing td { background: #ccfbf1 !important; }
     table.data-table tr.summary-row td { background: #f5f3ff !important; color: #4c1d95; font-weight: 600; border-top: 1.5px solid #c4b5fd; }
     table.data-table input.cell-input {
@@ -2670,6 +2672,12 @@
       }
       dom.tableStats.textContent = `${n} 行(改${totalModRows})`;
 
+      // 建立寻峰最高点 & 空白 σ 点的单元格高亮索引（与导出 Excel 配色一致）
+      const peakCellMap = new Map();
+      for (const st of AppState.peakStats) peakCellMap.set(`${st.seriesIdx},${st.rowIdx}`, st.groupName);
+      const sigmaCellSet = new Set();
+      for (const p of AppState.sigmaPoints) sigmaCellSet.add(`${p.seriesIdx},${p.rowIdx}`);
+
       const limit = 1500, frag = document.createDocumentFragment();
       for (const r of rowsToShow.slice(0, limit)) {
         const tr = document.createElement('tr'), tds = [`<td class="td-idx">${r + 1}</td>`];
@@ -2682,8 +2690,15 @@
           else { text = getFormattedSeriesVal(s, r, 'y'); isMod = isValModified(s.origY[r], s.curY[r]); }
           const isSel = AppState.selectedTableCols.has(ci), localIdx = ci % spanPerSeries;
           const sepCls = (localIdx === 0 && tc.sIdx > 0) ? ' sep-group-left' : (showOrig && showEdit && localIdx === 2 ? ' sep-orig-edit' : '');
-          const cls = `${tc.isOrig ? 'td-orig' : 'td-edit'}${isSel ? ' col-selected' : ''}${isMod ? ' cell-modified' : ''}${sepCls}`;
-          const attrs = tc.isOrig ? '' : ` data-row="${r}" data-sidx="${tc.sIdx}" data-axis="${tc.kind === 'editX' ? 'x' : 'y'}" title="双击手改"`;
+          const cellKey = `${tc.sIdx},${r}`;
+          const peakGroup = peakCellMap.get(cellKey);
+          const isSigma = sigmaCellSet.has(cellKey);
+          const markCls = peakGroup ? ' cell-peak' : (isSigma ? ' cell-sigma' : '');
+          const cls = `${tc.isOrig ? 'td-orig' : 'td-edit'}${isSel ? ' col-selected' : ''}${isMod ? ' cell-modified' : ''}${markCls}${sepCls}`;
+          const tip = peakGroup ? `寻峰最高点：${peakGroup}` : (isSigma ? '空白 σ 样本点' : (tc.isOrig ? '' : '双击手改'));
+          const attrs = tc.isOrig
+            ? (tip ? ` title="${tip}"` : '')
+            : ` data-row="${r}" data-sidx="${tc.sIdx}" data-axis="${tc.kind === 'editX' ? 'x' : 'y'}" title="${tip || '双击手改'}"`;
           tds.push(`<td class="${cls}"${attrs}>${text}</td>`);
         });
         tr.innerHTML = tds.join(''); frag.appendChild(tr);
