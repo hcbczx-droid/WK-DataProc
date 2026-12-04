@@ -1,7 +1,7 @@
 {
   "name": "WK-DataProc - 曲线数据交互编辑与寻峰统计工具",
   "short_name": "WK-DataProc",
-  "description": "面向电化学与材料科研的离线曲线交互编辑、多曲线寻峰统计、空白标准偏差 σ 管理与 LOD 自动线性拟合工具。",
+  "description": "面向电化学与材料科研的离线曲线交互编辑、多数据集管理、多曲线寻峰统计、空白标准偏差 σ 管理与 LOD 自动线性拟合工具。",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -9,10 +9,21 @@
   "theme_color": "#2563eb",
   "icons": [
     {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
       "src": "./icons/icon.svg",
       "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "type": "image/svg+xml"
     }
   ]
 }

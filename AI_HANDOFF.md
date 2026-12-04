@@ -28,6 +28,7 @@
 
 ## 3. 核心状态（`AppState`，位于 `index.html` `SECTION 3`）
 
+- `datasets` / `activeDatasetId`：多数据集快照列表（每个数据集独立保存 `DATASET_KEYS` 中的曲线、表头、撤销栈、峰统计、σ 空白点与视图）；`savedSigmas` 与 `lodRows` 全局跨数据集共享。
 - `series`：`Array<{ id, name, xCol, yCol, color, visible, origX, origY, curX, curY }>`
 - `workGroup` / `mode`：`'edit' | 'stat' | 'calc'` 及对应子模式
 - `peakStats`：按 `(groupOrder, seriesIdx)` 排序的多曲线峰统计记录

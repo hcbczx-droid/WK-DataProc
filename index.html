@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#2563eb" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
-  <title>WK-DataProc (v4.0)</title>
+  <title>WK-DataProc (v4.1)</title>
   <style>
     /* =========================================================================
        SECTION 1: STYLES (WK-DataProc v4.0 编辑 / 统计 / 计算 三大模式)
@@ -323,6 +323,31 @@
     }
     .radio-card:hover { background: var(--bg-subtle); border-color: #94a3b8; }
     .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
+    /* 多数据集标签栏 */
+    .dataset-bar {
+      display: flex; align-items: center; gap: 6px; padding: 5px 14px;
+      background: #eef2f7; border-bottom: 1px solid var(--border);
+      overflow-x: auto; flex-shrink: 0;
+    }
+    .dataset-bar-label { font-size: 11.5px; font-weight: 700; color: var(--text-muted); white-space: nowrap; margin-right: 2px; }
+    .ds-tab {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border: 1px solid var(--border-strong); border-radius: 5px;
+      background: #fff; color: var(--text-muted); font-size: 12px; cursor: pointer;
+      user-select: none; white-space: nowrap; transition: all 0.12s;
+    }
+    .ds-tab:hover { border-color: #94a3b8; color: var(--text-main); }
+    .ds-tab.active { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+    .ds-tab .ds-close {
+      font-size: 13px; line-height: 1; opacity: 0.7; padding: 0 2px; border-radius: 3px;
+    }
+    .ds-tab .ds-close:hover { opacity: 1; background: rgba(0, 0, 0, 0.14); }
+    .ds-add-btn {
+      padding: 3px 9px; border: 1px dashed var(--border-strong); border-radius: 5px;
+      background: transparent; color: var(--primary); font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .ds-add-btn:hover { background: var(--primary-soft); border-color: var(--primary); }
   </style>
 </head>
 <body>
@@ -333,7 +358,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v4.0</span>
+        <span class="ver">v4.1</span>
       </div>
 
       <div class="toolbar-group">
@@ -362,6 +387,7 @@
             <button class="dropdown-item" id="miExportXlsx">Excel 文件 (.xlsx)...</button>
             <button class="dropdown-item" id="miExportCsv">CSV 文件 (.csv)...</button>
             <button class="dropdown-item" id="miExportTxt">TXT 文件 (.txt)...</button>
+            <button class="dropdown-item" id="miExportPng">当前图高清图片 (.png)</button>
             <div class="dropdown-sep"></div>
             <button class="dropdown-item" id="miCopyAllEdited">快速复制全部修改后数据</button>
             <button class="dropdown-item" id="miCopyActiveXY">快速复制当前曲线 (改X+改Y)</button>
@@ -372,6 +398,13 @@
         <button class="btn btn-calc" id="btnInstallPwa" style="display:none;" title="安装为桌面独立应用程序（支持离线使用与自动更新）">安装应用</button>
       </div>
     </header>
+
+    <!-- 多数据集标签栏（类似 Excel Sheet / Origin Book，空白组与浓度梯度组互不覆盖） -->
+    <nav class="dataset-bar" id="datasetBar">
+      <span class="dataset-bar-label">数据集:</span>
+      <div id="datasetTabs" style="display:flex; align-items:center; gap:6px;"></div>
+      <button class="ds-add-btn" id="btnNewDataset" title="新建空白数据集标签页（不影响已有数据）">+ 新建数据集</button>
+    </nav>
 
     <div class="workspace" id="workspace">
       <!-- 左侧控制栏 -->
@@ -705,9 +738,15 @@
         自动保留顶部多行表头与每列的小数位数/科学计数法格式，并自动识别成对 XY 或共享 X。
       </div>
       <textarea id="pasteTextarea" wrap="off" placeholder="直接在此按 Ctrl+V 粘贴..."></textarea>
-      <div class="modal-actions">
-        <button class="btn" id="btnCancelPaste">取消</button>
-        <button class="btn btn-primary" id="btnConfirmPaste">导入粘贴数据</button>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <label class="checkbox-row" id="rowPasteOverwrite" style="margin:0;">
+          <input type="checkbox" id="chkPasteOverwrite" />
+          <span>覆盖当前数据集（取消则新建数据集标签，保留原数据）</span>
+        </label>
+        <div class="modal-actions" style="margin:0;">
+          <button class="btn" id="btnCancelPaste">取消</button>
+          <button class="btn btn-primary" id="btnConfirmPaste">导入粘贴数据</button>
+        </div>
       </div>
     </div>
   </div>
@@ -731,6 +770,7 @@
         </label>
       </div>
       <div style="border-top:1px solid var(--border); padding-top:6px; display:flex; flex-direction:column; gap:4px;">
+        <label class="checkbox-row" id="rowExpAllDatasets" style="margin:0;"><input type="checkbox" id="chkExpAllDatasets" checked /><span id="lblExpAllDatasets">导出全部数据集（每个数据集独立工作表）</span></label>
         <label class="checkbox-row" id="rowExpStats" style="margin:0;"><input type="checkbox" id="chkExpStats" checked /><span id="lblExpStats">包含峰统计表</span></label>
         <label class="checkbox-row" id="rowExpSigma" style="margin:0;"><input type="checkbox" id="chkExpSigma" checked /><span id="lblExpSigma">包含 σ 计算表与保存库</span></label>
         <label class="checkbox-row" id="rowExpLod" style="margin:0;"><input type="checkbox" id="chkExpLod" checked /><span id="lblExpLod">包含 LOD 校准拟合表与结果</span></label>
@@ -827,8 +867,148 @@
       mouseData: null, mousePx: null,
       spaceDown: false, dragState: null, legendHitBoxes: [],
 
-      history: [], redoStack: []
+      history: [], redoStack: [],
+
+      // 多数据集管理与画布联动状态 (v4.1)
+      datasets: [],             // Array<{ id, name, state }>
+      activeDatasetId: null,
+      datasetUidCounter: 1,
+      selectedTableRow: -1,     // 点击表格行时在画布高亮定位
+      lodScatterHitPoints: [],  // LOD 散点像素坐标（支持悬停提示与点击剔除/恢复）
+      lodHoverUid: null
     };
+
+    const DATASET_KEYS = [
+      'fileName', 'headerRows', 'colNames', 'colGroups', 'colFormats',
+      'rawRows', 'numericCols', 'layoutMode', 'series', 'activeSeriesIdx',
+      'manualXCol', 'manualYCol', 'peakStats', 'peakGroupCounter', 'sigmaPoints',
+      'view', 'history', 'redoStack', 'peakSelection', 'editingStatUid'
+    ];
+
+    function createEmptyDatasetState() {
+      return {
+        fileName: '', headerRows: [], colNames: [], colGroups: [], colFormats: [],
+        rawRows: [], numericCols: [], layoutMode: 'xyxy', series: [], activeSeriesIdx: 0,
+        manualXCol: 0, manualYCol: 1, peakStats: [], peakGroupCounter: 1, sigmaPoints: [],
+        view: { xMin: 0, xMax: 1, yMin: 0, yMax: 1 }, history: [], redoStack: [],
+        peakSelection: null, editingStatUid: null
+      };
+    }
+
+    function saveCurrentDatasetState() {
+      const ds = AppState.datasets.find(d => d.id === AppState.activeDatasetId);
+      if (!ds) return;
+      const snap = {};
+      for (const k of DATASET_KEYS) snap[k] = AppState[k];
+      ds.state = snap;
+    }
+
+    function applyDatasetState(ds) {
+      AppState.activeDatasetId = ds.id;
+      for (const k of DATASET_KEYS) AppState[k] = ds.state[k];
+      AppState.selectedTableCols.clear();
+      AppState.selectedTableRow = -1;
+      dom.selLayoutMode.value = AppState.layoutMode;
+      dom.manualColBox.style.display = AppState.layoutMode === 'manual' ? '' : 'none';
+      dom.seriesListBox.style.display = AppState.layoutMode === 'manual' ? 'none' : '';
+      populateManualColumnSelectors();
+      dom.fileInfo.textContent = AppState.rawRows.length > 0
+        ? `${ds.name} · ${AppState.rawRows.length} 行 × ${AppState.colNames.length} 列 · ${AppState.series.length} 条曲线`
+        : `${ds.name}（空白数据集）`;
+    }
+
+    function createAndSwitchDataset(name, initialEmpty = true) {
+      saveCurrentDatasetState();
+      const id = `ds_${AppState.datasetUidCounter++}`;
+      const ds = { id, name: name || `数据集${AppState.datasets.length + 1}`, state: createEmptyDatasetState() };
+      AppState.datasets.push(ds);
+      if (initialEmpty) applyDatasetState(ds);
+      else AppState.activeDatasetId = id;
+      renderDatasetTabs();
+      return ds;
+    }
+
+    function switchDataset(id) {
+      if (id === AppState.activeDatasetId) return;
+      saveCurrentDatasetState();
+      const target = AppState.datasets.find(d => d.id === id);
+      if (!target) return;
+      applyDatasetState(target);
+      renderDatasetTabs();
+      refreshAll();
+      setStatus(`已切换至数据集「${target.name}」。`);
+    }
+
+    function deleteDataset(id) {
+      if (AppState.datasets.length <= 1) { alert('至少需保留 1 个数据集。'); return; }
+      const idx = AppState.datasets.findIndex(d => d.id === id);
+      if (idx < 0) return;
+      const removed = AppState.datasets.splice(idx, 1)[0];
+      if (AppState.activeDatasetId === id) {
+        const next = AppState.datasets[Math.max(0, idx - 1)];
+        applyDatasetState(next);
+      }
+      renderDatasetTabs();
+      refreshAll();
+      setStatus(`已关闭数据集「${removed.name}」。`);
+    }
+
+    function renderDatasetTabs() {
+      if (!dom.datasetTabs) return;
+      dom.datasetTabs.innerHTML = '';
+      AppState.datasets.forEach(ds => {
+        const isAct = ds.id === AppState.activeDatasetId;
+        const cnt = isAct ? AppState.series.length : (ds.state.series ? ds.state.series.length : 0);
+        const tab = document.createElement('div');
+        tab.className = 'ds-tab' + (isAct ? ' active' : '');
+        tab.title = '单击切换 · 双击重命名';
+        tab.innerHTML = `<span>${ds.name}${cnt > 0 ? ` (${cnt})` : ''}</span>${AppState.datasets.length > 1 ? '<span class="ds-close" title="关闭该数据集">×</span>' : ''}`;
+        tab.addEventListener('click', e => {
+          if (e.target.closest('.ds-close')) { deleteDataset(ds.id); return; }
+          switchDataset(ds.id);
+        });
+        tab.addEventListener('dblclick', () => {
+          const nn = prompt('重命名数据集：', ds.name);
+          if (nn && nn.trim()) { ds.name = nn.trim(); renderDatasetTabs(); }
+        });
+        dom.datasetTabs.appendChild(tab);
+      });
+    }
+
+    /** 曲线编辑后自动同步峰统计与 σ 空白点坐标，防止旧快照过期 */
+    function syncStatsWithCurves() {
+      for (const st of AppState.peakStats) {
+        const s = AppState.series[st.seriesIdx];
+        if (!s || st.rowIdx < 0 || st.rowIdx >= s.curX.length) continue;
+        st.xVal = s.curX[st.rowIdx]; st.yVal = s.curY[st.rowIdx];
+        st.xStr = getFormattedSeriesVal(s, st.rowIdx, 'x');
+        st.yStr = getFormattedSeriesVal(s, st.rowIdx, 'y');
+      }
+      for (const p of AppState.sigmaPoints) {
+        const s = AppState.series[p.seriesIdx];
+        if (!s || p.rowIdx < 0 || p.rowIdx >= s.curX.length) continue;
+        p.xVal = s.curX[p.rowIdx]; p.yVal = s.curY[p.rowIdx];
+        p.xStr = getFormattedSeriesVal(s, p.rowIdx, 'x');
+        p.yStr = getFormattedSeriesVal(s, p.rowIdx, 'y');
+      }
+    }
+
+    /** 自动识别 UTF-8 / GBK 编码读取本地文件（解决国内仪器与 Excel 中文表头乱码） */
+    function readFileSmartText(file, onLoaded) {
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const buf = new Uint8Array(ev.target.result);
+        let text = '';
+        try {
+          text = new TextDecoder('utf-8', { fatal: true }).decode(buf);
+        } catch {
+          try { text = new TextDecoder('gbk').decode(buf); }
+          catch { text = new TextDecoder('utf-8').decode(buf); }
+        }
+        onLoaded(text);
+      };
+      reader.readAsArrayBuffer(file);
+    }
 
     const MODE_HINTS = {
       erase:      '框选抹峰：按住左键横向框选尖峰区间，松手按两侧趋势平滑抹平。',
@@ -1012,10 +1192,22 @@
 
       const sep = detectDelimiter(rawLines);
       const tokenized = rawLines.map(l => splitLinePreserveEmpty(l, sep));
+      // 升级 CHI660E 等仪器参数头兼容：优先找连续 3 行列数一致且数值占比 >= 60% 的数据区起点
+      const isDataRow = row => {
+        const nonEmpty = row.filter(t => t !== '');
+        return nonEmpty.length > 0 && nonEmpty.filter(isNumericToken).length >= Math.max(1, Math.ceil(nonEmpty.length * 0.6));
+      };
       let dataStartIdx = -1;
-      for (let i = 0; i < tokenized.length; i++) {
-        const nonEmpty = tokenized[i].filter(t => t !== '');
-        if (nonEmpty.length > 0 && nonEmpty.filter(isNumericToken).length >= Math.max(1, Math.ceil(nonEmpty.length * 0.6))) { dataStartIdx = i; break; }
+      for (let i = 0; i < tokenized.length - 2; i++) {
+        const l0 = tokenized[i].filter(t => t !== '').length;
+        const l1 = tokenized[i + 1].filter(t => t !== '').length;
+        const l2 = tokenized[i + 2].filter(t => t !== '').length;
+        if (l0 > 0 && l0 === l1 && l1 === l2 && isDataRow(tokenized[i]) && isDataRow(tokenized[i + 1]) && isDataRow(tokenized[i + 2])) {
+          dataStartIdx = i; break;
+        }
+      }
+      if (dataStartIdx === -1) {
+        for (let i = 0; i < tokenized.length; i++) { if (isDataRow(tokenized[i])) { dataStartIdx = i; break; } }
       }
       if (dataStartIdx === -1) { alert('未检测到数值行。'); return false; }
 
@@ -1041,9 +1233,14 @@
       AppState.manualXCol = colCount === 1 ? -1 : 0; AppState.manualYCol = colCount === 1 ? 0 : 1;
 
       AppState.layoutMode = autoDetectLayoutMode(colCount, numericCols, colNames);
-      populateManualColumnSelectors(); rebuildSeriesList(); fitViewToData(); refreshAll();
+      populateManualColumnSelectors(); rebuildSeriesList(); fitViewToData();
+      const curDs = AppState.datasets.find(d => d.id === AppState.activeDatasetId);
+      if (curDs) curDs.name = fileName.replace(/\.[^.]+$/, '') || curDs.name;
+      saveCurrentDatasetState();
+      renderDatasetTabs();
+      refreshAll();
       dom.fileInfo.textContent = `${fileName} · ${rawRows.length} 行 × ${colCount} 列 · ${AppState.series.length} 条曲线`;
-      setStatus(`已导入 ${rawRows.length} 行 × ${colCount} 列。`);
+      setStatus(`已导入 ${rawRows.length} 行 × ${colCount} 列（已保留其他数据集）。`);
       return true;
     }
 
@@ -1151,8 +1348,16 @@
     }
     function getBaseFileName() { return (AppState.fileName || 'WK_DataProc').replace(/\.[^.]+$/, ''); }
 
+    function sanitizeSheetName(name, used) {
+      let base = String(name || 'Sheet').replace(/[\\\/\?\*\[\]:]/g, '_').slice(0, 28) || 'Sheet';
+      let finalName = base, idx = 2;
+      while (used.has(finalName)) { finalName = `${base.slice(0, 25)}_${idx++}`; }
+      used.add(finalName);
+      return finalName;
+    }
+
     function executeExport(format, scope, opts) {
-      const mainM = buildExportMatrix(scope);
+      saveCurrentDatasetState();
       const scopeSuffix = scope === 'original' ? 'orig' : (scope === 'both' ? 'all' : 'edited');
       const extras = [];
       if (opts.includeStats && AppState.peakStats.length > 0) extras.push({ name: 'PeakStats', ...buildStatsMatrix() });
@@ -1160,20 +1365,53 @@
       if (opts.includeLod && AppState.lodRows.length > 0) extras.push({ name: 'LODCalc', ...buildLodMatrix() });
 
       if (format === 'csv' || format === 'txt') {
+        const mainM = buildExportMatrix(scope);
         const sep = format === 'csv' ? ',' : '\t';
         const lines = [...mainM.headerMatrix.map(r => r.join(sep)), ...mainM.strMatrix.map(r => r.join(sep))];
-        for (const ex of extras) {
-          lines.push('', `--- ${ex.name} ---`, ...ex.headerMatrix.map(r => r.join(sep)), ...ex.strMatrix.map(r => r.join(sep)));
-        }
+        for (const ex of extras) lines.push('', `--- ${ex.name} ---`, ...ex.headerMatrix.map(r => r.join(sep)), ...ex.strMatrix.map(r => r.join(sep)));
         const content = (format === 'csv' ? '\uFEFF' : '') + lines.join('\r\n');
         const fname = `${getBaseFileName()}_${scopeSuffix}.${format}`;
         triggerDownload(new Blob([content], { type: 'text/plain;charset=utf-8;' }), fname, `已导出 ${fname}。`);
         return;
       }
 
-      const sheets = [{ name: 'CurveData', ...mainM }, ...extras];
+      const usedNames = new Set();
+      const sheets = [];
+      const origActiveId = AppState.activeDatasetId;
+      if (opts.includeAllDatasets && AppState.datasets.length > 1) {
+        for (const ds of AppState.datasets) {
+          if (!ds.state.rawRows || ds.state.rawRows.length === 0) continue;
+          applyDatasetState(ds);
+          sheets.push({ name: sanitizeSheetName(ds.name, usedNames), ...buildExportMatrix(scope) });
+        }
+        const backDs = AppState.datasets.find(d => d.id === origActiveId);
+        if (backDs) applyDatasetState(backDs);
+      } else if (getRowCount() > 0) {
+        sheets.push({ name: sanitizeSheetName(getBaseFileName() || 'CurveData', usedNames), ...buildExportMatrix(scope) });
+      }
+      for (const ex of extras) sheets.push({ ...ex, name: sanitizeSheetName(ex.name, usedNames) });
+      if (sheets.length === 0) { alert('当前没有可导出的数据。'); return; }
+
       const fname = `${getBaseFileName()}_${scopeSuffix}.xlsx`;
       triggerDownload(buildMultiSheetXlsxBlob(sheets), fname, `已导出原生 Excel ${fname}（共 ${sheets.length} 个工作表）。`);
+    }
+
+    /** 导出当前画布为高清 2x PNG 科研图 */
+    function exportPlotPng() {
+      const pr = getPlotRect();
+      const scale = 2;
+      const off = document.createElement('canvas');
+      off.width = Math.round(pr.w * scale);
+      off.height = Math.round(pr.h * scale);
+      const octx = off.getContext('2d');
+      octx.fillStyle = '#ffffff';
+      octx.fillRect(0, 0, off.width, off.height);
+      octx.drawImage(dom.canvas, 0, 0, off.width, off.height);
+      off.toBlob(blob => {
+        if (!blob) return;
+        const tag = AppState.mode === 'calc_lod' ? 'LOD_fit' : 'curve';
+        triggerDownload(blob, `${getBaseFileName()}_${tag}.png`, '已导出高清 PNG 图片。');
+      }, 'image/png');
     }
 
     function xmlEscape(s) {
@@ -1535,13 +1773,32 @@
         ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
       }
 
-      // 散点
+      // 散点（记录像素坐标支持悬停提示与点击直接剔除/恢复参与拟合）
+      AppState.lodScatterHitPoints = [];
       for (const r of validRows) {
         const pt = dataToPx(r.conc, r.yVal, pr, v);
-        ctx.beginPath(); ctx.arc(pt.x, pt.y, r.enabled ? 5.5 : 4.5, 0, Math.PI * 2);
+        const isHov = r.uid === AppState.lodHoverUid;
+        AppState.lodScatterHitPoints.push({ uid: r.uid, x: pt.x, y: pt.y, row: r });
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, isHov ? 7.5 : (r.enabled ? 5.5 : 4.5), 0, Math.PI * 2);
         ctx.fillStyle = r.enabled ? '#7c3aed' : '#cbd5e1';
         ctx.fill();
-        ctx.lineWidth = 1.8; ctx.strokeStyle = r.enabled ? '#ffffff' : '#64748b'; ctx.stroke();
+        ctx.lineWidth = isHov ? 2.5 : 1.8; ctx.strokeStyle = isHov ? '#f59e0b' : (r.enabled ? '#ffffff' : '#64748b'); ctx.stroke();
+      }
+      if (AppState.lodHoverUid !== null) {
+        const hp = AppState.lodScatterHitPoints.find(p => p.uid === AppState.lodHoverUid);
+        if (hp) {
+          const r = hp.row;
+          const yHat = fit ? (fit.slope * r.conc + fit.intercept) : NaN;
+          const res = Number.isFinite(yHat) ? (r.yVal - yHat) : NaN;
+          const tip = `C=${r.conc}, Y=${formatScientificNice(r.yVal)}${Number.isFinite(res) ? `, 残差=${formatScientificNice(res)}` : ''} (${r.enabled ? '点击剔除' : '点击恢复'})`;
+          ctx.font = '11.5px Consolas, "Microsoft YaHei", sans-serif';
+          const tw = ctx.measureText(tip).width + 14;
+          const tx = Math.min(pr.x + pr.pw - tw - 6, Math.max(pr.x + 6, hp.x + 10));
+          const ty = Math.max(pr.y + 6, hp.y - 28);
+          ctx.fillStyle = 'rgba(15,23,42,0.88)'; ctx.fillRect(tx, ty, tw, 22);
+          ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+          ctx.fillText(tip, tx + 7, ty + 11);
+        }
       }
 
       // 左上角拟合方程与 LOD 信息框
@@ -1712,7 +1969,18 @@
         }
       }
 
-      // 8) 十字准星与悬停点
+      // 8) 表格点击行定位高亮 + 十字准星与悬停点
+      if (AppState.selectedTableRow >= 0 && AppState.selectedTableRow < n && activeS.visible) {
+        const sr = AppState.selectedTableRow;
+        const pt = dataToPx(activeS.curX[sr], activeS.curY[sr], pr);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(234, 88, 12, 0.55)'; ctx.lineWidth = 1.2; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(pt.x, pr.y); ctx.lineTo(pt.x, pr.y + pr.ph); ctx.moveTo(pr.x, pt.y); ctx.lineTo(pr.x + pr.pw, pt.y); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, 7, 0, Math.PI * 2);
+        ctx.lineWidth = 2.4; ctx.strokeStyle = '#ea580c'; ctx.stroke();
+        ctx.restore();
+      }
       if (AppState.mousePx) {
         ctx.strokeStyle = 'rgba(100, 116, 139, 0.35)'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
         ctx.beginPath(); ctx.moveTo(AppState.mousePx.x, pr.y); ctx.lineTo(AppState.mousePx.x, pr.y + pr.ph); ctx.moveTo(pr.x, AppState.mousePx.y); ctx.lineTo(pr.x + pr.pw, AppState.mousePx.y); ctx.stroke(); ctx.setLineDash([]);
@@ -1795,9 +2063,20 @@
       canvas.addEventListener('contextmenu', e => e.preventDefault());
 
       canvas.addEventListener('mousedown', e => {
-        if (AppState.mode === 'calc_lod') return;
-        const s = getActiveSeries(); if (getRowCount() === 0 || !s) return;
         const pos = getCanvasMousePos(e);
+        if (AppState.mode === 'calc_lod') {
+          if (e.button !== 0) return;
+          for (const hp of AppState.lodScatterHitPoints) {
+            if ((hp.x - pos.x) ** 2 + (hp.y - pos.y) ** 2 <= 100) {
+              hp.row.enabled = !hp.row.enabled;
+              recomputeLodFit(); renderPlot(); renderDataTable();
+              setStatus(`已${hp.row.enabled ? '恢复' : '剔除'}浓度 C=${hp.row.conc} 参与线性拟合。`);
+              return;
+            }
+          }
+          return;
+        }
+        const s = getActiveSeries(); if (getRowCount() === 0 || !s) return;
 
         if (e.button === 0 && !AppState.spaceDown) {
           for (const hb of AppState.legendHitBoxes) {
@@ -1911,7 +2190,19 @@
       });
 
       window.addEventListener('mousemove', e => {
-        if (AppState.mode === 'calc_lod') return;
+        if (AppState.mode === 'calc_lod') {
+          const pos = getCanvasMousePos(e);
+          let hitUid = null;
+          for (const hp of AppState.lodScatterHitPoints) {
+            if ((hp.x - pos.x) ** 2 + (hp.y - pos.y) ** 2 <= 100) { hitUid = hp.uid; break; }
+          }
+          if (hitUid !== AppState.lodHoverUid) {
+            AppState.lodHoverUid = hitUid;
+            dom.canvas.style.cursor = hitUid !== null ? 'pointer' : 'default';
+            renderPlot();
+          }
+          return;
+        }
         const s = getActiveSeries(); if (getRowCount() === 0 || !s) return;
         const pr = getPlotRect(), pos = getCanvasMousePos(e);
         const inPlot = pos.x >= pr.x && pos.x <= pr.x + pr.pw && pos.y >= pr.y && pos.y <= pr.y + pr.ph;
@@ -2091,7 +2382,10 @@
       sigmaJsonInput: document.getElementById('sigmaJsonInput'),
       ddImport: document.getElementById('ddImport'), ddExport: document.getElementById('ddExport'), btnExportMenu: document.getElementById('btnExportMenu'),
       miImportFile: document.getElementById('miImportFile'), miOpenPaste: document.getElementById('miOpenPaste'), miLoadDemo: document.getElementById('miLoadDemo'),
-      miExportXlsx: document.getElementById('miExportXlsx'), miExportCsv: document.getElementById('miExportCsv'), miExportTxt: document.getElementById('miExportTxt'),
+      miExportXlsx: document.getElementById('miExportXlsx'), miExportCsv: document.getElementById('miExportCsv'), miExportTxt: document.getElementById('miExportTxt'), miExportPng: document.getElementById('miExportPng'),
+      datasetTabs: document.getElementById('datasetTabs'), btnNewDataset: document.getElementById('btnNewDataset'),
+      rowPasteOverwrite: document.getElementById('rowPasteOverwrite'), chkPasteOverwrite: document.getElementById('chkPasteOverwrite'),
+      rowExpAllDatasets: document.getElementById('rowExpAllDatasets'), chkExpAllDatasets: document.getElementById('chkExpAllDatasets'), lblExpAllDatasets: document.getElementById('lblExpAllDatasets'),
       miCopyAllEdited: document.getElementById('miCopyAllEdited'), miCopyActiveXY: document.getElementById('miCopyActiveXY'),
       btnUndo: document.getElementById('btnUndo'), btnRedo: document.getElementById('btnRedo'), btnResetData: document.getElementById('btnResetData'), btnToggleTable: document.getElementById('btnToggleTable'),
       sidebarLeft: document.getElementById('sidebarLeft'), sidebarRight: document.getElementById('sidebarRight'), resizerLeft: document.getElementById('resizerLeft'), resizerRight: document.getElementById('resizerRight'), canvasWrap: document.getElementById('canvasWrap'),
@@ -2509,7 +2803,10 @@
     }
 
     function refreshAll() {
+      syncStatsWithCurves();
+      saveCurrentDatasetState();
       updateActionButtons();
+      renderDatasetTabs();
       renderSeriesList();
       renderSigmaPanelAndLibrary();
       recomputeLodFit();
@@ -2563,6 +2860,9 @@
       AppState.pendingExportFormat = format;
       const names = { xlsx: 'Excel (.xlsx)', csv: 'CSV (.csv)', txt: 'TXT (.txt)' };
       dom.exportModalTitle.textContent = `导出为 ${names[format]} — 选择数据范围`;
+      const multiDs = format === 'xlsx' && AppState.datasets.length > 1;
+      dom.rowExpAllDatasets.style.display = multiDs ? '' : 'none';
+      dom.lblExpAllDatasets.textContent = `导出全部 ${AppState.datasets.length} 个数据集（每个数据集独立工作表）`;
       dom.rowExpStats.style.display = AppState.peakStats.length > 0 ? '' : 'none';
       dom.lblExpStats.textContent = `包含峰统计表（${AppState.peakStats.length} 条）`;
       dom.rowExpSigma.style.display = (AppState.sigmaPoints.length > 0 || AppState.savedSigmas.length > 0) ? '' : 'none';
@@ -2609,26 +2909,42 @@
       window.addEventListener('click', () => closeAllPopups());
 
       dom.miImportFile.addEventListener('click', () => dom.fileInput.click());
+      dom.btnNewDataset.addEventListener('click', () => {
+        const ds = createAndSwitchDataset(`数据集${AppState.datasets.length + 1}`, true);
+        refreshAll();
+        setStatus(`已新建空白数据集「${ds.name}」，请导入或粘贴数据。`);
+      });
       dom.miOpenPaste.addEventListener('click', () => {
         AppState.pasteTarget = 'main';
         dom.pasteModalTitle.textContent = '粘贴曲线数据（支持 Excel / Origin 多行表头与多组 XY 列）';
-        dom.pasteModalHint.textContent = '自动保留顶部多行表头与每列的小数位数/科学计数法格式。';
+        dom.pasteModalHint.textContent = '默认新建数据集标签页（不覆盖旧数据）；若需覆盖当前表请勾选下方选项。';
+        dom.rowPasteOverwrite.style.display = '';
+        dom.chkPasteOverwrite.checked = getRowCount() === 0;
         dom.pasteTextarea.value = ''; dom.pasteModal.classList.add('open'); dom.pasteTextarea.focus();
       });
-      dom.miLoadDemo.addEventListener('click', loadDemoData);
+      dom.miLoadDemo.addEventListener('click', () => {
+        if (getRowCount() > 0) createAndSwitchDataset('示例_SWV', true);
+        loadDemoData();
+      });
+
+      const importTextAsDataset = (text, fileName, overwrite) => {
+        if (!overwrite && getRowCount() > 0) {
+          createAndSwitchDataset(fileName.replace(/\.[^.]+$/, ''), true);
+        }
+        return parseDelimitedText(text, fileName);
+      };
 
       dom.fileInput.addEventListener('change', e => {
         const file = e.target.files[0]; if (!file) return;
-        const reader = new FileReader(); reader.onload = ev => parseDelimitedText(String(ev.target.result || ''), file.name);
-        reader.readAsText(file, 'utf-8'); dom.fileInput.value = '';
+        readFileSmartText(file, text => importTextAsDataset(text, file.name, getRowCount() === 0));
+        dom.fileInput.value = '';
       });
       dom.dropZone.addEventListener('dragover', e => { e.preventDefault(); dom.dropOverlay.classList.add('visible'); });
       dom.dropZone.addEventListener('dragleave', e => { if (!dom.dropZone.contains(e.relatedTarget)) dom.dropOverlay.classList.remove('visible'); });
       dom.dropZone.addEventListener('drop', e => {
         e.preventDefault(); dom.dropOverlay.classList.remove('visible');
         const file = e.dataTransfer.files[0]; if (!file) return;
-        const reader = new FileReader(); reader.onload = ev => parseDelimitedText(String(ev.target.result || ''), file.name);
-        reader.readAsText(file, 'utf-8');
+        readFileSmartText(file, text => importTextAsDataset(text, file.name, getRowCount() === 0));
       });
 
       dom.btnCancelPaste.addEventListener('click', () => dom.pasteModal.classList.remove('open'));
@@ -2646,18 +2962,23 @@
           if (added > 0) { dom.pasteModal.classList.remove('open'); setStatus(`已向 LOD 表粘贴 ${added} 行 (C, Y) 数据。`); refreshAll(); }
           else alert('未解析到有效的两列数值（浓度 C 和 响应值 Y）。');
         } else {
-          if (parseDelimitedText(dom.pasteTextarea.value, '粘贴数据.csv')) dom.pasteModal.classList.remove('open');
+          const overwrite = dom.chkPasteOverwrite.checked || getRowCount() === 0;
+          if (importTextAsDataset(dom.pasteTextarea.value, `粘贴数据_${AppState.datasets.length + (overwrite ? 0 : 1)}.csv`, overwrite)) {
+            dom.pasteModal.classList.remove('open');
+          }
         }
       });
 
-      // 两步导出
+      // 两步导出 + 高清 PNG 导出
       dom.miExportXlsx.addEventListener('click', () => openExportModal('xlsx'));
       dom.miExportCsv.addEventListener('click', () => openExportModal('csv'));
       dom.miExportTxt.addEventListener('click', () => openExportModal('txt'));
+      dom.miExportPng.addEventListener('click', exportPlotPng);
       dom.btnCancelExport.addEventListener('click', () => dom.exportModal.classList.remove('open'));
       dom.btnConfirmExport.addEventListener('click', () => {
         const scope = document.querySelector('input[name="exportScope"]:checked').value;
         executeExport(AppState.pendingExportFormat, scope, {
+          includeAllDatasets: dom.chkExpAllDatasets.checked,
           includeStats: dom.chkExpStats.checked,
           includeSigma: dom.chkExpSigma.checked,
           includeLod: dom.chkExpLod.checked
@@ -2785,6 +3106,7 @@
         AppState.pasteTarget = 'lod';
         dom.pasteModalTitle.textContent = '粘贴 LOD 校准数据（两列：浓度 C 与 响应值 Y）';
         dom.pasteModalHint.textContent = '每行两列（Tab / 逗号 / 空格分隔），第 1 列浓度 C，第 2 列峰响应值 Y。';
+        dom.rowPasteOverwrite.style.display = 'none';
         dom.pasteTextarea.value = ''; dom.pasteModal.classList.add('open'); dom.pasteTextarea.focus();
       });
       dom.selLodSigma.addEventListener('change', () => {
@@ -2911,6 +3233,19 @@
         if (delSigma) { const uid = Number(delSigma.dataset.sigmaDel); AppState.sigmaPoints = AppState.sigmaPoints.filter(p => p.uid !== uid); refreshAll(); return; }
         const delLod = e.target.closest('[data-lod-del]');
         if (delLod) { const uid = Number(delLod.dataset.lodDel); AppState.lodRows = AppState.lodRows.filter(r => r.uid !== uid); refreshAll(); return; }
+        // 点击曲线数据表某行，在画布高亮定位对应数据点
+        if (AppState.rightTab === 'data') {
+          const tdEdit = e.target.closest('td[data-row]');
+          const tr = e.target.closest('tr');
+          if (tdEdit) {
+            AppState.selectedTableRow = Number(tdEdit.dataset.row);
+            AppState.activeSeriesIdx = Number(tdEdit.dataset.sidx);
+            renderPlot();
+          } else if (tr && tr.firstElementChild && tr.firstElementChild.classList.contains('td-idx')) {
+            const rNum = Number(tr.firstElementChild.textContent) - 1;
+            if (!Number.isNaN(rNum) && rNum >= 0) { AppState.selectedTableRow = rNum; renderPlot(); }
+          }
+        }
       });
 
       dom.dataTableBody.addEventListener('change', e => {
@@ -2946,12 +3281,19 @@
       window.addEventListener('resize', () => renderPlot());
     }
 
-    /* 初始化 */
+    /* 初始化（先建默认数据集再加载示例） */
     setupCanvasEvents();
     setupPanelResizers();
     bindEvents();
     setWorkGroup('edit');
+    createAndSwitchDataset('示例_SWV', true);
     loadDemoData();
+
+    /* 防误关闭未保存编辑提示 */
+    window.addEventListener('beforeunload', e => {
+      const hasEdits = AppState.history.length > 0 || AppState.datasets.some(d => d.state.history && d.state.history.length > 0) || AppState.peakStats.length > 0;
+      if (hasEdits) { e.preventDefault(); e.returnValue = ''; }
+    });
 
     /* PWA Service Worker 注册与桌面安装引导（仅在 http/https 下启用，不影响本地 file:// 双击） */
     (function setupPwa() {
