@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#2563eb" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
-  <title>WK-DataProc (v4.2)</title>
+  <title>WK-DataProc (v4.3)</title>
   <style>
     /* =========================================================================
        SECTION 1: STYLES (WK-DataProc v4.0 编辑 / 统计 / 计算 三大模式)
@@ -360,11 +360,12 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v4.2</span>
+        <span class="ver">v4.3</span>
       </div>
 
       <div class="toolbar-group">
         <input type="file" id="fileInput" accept=".csv,.txt,.tsv,.dat" hidden />
+        <input type="file" id="projectFileInput" accept=".wkdp,.json" hidden />
         <input type="file" id="sigmaJsonInput" accept=".json" hidden />
 
         <div class="dropdown" id="ddImport">
@@ -373,7 +374,27 @@
             <button class="dropdown-item" id="miImportFile">导入文件 (CSV / TXT / TSV)</button>
             <button class="dropdown-item" id="miOpenPaste">粘贴数据 (Excel / Origin)</button>
             <div class="dropdown-sep"></div>
+            <button class="dropdown-item" id="miOpenProject">打开工程文件 (.wkdp)</button>
+            <div class="dropdown-sep"></div>
             <button class="dropdown-item" id="miLoadDemo">加载内置多组示例曲线</button>
+          </div>
+        </div>
+
+        <!-- 保存工程与自动保存频率下拉菜单 -->
+        <div class="dropdown" id="ddSave">
+          <button class="btn" id="btnSaveMenu" data-dd="ddSave" title="保存/打开 .wkdp 工程状态文件与自动保存设置">保存 ▾</button>
+          <div class="dropdown-menu left-align" style="min-width:215px;">
+            <button class="dropdown-item" id="miSaveProject">保存工程 <span style="font-size:11px;color:var(--text-muted);">Ctrl+S</span></button>
+            <button class="dropdown-item" id="miSaveProjectAs">另存为工程文件 (.wkdp)...</button>
+            <button class="dropdown-item" id="miOpenProject2">打开工程文件 (.wkdp)</button>
+            <div class="dropdown-sep"></div>
+            <div style="padding:4px 12px;font-size:11px;color:var(--text-muted);font-weight:600;">自动保存间隔</div>
+            <button class="dropdown-item" data-autosave="0" id="miAutoSave0">关闭自动保存</button>
+            <button class="dropdown-item" data-autosave="1" id="miAutoSave1">每隔 1 分钟自动保存</button>
+            <button class="dropdown-item" data-autosave="5" id="miAutoSave5">每隔 5 分钟自动保存</button>
+            <button class="dropdown-item" data-autosave="10" id="miAutoSave10">每隔 10 分钟自动保存</button>
+            <div class="dropdown-sep"></div>
+            <button class="dropdown-item" id="miRestoreDraft">恢复上次本地自动草稿</button>
           </div>
         </div>
 
@@ -790,6 +811,8 @@
        ========================================================================= */
     const MAX_HISTORY = 50;
     const SIGMA_STORAGE_KEY = 'WK_DataProc_SavedSigmas_v1';
+    const AUTODRAFT_STORAGE_KEY = 'WK_DataProc_AutoDraft_v1';
+    const AUTOSAVE_PREF_KEY = 'WK_DataProc_AutoSaveMin_v1';
     const PALETTE = [
       '#2563eb', '#dc2626', '#059669', '#9333ea',
       '#d97706', '#0891b2', '#be185d', '#4f46e5',
@@ -877,7 +900,14 @@
       datasetUidCounter: 1,
       selectedTableRow: -1,     // 点击表格行时在画布高亮定位
       lodScatterHitPoints: [],  // LOD 散点像素坐标（支持悬停提示与点击剔除/恢复）
-      lodHoverUid: null
+      lodHoverUid: null,
+
+      // 工程保存与定时自动保存状态 (v4.3)
+      projectFileHandle: null,  // File System Access API 句柄（用于静默覆盖保存）
+      projectFileName: '',
+      autoSaveMinutes: Number(localStorage.getItem(AUTOSAVE_PREF_KEY) || 5),
+      autoSaveTimerId: null,
+      lastSavedAt: ''
     };
 
     const DATASET_KEYS = [
@@ -1010,6 +1040,254 @@
         onLoaded(text);
       };
       reader.readAsArrayBuffer(file);
+    }
+
+    /* =========================================================================
+       PROJECT SAVE / LOAD (.wkdp) & AUTO-SAVE (1 / 5 / 10 分钟定时保存)
+       ========================================================================= */
+    function getTodayDateStr() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function serializeProjectObject() {
+      saveCurrentDatasetState();
+      const serializeSeries = list => (list || []).map(s => ({
+        id: s.id, name: s.name, xCol: s.xCol, yCol: s.yCol, color: s.color, visible: s.visible,
+        origX: Array.from(s.origX || []), origY: Array.from(s.origY || []),
+        curX: Array.from(s.curX || []), curY: Array.from(s.curY || [])
+      }));
+      const datasets = AppState.datasets.map(ds => ({
+        id: ds.id,
+        name: ds.name,
+        state: {
+          fileName: ds.state.fileName || '',
+          headerRows: ds.state.headerRows || [],
+          colNames: ds.state.colNames || [],
+          colGroups: ds.state.colGroups || [],
+          colFormats: ds.state.colFormats || [],
+          rawRows: ds.state.rawRows || [],
+          numericCols: (ds.state.numericCols || []).map(col => Array.from(col)),
+          layoutMode: ds.state.layoutMode || 'xyxy',
+          series: serializeSeries(ds.state.series),
+          activeSeriesIdx: ds.state.activeSeriesIdx || 0,
+          manualXCol: ds.state.manualXCol ?? 0,
+          manualYCol: ds.state.manualYCol ?? 1,
+          peakStats: ds.state.peakStats || [],
+          peakGroupCounter: ds.state.peakGroupCounter || 1,
+          sigmaPoints: ds.state.sigmaPoints || [],
+          view: ds.state.view || { xMin: 0, xMax: 1, yMin: 0, yMax: 1 }
+        }
+      }));
+      return {
+        format: 'WK-DataProc-Project',
+        version: '4.3',
+        savedAt: new Date().toISOString(),
+        activeDatasetId: AppState.activeDatasetId,
+        workGroup: AppState.workGroup,
+        mode: AppState.mode,
+        rightTab: AppState.rightTab,
+        sigmaUnit: AppState.sigmaUnit,
+        lodRows: AppState.lodRows,
+        lodSelectedSigmaId: AppState.lodSelectedSigmaId,
+        lodManualSigma: AppState.lodManualSigma,
+        lodFactor: AppState.lodFactor,
+        lodConcUnit: AppState.lodConcUnit,
+        savedSigmas: AppState.savedSigmas,
+        datasets
+      };
+    }
+
+    function restoreProjectFromObject(proj, sourceLabel = '工程文件') {
+      if (!proj || proj.format !== 'WK-DataProc-Project' || !Array.isArray(proj.datasets) || proj.datasets.length === 0) {
+        alert('文件格式无效，不是有效的 WK-DataProc 工程文件 (.wkdp)。');
+        return false;
+      }
+      const restoredDatasets = proj.datasets.map((ds, idx) => {
+        const st = ds.state || {};
+        return {
+          id: ds.id || `ds_${idx + 1}`,
+          name: ds.name || `数据集${idx + 1}`,
+          state: {
+            fileName: st.fileName || '',
+            headerRows: st.headerRows || [],
+            colNames: st.colNames || [],
+            colGroups: st.colGroups || [],
+            colFormats: st.colFormats || [],
+            rawRows: st.rawRows || [],
+            numericCols: (st.numericCols || []).map(arr => Float64Array.from(arr)),
+            layoutMode: st.layoutMode || 'xyxy',
+            series: (st.series || []).map(s => ({
+              ...s,
+              origX: Float64Array.from(s.origX || []),
+              origY: Float64Array.from(s.origY || []),
+              curX: Float64Array.from(s.curX || []),
+              curY: Float64Array.from(s.curY || [])
+            })),
+            activeSeriesIdx: st.activeSeriesIdx || 0,
+            manualXCol: st.manualXCol ?? 0,
+            manualYCol: st.manualYCol ?? 1,
+            peakStats: st.peakStats || [],
+            peakGroupCounter: st.peakGroupCounter || 1,
+            sigmaPoints: st.sigmaPoints || [],
+            view: st.view || { xMin: 0, xMax: 1, yMin: 0, yMax: 1 },
+            history: [], redoStack: [], peakSelection: null, editingStatUid: null
+          }
+        };
+      });
+
+      // 合并工程内的 σ 库到本地持久化库（不覆盖已有记录）
+      if (Array.isArray(proj.savedSigmas)) {
+        const exist = new Set(AppState.savedSigmas.map(x => x.id));
+        for (const sv of proj.savedSigmas) {
+          if (sv && sv.id && !exist.has(sv.id)) AppState.savedSigmas.push(sv);
+        }
+        persistSavedSigmas();
+      }
+
+      AppState.datasets = restoredDatasets;
+      AppState.datasetUidCounter = restoredDatasets.length + 1;
+      AppState.sigmaUnit = proj.sigmaUnit || 'A';
+      dom.txtSigmaUnit.value = AppState.sigmaUnit;
+      AppState.lodRows = Array.isArray(proj.lodRows) ? proj.lodRows : [];
+      AppState.lodUidCounter = AppState.lodRows.length + 1;
+      AppState.lodSelectedSigmaId = proj.lodSelectedSigmaId || '';
+      AppState.lodManualSigma = typeof proj.lodManualSigma === 'number' ? proj.lodManualSigma : NaN;
+      dom.numLodManualSigma.value = Number.isFinite(AppState.lodManualSigma) ? AppState.lodManualSigma : '';
+      AppState.lodFactor = proj.lodFactor || 3;
+      dom.selLodFactor.value = String(AppState.lodFactor);
+      AppState.lodConcUnit = proj.lodConcUnit || 'μM';
+      dom.txtConcUnit.value = AppState.lodConcUnit;
+
+      const targetDs = restoredDatasets.find(d => d.id === proj.activeDatasetId) || restoredDatasets[0];
+      applyDatasetState(targetDs);
+      if (proj.workGroup) setWorkGroup(proj.workGroup);
+      if (proj.mode) setMode(proj.mode);
+      if (proj.rightTab) switchRightTab(proj.rightTab);
+      renderDatasetTabs();
+      refreshAll();
+      setStatus(`已恢复「${sourceLabel}」（${restoredDatasets.length} 个数据集，上次保存：${proj.savedAt ? new Date(proj.savedAt).toLocaleString() : '未知'}）。`);
+      return true;
+    }
+
+    async function writeProjectToHandle(handle, jsonStr) {
+      const writable = await handle.createWritable();
+      await writable.write(jsonStr);
+      await writable.close();
+    }
+
+    async function saveProjectFile(forceSaveAs = false) {
+      const jsonStr = JSON.stringify(serializeProjectObject());
+      const defaultName = AppState.projectFileName || `WK-DataProc_${getTodayDateStr()}.wkdp`;
+
+      // 优先使用原生 File System Access API（支持自主选择保存位置、命名，以及后续静默覆盖保存）
+      if (window.showSaveFilePicker) {
+        try {
+          if (forceSaveAs || !AppState.projectFileHandle) {
+            AppState.projectFileHandle = await window.showSaveFilePicker({
+              suggestedName: defaultName,
+              types: [{ description: 'WK-DataProc 工程文件 (.wkdp)', accept: { 'application/json': ['.wkdp'] } }]
+            });
+            AppState.projectFileName = AppState.projectFileHandle.name;
+          }
+          await writeProjectToHandle(AppState.projectFileHandle, jsonStr);
+          saveLocalAutoDraft(jsonStr);
+          AppState.lastSavedAt = new Date().toLocaleTimeString();
+          setStatus(`已保存工程文件「${AppState.projectFileName}」（${AppState.lastSavedAt}，后续按 Ctrl+S 或自动保存将直接更新此文件）。`);
+          return true;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return false;
+          // 权限失效或不支持时回退到下载方式
+          AppState.projectFileHandle = null;
+        }
+      }
+
+      // 回退方式：弹窗让用户自定义文件名（默认当天日期）后下载
+      let fname = defaultName;
+      if (forceSaveAs || !AppState.projectFileName) {
+        const input = prompt('请输入工程文件名（可自定义命名，默认含当天日期）：', defaultName);
+        if (!input || !input.trim()) return false;
+        fname = input.trim().endsWith('.wkdp') ? input.trim() : `${input.trim()}.wkdp`;
+        AppState.projectFileName = fname;
+      }
+      saveLocalAutoDraft(jsonStr);
+      triggerDownload(new Blob([jsonStr], { type: 'application/json;charset=utf-8;' }), fname, `已导出工程文件「${fname}」（下次可从导入/保存菜单打开继续工作）。`);
+      AppState.lastSavedAt = new Date().toLocaleTimeString();
+      return true;
+    }
+
+    function saveLocalAutoDraft(preSerializedJson = null) {
+      try {
+        const str = preSerializedJson || JSON.stringify(serializeProjectObject());
+        localStorage.setItem(AUTODRAFT_STORAGE_KEY, str);
+        return true;
+      } catch {
+        return false; // 数据过大超出 localStorage 配额时静默跳过
+      }
+    }
+
+    async function runAutoSaveTick() {
+      if (AppState.datasets.every(d => !d.state.rawRows || d.state.rawRows.length === 0) && AppState.lodRows.length === 0) return;
+      const jsonStr = JSON.stringify(serializeProjectObject());
+      const draftOk = saveLocalAutoDraft(jsonStr);
+      const tStr = new Date().toLocaleTimeString();
+      if (AppState.projectFileHandle) {
+        try {
+          await writeProjectToHandle(AppState.projectFileHandle, jsonStr);
+          AppState.lastSavedAt = tStr;
+          setStatus(`已自动保存至工程文件「${AppState.projectFileName}」（${tStr}）。`);
+          return;
+        } catch {
+          // 若句柄权限失效，仍保留本地草稿
+        }
+      }
+      if (draftOk) {
+        AppState.lastSavedAt = tStr;
+        setStatus(`已自动保存本地草稿（${tStr}，每隔 ${AppState.autoSaveMinutes} 分钟）。`);
+      }
+    }
+
+    function setAutoSaveInterval(minutes) {
+      AppState.autoSaveMinutes = minutes;
+      try { localStorage.setItem(AUTOSAVE_PREF_KEY, String(minutes)); } catch {}
+      if (AppState.autoSaveTimerId) { clearInterval(AppState.autoSaveTimerId); AppState.autoSaveTimerId = null; }
+      if (minutes > 0) {
+        AppState.autoSaveTimerId = setInterval(runAutoSaveTick, minutes * 60 * 1000);
+      }
+      updateAutoSaveMenuUI();
+      setStatus(minutes > 0 ? `已开启自动保存：每隔 ${minutes} 分钟保存一次。` : '已关闭定时自动保存。');
+    }
+
+    function updateAutoSaveMenuUI() {
+      const m = AppState.autoSaveMinutes;
+      document.querySelectorAll('[data-autosave]').forEach(btn => {
+        const v = Number(btn.dataset.autosave);
+        const base = v === 0 ? '关闭自动保存' : `每隔 ${v} 分钟自动保存`;
+        btn.textContent = (v === m ? '✓ ' : '　 ') + base;
+      });
+      if (dom.btnSaveMenu) {
+        dom.btnSaveMenu.textContent = m > 0 ? `保存 (${m}分) ▾` : '保存 ▾';
+      }
+    }
+
+    async function openProjectFileDialog() {
+      if (window.showOpenFilePicker) {
+        try {
+          const [handle] = await window.showOpenFilePicker({
+            types: [{ description: 'WK-DataProc 工程文件 (.wkdp)', accept: { 'application/json': ['.wkdp', '.json'] } }]
+          });
+          const file = await handle.getFile();
+          const text = await file.text();
+          if (restoreProjectFromObject(JSON.parse(text), file.name)) {
+            AppState.projectFileHandle = handle;
+            AppState.projectFileName = file.name;
+          }
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+      dom.projectFileInput.click();
     }
 
     const MODE_HINTS = {
@@ -2454,9 +2732,12 @@
        ========================================================================= */
     const dom = {
       fileInput: document.getElementById('fileInput'),
+      projectFileInput: document.getElementById('projectFileInput'),
       sigmaJsonInput: document.getElementById('sigmaJsonInput'),
-      ddImport: document.getElementById('ddImport'), ddExport: document.getElementById('ddExport'), btnExportMenu: document.getElementById('btnExportMenu'),
-      miImportFile: document.getElementById('miImportFile'), miOpenPaste: document.getElementById('miOpenPaste'), miLoadDemo: document.getElementById('miLoadDemo'),
+      ddImport: document.getElementById('ddImport'), ddSave: document.getElementById('ddSave'), btnSaveMenu: document.getElementById('btnSaveMenu'),
+      ddExport: document.getElementById('ddExport'), btnExportMenu: document.getElementById('btnExportMenu'),
+      miImportFile: document.getElementById('miImportFile'), miOpenPaste: document.getElementById('miOpenPaste'), miOpenProject: document.getElementById('miOpenProject'), miLoadDemo: document.getElementById('miLoadDemo'),
+      miSaveProject: document.getElementById('miSaveProject'), miSaveProjectAs: document.getElementById('miSaveProjectAs'), miOpenProject2: document.getElementById('miOpenProject2'), miRestoreDraft: document.getElementById('miRestoreDraft'),
       miExportXlsx: document.getElementById('miExportXlsx'), miExportCsv: document.getElementById('miExportCsv'), miExportTxt: document.getElementById('miExportTxt'), miExportPng: document.getElementById('miExportPng'),
       datasetTabs: document.getElementById('datasetTabs'), btnNewDataset: document.getElementById('btnNewDataset'),
       rowPasteOverwrite: document.getElementById('rowPasteOverwrite'), chkPasteOverwrite: document.getElementById('chkPasteOverwrite'),
@@ -2984,7 +3265,7 @@
       parseDelimitedText(lines.join('\n'), '示例_1-3-5uM多组SWV.tsv');
     }
 
-    function closeAllPopups() { dom.ddImport.classList.remove('open'); dom.ddExport.classList.remove('open'); dom.colCtxMenu.classList.remove('open'); }
+    function closeAllPopups() { dom.ddImport.classList.remove('open'); dom.ddSave.classList.remove('open'); dom.ddExport.classList.remove('open'); dom.colCtxMenu.classList.remove('open'); }
 
     function bindEvents() {
       document.querySelectorAll('[data-dd]').forEach(btn => {
@@ -3027,11 +3308,41 @@
         readFileSmartText(file, text => importTextAsDataset(text, file.name, getRowCount() === 0));
         dom.fileInput.value = '';
       });
+      dom.miOpenProject.addEventListener('click', openProjectFileDialog);
+      dom.miOpenProject2.addEventListener('click', openProjectFileDialog);
+      dom.miSaveProject.addEventListener('click', () => saveProjectFile(false));
+      dom.miSaveProjectAs.addEventListener('click', () => saveProjectFile(true));
+      document.querySelectorAll('[data-autosave]').forEach(btn => {
+        btn.addEventListener('click', () => setAutoSaveInterval(Number(btn.dataset.autosave)));
+      });
+      dom.miRestoreDraft.addEventListener('click', () => {
+        const raw = localStorage.getItem(AUTODRAFT_STORAGE_KEY);
+        if (!raw) { alert('本地暂无可恢复的自动草稿。'); return; }
+        try { restoreProjectFromObject(JSON.parse(raw), '本地自动草稿'); }
+        catch { alert('本地草稿已损坏。'); }
+      });
+      dom.projectFileInput.addEventListener('change', e => {
+        const file = e.target.files[0]; if (!file) return;
+        readFileSmartText(file, text => {
+          try {
+            if (restoreProjectFromObject(JSON.parse(text), file.name)) AppState.projectFileName = file.name;
+          } catch { alert('无法解析该工程文件 (.wkdp)。'); }
+        });
+        dom.projectFileInput.value = '';
+      });
+
       dom.dropZone.addEventListener('dragover', e => { e.preventDefault(); dom.dropOverlay.classList.add('visible'); });
       dom.dropZone.addEventListener('dragleave', e => { if (!dom.dropZone.contains(e.relatedTarget)) dom.dropOverlay.classList.remove('visible'); });
       dom.dropZone.addEventListener('drop', e => {
         e.preventDefault(); dom.dropOverlay.classList.remove('visible');
         const file = e.dataTransfer.files[0]; if (!file) return;
+        if (file.name.toLowerCase().endsWith('.wkdp')) {
+          readFileSmartText(file, text => {
+            try { if (restoreProjectFromObject(JSON.parse(text), file.name)) AppState.projectFileName = file.name; }
+            catch { alert('无法解析该工程文件 (.wkdp)。'); }
+          });
+          return;
+        }
         readFileSmartText(file, text => importTextAsDataset(text, file.name, getRowCount() === 0));
       });
 
@@ -3300,6 +3611,11 @@
       dom.ctxClearSel.addEventListener('click', () => { AppState.selectedTableCols.clear(); renderDataTable(); });
 
       window.addEventListener('keydown', e => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+          e.preventDefault();
+          saveProjectFile(false);
+          return;
+        }
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
           if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
           const selText = window.getSelection ? window.getSelection().toString() : '';
@@ -3369,13 +3685,17 @@
       window.addEventListener('resize', () => renderPlot());
     }
 
-    /* 初始化（先建默认数据集再加载示例） */
+    /* 初始化（先建默认数据集再加载示例，并按用户偏好启动自动保存） */
     setupCanvasEvents();
     setupPanelResizers();
     bindEvents();
     setWorkGroup('edit');
     createAndSwitchDataset('示例_SWV', true);
     loadDemoData();
+    setAutoSaveInterval([0, 1, 5, 10].includes(AppState.autoSaveMinutes) ? AppState.autoSaveMinutes : 5);
+    if (localStorage.getItem(AUTODRAFT_STORAGE_KEY)) {
+      setStatus('检测到上次本地自动草稿：如需继续上次未完成工作，可点顶部「保存 ▾ → 恢复上次本地自动草稿」。');
+    }
 
     /* 防误关闭未保存编辑提示 */
     window.addEventListener('beforeunload', e => {
