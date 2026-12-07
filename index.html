@@ -360,7 +360,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v4.6</span>
+        <span class="ver">v4.7</span>
       </div>
 
       <div class="toolbar-group">
@@ -561,7 +561,7 @@
           <div class="field-row" id="rowLocalMoveOp" style="display:none;">
             <label for="selLocalMoveOp">局部方式</label>
             <select id="selLocalMoveOp">
-              <option value="compress">Y 向压幅缩放（保形不断连·推荐）</option>
+              <option value="compress">Y 向压平至基线（全点可调·微起伏）</option>
               <option value="shift">局部羽化平移</option>
             </select>
           </div>
@@ -575,10 +575,10 @@
           </div>
           <div id="localMoveBox" style="display:none;margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);">
             <div class="range-wrap" id="localCompressWrap">
-              <div class="range-header"><span>Y 向幅度比例（保形不压平）</span><strong id="lblCompressScale">100%</strong></div>
-              <input type="range" id="rngCompressScale" min="10" max="200" step="5" value="100" />
+              <div class="range-header"><span>压向基线程度（不完全重合）</span><strong id="lblCompressScale">70%</strong></div>
+              <input type="range" id="rngCompressScale" min="0" max="100" step="5" value="70" />
               <div class="field-row" style="margin-top:4px;">
-                <button class="btn btn-sm btn-primary" id="btnApplyCompress" disabled style="width:100%;justify-content:center;">应用压幅缩放</button>
+                <button class="btn btn-sm btn-primary" id="btnApplyCompress" disabled style="width:100%;justify-content:center;">应用压向基线</button>
               </div>
             </div>
             <div class="range-wrap">
@@ -984,7 +984,7 @@
       interpMethod: 'hermite', anchorSpan: 6, keepNoise: false,
       smoothMethod: 'gaussian', smoothWindow: 9, smoothIter: 3, smoothDensify: 1,
       peakBaseMethod: 'linear',
-      moveScope: 'whole', localMoveOp: 'compress', moveCompressScale: 100, moveAxis: 'both', moveFeather: 8, moveDensify: 1,
+      moveScope: 'whole', localMoveOp: 'compress', moveCompressScale: 70, moveAxis: 'both', moveFeather: 8, moveDensify: 1,
       moveSelection: null, movePickingRefY: false, moveTargetY: NaN,
       // 基线调平参数 (v4.5)
       blScope: 'active', blTargetY: NaN, blModel: 'smooth', blStrength: 85,
@@ -2336,24 +2336,59 @@
       return { curX: dens.curX, curY: dens.curY, added: dens.added, leftBound, rightBound, newStart: dens.newStart, newEnd: dens.newEnd };
     }
 
-    /** 框选局部 Y 向保形压幅/缩放（以选区两端连线为基准，按比例压缩或拉伸起伏，下限 10% 绝不压成相同数值且两端零台阶不断连） */
-    function computeLocalYCompress(xArr, yArr, idxStart, idxEnd, scaleRatio, densifyFactor = 1) {
+    /** 估算框选局部的参考水平基线 Y（优先使用目标基线 Y，否则取选区外侧邻近基线均值） */
+    function estimateLocalRefBaseY(yArr, idxStart, idxEnd, targetBaseY) {
+      if (targetBaseY !== undefined && targetBaseY !== null && !Number.isNaN(targetBaseY)) return targetBaseY;
+      const n = yArr.length;
+      const s0 = Math.max(0, Math.min(n - 1, idxStart)), s1 = Math.max(s0, Math.min(n - 1, idxEnd));
+      let sum = 0, cnt = 0;
+      for (let i = Math.max(0, s0 - 4); i < s0; i++) if (!Number.isNaN(yArr[i])) { sum += yArr[i]; cnt++; }
+      for (let i = s1 + 1; i <= Math.min(n - 1, s1 + 4); i++) if (!Number.isNaN(yArr[i])) { sum += yArr[i]; cnt++; }
+      if (cnt > 0) return sum / cnt;
+      for (let i = s0; i <= s1; i++) if (!Number.isNaN(yArr[i])) { sum += yArr[i]; cnt++; }
+      return cnt > 0 ? sum / cnt : 0;
+    }
+
+    /** 框选局部 Y 向压缩至基线附近（不保留原大形状，选区内全部点可调，保留微起伏绝不压成相同数值，外侧羽化不断连） */
+    function computeLocalYCompress(xArr, yArr, idxStart, idxEnd, compressRatio, featherPts = 8, targetBaseY = NaN, densifyFactor = 1) {
       const n = yArr.length;
       const s0 = Math.max(0, Math.min(n - 1, idxStart));
       const s1 = Math.max(s0, Math.min(n - 1, idxEnd));
       const outX = new Float64Array(xArr), outY = new Float64Array(yArr);
-      if (s1 <= s0 + 1) return { curX: outX, curY: outY, added: 0, scale: 1 };
-      const scale = Math.max(0.10, Math.min(2.50, Number(scaleRatio) || 1));
-      const x0 = xArr[s0], x1 = xArr[s1], y0 = yArr[s0], y1 = yArr[s1];
-      const dxSpan = (x1 - x0) || 1;
-      for (let i = s0; i <= s1; i++) {
+      const p = Math.max(0, Math.min(1, Number(compressRatio) || 0));
+      if (s1 <= s0 || p <= 0) return { curX: outX, curY: outY, added: 0, ratio: p, baseY: estimateLocalRefBaseY(yArr, s0, s1, targetBaseY) };
+
+      const baseY = estimateLocalRefBaseY(yArr, s0, s1, targetBaseY);
+      const f = Math.max(0, Math.min(40, Math.round(featherPts || 0)));
+      const leftBound = Math.max(0, s0 - f), rightBound = Math.min(n - 1, s1 + f);
+      const smooth5 = t => { const c = Math.max(0, Math.min(1, t)); return c * c * c * (c * (6 * c - 15) + 10); };
+
+      // 计算选区最大偏离与局部微起伏幅度
+      let maxDev = 0;
+      for (let i = s0; i <= s1; i++) if (!Number.isNaN(yArr[i])) maxDev = Math.max(maxDev, Math.abs(yArr[i] - baseY));
+      const microAmp = Math.max(maxDev * 0.012, Math.abs(baseY) * 0.0015, 1e-10);
+
+      for (let i = leftBound; i <= rightBound; i++) {
         if (Number.isNaN(yArr[i])) continue;
-        const t = Math.max(0, Math.min(1, (xArr[i] - x0) / dxSpan));
-        const baseY = y0 + (y1 - y0) * t;
-        outY[i] = baseY + (yArr[i] - baseY) * scale;
+        let w = 1;
+        if (i < s0) w = f > 0 ? smooth5((i - leftBound) / Math.max(1, s0 - leftBound)) : 0;
+        else if (i > s1) w = f > 0 ? smooth5((rightBound - i) / Math.max(1, rightBound - s1)) : 0;
+        const effP = p * w;
+        if (effP <= 0) continue;
+
+        // 5 点局部平滑趋势用于剥离大形状，保留原始高频微差 + 确定性极小微起伏，确保压平后各点仍略有不同
+        let lSum = 0, lCnt = 0;
+        for (let j = Math.max(0, i - 2); j <= Math.min(n - 1, i + 2); j++) if (!Number.isNaN(yArr[j])) { lSum += yArr[j]; lCnt++; }
+        const localTrend = lCnt > 0 ? lSum / lCnt : yArr[i];
+        const rawHf = yArr[i] - localTrend;
+        const hfCap = Math.max(-microAmp * 2.5, Math.min(microAmp * 2.5, rawHf));
+        const jitter = (Math.sin(i * 12.9898 + 1.37) * 0.55 + Math.cos(i * 7.233 + 0.61) * 0.45) * microAmp;
+        const targetVal = baseY + (1 - effP) * (yArr[i] - baseY) + (hfCap * 0.45 + jitter) * effP;
+        outY[i] = targetVal;
       }
-      const dens = densifySegmentPCHIP(outX, outY, s0, s1, densifyFactor);
-      return { curX: dens.curX, curY: dens.curY, added: dens.added, scale };
+
+      const dens = densifySegmentPCHIP(outX, outY, leftBound, rightBound, densifyFactor);
+      return { curX: dens.curX, curY: dens.curY, added: dens.added, ratio: p, baseY };
     }
 
     /** 通用 k×k 线性方程组高斯主元消元求解（用于 1~3 次多项式基线拟合） */
@@ -3216,18 +3251,19 @@
             const ms = AppState.moveSelection;
             if (ms && ms.seriesId === s.id && dPos.x >= ms.xStart && dPos.x <= ms.xEnd) {
               const isCompress = AppState.localMoveOp === 'compress';
-              pushHistory(isCompress ? `框选局部 Y 向压幅 (${s.name})` : `局部基线平移 (${s.name})`);
-              // 计算选区内最大有符号起伏，便于拖动时平滑换算压幅比例
-              let signedPeak = 0, maxAbsRel = 0;
-              const x0 = s.curX[ms.idxStart], x1 = s.curX[ms.idxEnd], y0 = s.curY[ms.idxStart], y1 = s.curY[ms.idxEnd], span = (x1 - x0) || 1;
+              pushHistory(isCompress ? `框选局部压向基线 (${s.name})` : `局部基线平移 (${s.name})`);
+              const refBaseY = estimateLocalRefBaseY(s.curY, ms.idxStart, ms.idxEnd, AppState.moveTargetY);
+              let maxDev = 0, sumOff = 0, cntOff = 0;
               for (let i = ms.idxStart; i <= ms.idxEnd; i++) {
-                const t = Math.max(0, Math.min(1, (s.curX[i] - x0) / span));
-                const rel = s.curY[i] - (y0 + (y1 - y0) * t);
-                if (Math.abs(rel) > maxAbsRel) { maxAbsRel = Math.abs(rel); signedPeak = rel; }
+                if (Number.isNaN(s.curY[i])) continue;
+                const off = s.curY[i] - refBaseY;
+                maxDev = Math.max(maxDev, Math.abs(off));
+                sumOff += off; cntOff++;
               }
+              const meanOff = cntOff > 0 ? sumOff / cntOff : 0;
               AppState.dragState = {
                 type: 'move_region_drag', op: AppState.localMoveOp,
-                startData: dPos, dx: 0, dy: 0, scale: 1, signedPeak,
+                startData: dPos, dx: 0, dy: 0, ratio: 0, refBaseY, maxDev, meanOff,
                 baseX: new Float64Array(s.curX), baseY: new Float64Array(s.curY)
               };
               canvas.style.cursor = isCompress ? 'ns-resize' : (AppState.moveAxis === 'y' ? 'ns-resize' : (AppState.moveAxis === 'x' ? 'ew-resize' : 'move'));
@@ -3333,16 +3369,24 @@
           const ms = AppState.moveSelection; if (!ms) return;
           const curD = pxToData(pos.x, pos.y, pr);
           ds.dy = curD.y - ds.startData.y;
-          if (ds.op === 'compress' && Math.abs(ds.signedPeak) > 1e-12) {
+          if (ds.op === 'compress') {
             ds.dx = 0;
-            ds.scale = Math.max(0.10, Math.min(2.50, 1 + ds.dy / ds.signedPeak));
-            const res = computeLocalYCompress(ds.baseX, ds.baseY, ms.idxStart, ms.idxEnd, ds.scale, 1);
+            const denom = Math.max(ds.maxDev, (AppState.view.yMax - AppState.view.yMin) * 0.12, 1e-12);
+            // 无论选区在基线上方(向下压)还是下方(向上压)，朝向基线拖或任意垂直压动均平滑增大压缩程度 0%~100%
+            let rawProgress = 0;
+            if (Math.abs(ds.meanOff) >= ds.maxDev * 0.15) {
+              rawProgress = ds.meanOff > 0 ? (-ds.dy / denom) : (ds.dy / denom);
+            } else {
+              rawProgress = Math.abs(ds.dy) / denom;
+            }
+            ds.ratio = Math.max(0, Math.min(1, rawProgress));
+            const res = computeLocalYCompress(ds.baseX, ds.baseY, ms.idxStart, ms.idxEnd, ds.ratio, AppState.moveFeather, ds.refBaseY, 1);
             s.curX = res.curX; s.curY = res.curY;
-            const pct = Math.round(ds.scale * 100);
+            const pct = Math.round(ds.ratio * 100);
             AppState.moveCompressScale = pct;
-            dom.rngCompressScale.value = String(Math.max(10, Math.min(200, pct)));
+            dom.rngCompressScale.value = String(pct);
             dom.lblCompressScale.textContent = `${pct}%`;
-            setStatus(`框选局部 Y 向保形压幅中：当前幅度 ${pct}%（保持原形状不断连）`);
+            setStatus(`框选局部压缩至基线中：压缩程度 ${pct}%，目标基线 Y=${formatTick(ds.refBaseY)}（保留微起伏）`);
             renderPlot();
           } else {
             ds.dx = AppState.moveAxis === 'y' ? 0 : (curD.x - ds.startData.x);
@@ -3439,15 +3483,15 @@
           renderPlot();
         } else if (ds.type === 'move_region_drag') {
           const ms = AppState.moveSelection;
-          if (ms && ds.op === 'compress' && Math.abs(ds.signedPeak) > 1e-12) {
-            if (AppState.moveDensify > 1 && Math.abs(ds.scale - 1) > 1e-4) {
-              const res = computeLocalYCompress(ds.baseX, ds.baseY, ms.idxStart, ms.idxEnd, ds.scale, AppState.moveDensify);
+          if (ms && ds.op === 'compress') {
+            if (AppState.moveDensify > 1 && ds.ratio > 1e-4) {
+              const res = computeLocalYCompress(ds.baseX, ds.baseY, ms.idxStart, ms.idxEnd, ds.ratio, AppState.moveFeather, ds.refBaseY, AppState.moveDensify);
               s.curX = res.curX; s.curY = res.curY;
               if (res.added > 0) remapStatsAfterDensify(AppState.activeSeriesIdx);
             }
             const { idxStart, idxEnd } = findIndexRangeByX(s.curX, ms.xStart, ms.xEnd);
             if (idxStart >= 0 && idxEnd >= idxStart + 1) AppState.moveSelection = { seriesId: s.id, idxStart, idxEnd, xStart: Math.min(s.curX[idxStart], s.curX[idxEnd]), xEnd: Math.max(s.curX[idxStart], s.curX[idxEnd]) };
-            setStatus(`已完成「${s.name}」框选局部 Y 向压幅（幅度 ${Math.round(ds.scale * 100)}%，保留原形状）。`);
+            setStatus(`已完成「${s.name}」框选局部压向基线（压缩程度 ${Math.round(ds.ratio * 100)}%，目标 Y=${formatTick(ds.refBaseY)}）。`);
             refreshAll();
           } else {
             if (ms && AppState.moveDensify > 1 && (Math.abs(ds.dx) > 1e-15 || Math.abs(ds.dy) > 1e-15)) {
@@ -4289,15 +4333,16 @@
       dom.btnApplyCompress.addEventListener('click', () => {
         const s = getActiveSeries(), ms = AppState.moveSelection;
         if (!s || !ms || ms.seriesId !== s.id) return;
-        const scale = Math.max(0.10, Math.min(2.50, (Number(dom.rngCompressScale.value) || 100) / 100));
-        pushHistory(`框选局部 Y 向压幅 ${Math.round(scale * 100)}% (${s.name})`);
-        const res = computeLocalYCompress(s.curX, s.curY, ms.idxStart, ms.idxEnd, scale, AppState.moveDensify);
+        const ratio = Math.max(0, Math.min(1, (Number(dom.rngCompressScale.value) || 0) / 100));
+        if (ratio <= 0) return;
+        const refBaseY = estimateLocalRefBaseY(s.curY, ms.idxStart, ms.idxEnd, AppState.moveTargetY);
+        pushHistory(`框选局部压向基线 ${Math.round(ratio * 100)}% (${s.name})`);
+        const res = computeLocalYCompress(s.curX, s.curY, ms.idxStart, ms.idxEnd, ratio, AppState.moveFeather, refBaseY, AppState.moveDensify);
         s.curX = res.curX; s.curY = res.curY;
         if (res.added > 0) remapStatsAfterDensify(AppState.activeSeriesIdx);
         const { idxStart, idxEnd } = findIndexRangeByX(s.curX, ms.xStart, ms.xEnd);
         if (idxStart >= 0 && idxEnd >= idxStart + 1) AppState.moveSelection = { seriesId: s.id, idxStart, idxEnd, xStart: Math.min(s.curX[idxStart], s.curX[idxEnd]), xEnd: Math.max(s.curX[idxStart], s.curX[idxEnd]) };
-        dom.rngCompressScale.value = '100'; dom.lblCompressScale.textContent = '100%'; AppState.moveCompressScale = 100;
-        setStatus(`已完成「${s.name}」框选局部 Y 向压幅（比例 ${Math.round(scale * 100)}%，保留原形状）。`);
+        setStatus(`已完成「${s.name}」框选局部压向基线（程度 ${Math.round(ratio * 100)}%，基线 Y=${formatTick(refBaseY)}，保留微起伏）。`);
         refreshAll();
       });
       dom.selMoveAxis.addEventListener('change', () => { AppState.moveAxis = dom.selMoveAxis.value; });
