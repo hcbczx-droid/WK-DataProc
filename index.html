@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#2563eb" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
-  <title>WK-DataProc (v4.5)</title>
+  <title>WK-DataProc</title>
   <style>
     /* =========================================================================
        SECTION 1: STYLES (WK-DataProc v4.0 编辑 / 统计 / 计算 三大模式)
@@ -360,7 +360,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v4.5</span>
+        <span class="ver">v4.6</span>
       </div>
 
       <div class="toolbar-group">
@@ -470,7 +470,7 @@
             <button class="btn mode-btn btn-active" data-mode="erase">框选抹峰</button>
             <button class="btn mode-btn" data-mode="smooth">框选平滑</button>
             <button class="btn mode-btn" data-mode="peakshift">单峰挪位</button>
-            <button class="btn mode-btn" data-mode="move">整体平移</button>
+            <button class="btn mode-btn" data-mode="move">框选平移</button>
             <button class="btn mode-btn" data-mode="brush">局部推拉</button>
             <button class="btn mode-btn" data-mode="point">单点拖拽</button>
             <button class="btn mode-btn" data-mode="baseline">基线调平</button>
@@ -550,12 +550,19 @@
         </div>
 
         <div class="panel-section" id="panelMoveOpts" style="display:none;">
-          <div class="panel-title"><span>平移参数（整条 / 局部基线）</span></div>
+          <div class="panel-title"><span>框选平移参数（整体 / 局部）</span></div>
           <div class="field-row">
-            <label for="selMoveScope">平移范围</label>
+            <label for="selMoveScope">作用范围</label>
             <select id="selMoveScope">
-              <option value="whole">整条曲线</option>
-              <option value="region">框选局部（不断连·调基线）</option>
+              <option value="whole">整体平移（整条曲线）</option>
+              <option value="region">框选局部（Y向压幅 / 局部平移）</option>
+            </select>
+          </div>
+          <div class="field-row" id="rowLocalMoveOp" style="display:none;">
+            <label for="selLocalMoveOp">局部方式</label>
+            <select id="selLocalMoveOp">
+              <option value="compress">Y 向压幅缩放（保形不断连·推荐）</option>
+              <option value="shift">局部羽化平移</option>
             </select>
           </div>
           <div class="field-row">
@@ -567,6 +574,13 @@
             </select>
           </div>
           <div id="localMoveBox" style="display:none;margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);">
+            <div class="range-wrap" id="localCompressWrap">
+              <div class="range-header"><span>Y 向幅度比例（保形不压平）</span><strong id="lblCompressScale">100%</strong></div>
+              <input type="range" id="rngCompressScale" min="10" max="200" step="5" value="100" />
+              <div class="field-row" style="margin-top:4px;">
+                <button class="btn btn-sm btn-primary" id="btnApplyCompress" disabled style="width:100%;justify-content:center;">应用压幅缩放</button>
+              </div>
+            </div>
             <div class="range-wrap">
               <div class="range-header"><span>两端羽化过渡（点数）</span><strong id="lblMoveFeather">8</strong></div>
               <input type="range" id="rngMoveFeather" min="0" max="30" step="1" value="8" />
@@ -590,7 +604,7 @@
               <button class="btn btn-sm btn-primary" id="btnAlignBaseY" disabled style="flex:1;justify-content:center;" title="将框选段整体平移到目标 Y 高度">齐平对齐</button>
             </div>
             <div class="field-row" style="margin-top:5px;gap:4px;">
-              <button class="btn btn-sm" id="btnFlattenBaseY" disabled style="flex:1;justify-content:center;" title="把倾斜基线拉平并对齐到目标 Y，两端自动羽化">拉平至目标 Y</button>
+              <button class="btn btn-sm" id="btnFlattenBaseY" disabled style="flex:1;justify-content:center;" title="保形压向目标基线 Y（保留微起伏，不压成相同值）">保形压向 Y</button>
               <button class="btn btn-sm" id="btnClearMoveSel" disabled>清除选区</button>
             </div>
           </div>
@@ -683,10 +697,7 @@
         </div>
 
         <div class="panel-section stat-theme" id="panelStatSimOpts" style="display:none;">
-          <div class="panel-title" style="color:var(--stat-color);"><span>误差仿真测试（仅限算法验证）</span></div>
-          <div style="font-size:11px;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:5px 7px;margin-bottom:7px;line-height:1.45;">
-            生成的曲线自动带 <strong>[模拟]</strong> 标识，仅用于算法抗噪验证、误差敏感性分析与配色预览，不可替代真实平行实验数据。
-          </div>
+          <div class="panel-title" style="color:var(--stat-color);"><span>误差仿真测试</span></div>
           <div class="field-row"><label for="numSimCount">仿真组数 (1~20)</label><input type="number" id="numSimCount" min="1" max="20" value="3" /></div>
           <div class="field-row"><label for="numSimPeakRsd">框选区波动 (%)</label><input type="number" id="numSimPeakRsd" min="0.1" max="15" step="0.1" value="2.0" /></div>
           <div class="field-row"><label for="numSimShiftX">峰位微漂 (ΔX)</label><input type="number" id="numSimShiftX" min="0" step="any" value="0" /></div>
@@ -973,7 +984,7 @@
       interpMethod: 'hermite', anchorSpan: 6, keepNoise: false,
       smoothMethod: 'gaussian', smoothWindow: 9, smoothIter: 3, smoothDensify: 1,
       peakBaseMethod: 'linear',
-      moveScope: 'whole', moveAxis: 'both', moveFeather: 8, moveDensify: 1,
+      moveScope: 'whole', localMoveOp: 'compress', moveCompressScale: 100, moveAxis: 'both', moveFeather: 8, moveDensify: 1,
       moveSelection: null, movePickingRefY: false, moveTargetY: NaN,
       // 基线调平参数 (v4.5)
       blScope: 'active', blTargetY: NaN, blModel: 'smooth', blStrength: 85,
@@ -1424,7 +1435,7 @@
       erase:      '框选抹峰：按住左键横向框选尖峰区间，松手按两侧趋势平滑抹平。',
       smooth:     '框选平滑：拉出 XY 矩形框，自动锁定连续区间并 C1 无缝衔接边缘（可选局部 PCHIP 加密插点）。',
       peakshift:  '单峰挪位：第1步框选峰区间；第2步按住紫色选区左右拖动，峰平滑移位且整条曲线不断开。',
-      move:       '平移/局部调基线：可平移整条曲线；切换“框选局部”后可框选基线段上下拖动或吸取参考 Y 一键齐平，两端羽化不断连。',
+      move:       '框选平移：整体平移整条曲线；切换“框选局部”后可按住选区上下压幅（保持原有形状不断连），或局部羽化平移。',
       brush:      '局部推拉：按住当前曲线上下拖动，影响半径内的点按平滑权重跟随形变。',
       point:      '单点拖拽：靠近当前曲线某点按住左键上下拖动，仅修改该点 Y 值。',
       baseline:   '基线调平：横向框选不需调平的峰区（可多选），设定目标基线 Y 并调贴合强度，画布实时预览后一键应用（支持多曲线批量调平）。',
@@ -2314,7 +2325,8 @@
         if (i < s0) w = f > 0 ? smooth5((i - leftBound) / Math.max(1, s0 - leftBound)) : 0;
         else if (i > s1) w = f > 0 ? smooth5((rightBound - i) / Math.max(1, rightBound - s1)) : 0;
         if (flattenToY !== null && !Number.isNaN(flattenToY)) {
-          outY[i] = yArr[i] * (1 - w) + flattenToY * w;
+          // 保形压向目标基线 Y：按 85% 权重靠向目标 Y，保留 15% 原始高低起伏，绝不压成相同数值
+          outY[i] = yArr[i] + w * 0.85 * (flattenToY - yArr[i]);
         } else {
           outX[i] = xArr[i] + dx * w;
           outY[i] = yArr[i] + dy * w;
@@ -2322,6 +2334,26 @@
       }
       const dens = densifySegmentPCHIP(outX, outY, leftBound, rightBound, densifyFactor);
       return { curX: dens.curX, curY: dens.curY, added: dens.added, leftBound, rightBound, newStart: dens.newStart, newEnd: dens.newEnd };
+    }
+
+    /** 框选局部 Y 向保形压幅/缩放（以选区两端连线为基准，按比例压缩或拉伸起伏，下限 10% 绝不压成相同数值且两端零台阶不断连） */
+    function computeLocalYCompress(xArr, yArr, idxStart, idxEnd, scaleRatio, densifyFactor = 1) {
+      const n = yArr.length;
+      const s0 = Math.max(0, Math.min(n - 1, idxStart));
+      const s1 = Math.max(s0, Math.min(n - 1, idxEnd));
+      const outX = new Float64Array(xArr), outY = new Float64Array(yArr);
+      if (s1 <= s0 + 1) return { curX: outX, curY: outY, added: 0, scale: 1 };
+      const scale = Math.max(0.10, Math.min(2.50, Number(scaleRatio) || 1));
+      const x0 = xArr[s0], x1 = xArr[s1], y0 = yArr[s0], y1 = yArr[s1];
+      const dxSpan = (x1 - x0) || 1;
+      for (let i = s0; i <= s1; i++) {
+        if (Number.isNaN(yArr[i])) continue;
+        const t = Math.max(0, Math.min(1, (xArr[i] - x0) / dxSpan));
+        const baseY = y0 + (y1 - y0) * t;
+        outY[i] = baseY + (yArr[i] - baseY) * scale;
+      }
+      const dens = densifySegmentPCHIP(outX, outY, s0, s1, densifyFactor);
+      return { curX: dens.curX, curY: dens.curY, added: dens.added, scale };
     }
 
     /** 通用 k×k 线性方程组高斯主元消元求解（用于 1~3 次多项式基线拟合） */
@@ -3183,9 +3215,22 @@
           if (AppState.moveScope === 'region') {
             const ms = AppState.moveSelection;
             if (ms && ms.seriesId === s.id && dPos.x >= ms.xStart && dPos.x <= ms.xEnd) {
-              pushHistory(`局部基线平移 (${s.name})`);
-              AppState.dragState = { type: 'move_region_drag', startData: dPos, dx: 0, dy: 0, baseX: new Float64Array(s.curX), baseY: new Float64Array(s.curY) };
-              canvas.style.cursor = AppState.moveAxis === 'y' ? 'ns-resize' : (AppState.moveAxis === 'x' ? 'ew-resize' : 'move');
+              const isCompress = AppState.localMoveOp === 'compress';
+              pushHistory(isCompress ? `框选局部 Y 向压幅 (${s.name})` : `局部基线平移 (${s.name})`);
+              // 计算选区内最大有符号起伏，便于拖动时平滑换算压幅比例
+              let signedPeak = 0, maxAbsRel = 0;
+              const x0 = s.curX[ms.idxStart], x1 = s.curX[ms.idxEnd], y0 = s.curY[ms.idxStart], y1 = s.curY[ms.idxEnd], span = (x1 - x0) || 1;
+              for (let i = ms.idxStart; i <= ms.idxEnd; i++) {
+                const t = Math.max(0, Math.min(1, (s.curX[i] - x0) / span));
+                const rel = s.curY[i] - (y0 + (y1 - y0) * t);
+                if (Math.abs(rel) > maxAbsRel) { maxAbsRel = Math.abs(rel); signedPeak = rel; }
+              }
+              AppState.dragState = {
+                type: 'move_region_drag', op: AppState.localMoveOp,
+                startData: dPos, dx: 0, dy: 0, scale: 1, signedPeak,
+                baseX: new Float64Array(s.curX), baseY: new Float64Array(s.curY)
+              };
+              canvas.style.cursor = isCompress ? 'ns-resize' : (AppState.moveAxis === 'y' ? 'ns-resize' : (AppState.moveAxis === 'x' ? 'ew-resize' : 'move'));
             } else {
               AppState.dragState = { type: 'move_select', xPxStart: pos.x, xPxEnd: pos.x, xDataStart: dPos.x };
             }
@@ -3287,11 +3332,25 @@
         } else if (ds.type === 'move_region_drag') {
           const ms = AppState.moveSelection; if (!ms) return;
           const curD = pxToData(pos.x, pos.y, pr);
-          ds.dx = AppState.moveAxis === 'y' ? 0 : (curD.x - ds.startData.x);
-          ds.dy = AppState.moveAxis === 'x' ? 0 : (curD.y - ds.startData.y);
-          const res = computeLocalRegionMove(ds.baseX, ds.baseY, ms.idxStart, ms.idxEnd, ds.dx, ds.dy, AppState.moveFeather, null, 1);
-          s.curX = res.curX; s.curY = res.curY;
-          dom.numMoveDx.value = Number(ds.dx.toPrecision(5)); dom.numMoveDy.value = Number(ds.dy.toPrecision(5)); renderPlot();
+          ds.dy = curD.y - ds.startData.y;
+          if (ds.op === 'compress' && Math.abs(ds.signedPeak) > 1e-12) {
+            ds.dx = 0;
+            ds.scale = Math.max(0.10, Math.min(2.50, 1 + ds.dy / ds.signedPeak));
+            const res = computeLocalYCompress(ds.baseX, ds.baseY, ms.idxStart, ms.idxEnd, ds.scale, 1);
+            s.curX = res.curX; s.curY = res.curY;
+            const pct = Math.round(ds.scale * 100);
+            AppState.moveCompressScale = pct;
+            dom.rngCompressScale.value = String(Math.max(10, Math.min(200, pct)));
+            dom.lblCompressScale.textContent = `${pct}%`;
+            setStatus(`框选局部 Y 向保形压幅中：当前幅度 ${pct}%（保持原形状不断连）`);
+            renderPlot();
+          } else {
+            ds.dx = AppState.moveAxis === 'y' ? 0 : (curD.x - ds.startData.x);
+            ds.dy = AppState.moveAxis === 'x' ? 0 : (curD.y - ds.startData.y);
+            const res = computeLocalRegionMove(ds.baseX, ds.baseY, ms.idxStart, ms.idxEnd, ds.dx, ds.dy, AppState.moveFeather, null, 1);
+            s.curX = res.curX; s.curY = res.curY;
+            dom.numMoveDx.value = Number(ds.dx.toPrecision(5)); dom.numMoveDy.value = Number(ds.dy.toPrecision(5)); renderPlot();
+          }
         } else if (ds.type === 'brush') {
           const deltaY = pxToData(pos.x, pos.y, pr).y - ds.startMouseY, c = ds.centerIdx, r = AppState.brushRadius;
           for (let i = Math.max(0, c - r); i <= Math.min(s.curY.length - 1, c + r); i++) s.curY[i] = ds.baseSnapshot[i] + deltaY * brushWeight(Math.abs(i - c), r, AppState.brushKernel);
@@ -3380,17 +3439,29 @@
           renderPlot();
         } else if (ds.type === 'move_region_drag') {
           const ms = AppState.moveSelection;
-          if (ms && AppState.moveDensify > 1 && (Math.abs(ds.dx) > 1e-15 || Math.abs(ds.dy) > 1e-15)) {
-            const res = computeLocalRegionMove(ds.baseX, ds.baseY, ms.idxStart, ms.idxEnd, ds.dx, ds.dy, AppState.moveFeather, null, AppState.moveDensify);
-            s.curX = res.curX; s.curY = res.curY;
-            if (res.added > 0) remapStatsAfterDensify(AppState.activeSeriesIdx);
-          }
-          if (ms) {
-            const { idxStart, idxEnd } = findIndexRangeByX(s.curX, ms.xStart + ds.dx, ms.xEnd + ds.dx);
+          if (ms && ds.op === 'compress' && Math.abs(ds.signedPeak) > 1e-12) {
+            if (AppState.moveDensify > 1 && Math.abs(ds.scale - 1) > 1e-4) {
+              const res = computeLocalYCompress(ds.baseX, ds.baseY, ms.idxStart, ms.idxEnd, ds.scale, AppState.moveDensify);
+              s.curX = res.curX; s.curY = res.curY;
+              if (res.added > 0) remapStatsAfterDensify(AppState.activeSeriesIdx);
+            }
+            const { idxStart, idxEnd } = findIndexRangeByX(s.curX, ms.xStart, ms.xEnd);
             if (idxStart >= 0 && idxEnd >= idxStart + 1) AppState.moveSelection = { seriesId: s.id, idxStart, idxEnd, xStart: Math.min(s.curX[idxStart], s.curX[idxEnd]), xEnd: Math.max(s.curX[idxStart], s.curX[idxEnd]) };
+            setStatus(`已完成「${s.name}」框选局部 Y 向压幅（幅度 ${Math.round(ds.scale * 100)}%，保留原形状）。`);
+            refreshAll();
+          } else {
+            if (ms && AppState.moveDensify > 1 && (Math.abs(ds.dx) > 1e-15 || Math.abs(ds.dy) > 1e-15)) {
+              const res = computeLocalRegionMove(ds.baseX, ds.baseY, ms.idxStart, ms.idxEnd, ds.dx, ds.dy, AppState.moveFeather, null, AppState.moveDensify);
+              s.curX = res.curX; s.curY = res.curY;
+              if (res.added > 0) remapStatsAfterDensify(AppState.activeSeriesIdx);
+            }
+            if (ms) {
+              const { idxStart, idxEnd } = findIndexRangeByX(s.curX, ms.xStart + ds.dx, ms.xEnd + ds.dx);
+              if (idxStart >= 0 && idxEnd >= idxStart + 1) AppState.moveSelection = { seriesId: s.id, idxStart, idxEnd, xStart: Math.min(s.curX[idxStart], s.curX[idxEnd]), xEnd: Math.max(s.curX[idxStart], s.curX[idxEnd]) };
+            }
+            setStatus(`已完成「${s.name}」局部基线平移（ΔX=${formatTick(ds.dx)}, ΔY=${formatTick(ds.dy)}，羽化 ${AppState.moveFeather} 点）。`);
+            refreshAll();
           }
-          setStatus(`已完成「${s.name}」局部基线平移（ΔX=${formatTick(ds.dx)}, ΔY=${formatTick(ds.dy)}，羽化 ${AppState.moveFeather} 点）。`);
-          refreshAll();
         } else if (ds.type === 'bl_zone') {
           const pr = getPlotRect(), xEndData = pxToData(ds.xPxEnd, pr.y, pr).x;
           if (Math.abs(ds.xPxEnd - ds.xPxStart) >= 4) {
@@ -3485,7 +3556,7 @@
       panelEraseOpts: document.getElementById('panelEraseOpts'), selInterp: document.getElementById('selInterp'), numAnchorSpan: document.getElementById('numAnchorSpan'), chkKeepNoise: document.getElementById('chkKeepNoise'),
       panelSmoothOpts: document.getElementById('panelSmoothOpts'), selSmoothMethod: document.getElementById('selSmoothMethod'), rngSmoothWin: document.getElementById('rngSmoothWin'), lblSmoothWin: document.getElementById('lblSmoothWin'), numSmoothIter: document.getElementById('numSmoothIter'), selSmoothDensify: document.getElementById('selSmoothDensify'),
       panelPeakShiftOpts: document.getElementById('panelPeakShiftOpts'), selPeakBase: document.getElementById('selPeakBase'), numPeakShiftX: document.getElementById('numPeakShiftX'), btnApplyPeakShift: document.getElementById('btnApplyPeakShift'), btnClearPeakSel: document.getElementById('btnClearPeakSel'),
-      panelMoveOpts: document.getElementById('panelMoveOpts'), selMoveScope: document.getElementById('selMoveScope'), selMoveAxis: document.getElementById('selMoveAxis'), localMoveBox: document.getElementById('localMoveBox'), rngMoveFeather: document.getElementById('rngMoveFeather'), lblMoveFeather: document.getElementById('lblMoveFeather'), selMoveDensify: document.getElementById('selMoveDensify'), numTargetBaseY: document.getElementById('numTargetBaseY'), btnPickBaseY: document.getElementById('btnPickBaseY'), btnAlignBaseY: document.getElementById('btnAlignBaseY'), btnFlattenBaseY: document.getElementById('btnFlattenBaseY'), btnClearMoveSel: document.getElementById('btnClearMoveSel'), numMoveDx: document.getElementById('numMoveDx'), numMoveDy: document.getElementById('numMoveDy'), btnApplyMove: document.getElementById('btnApplyMove'),
+      panelMoveOpts: document.getElementById('panelMoveOpts'), selMoveScope: document.getElementById('selMoveScope'), rowLocalMoveOp: document.getElementById('rowLocalMoveOp'), selLocalMoveOp: document.getElementById('selLocalMoveOp'), localCompressWrap: document.getElementById('localCompressWrap'), rngCompressScale: document.getElementById('rngCompressScale'), lblCompressScale: document.getElementById('lblCompressScale'), btnApplyCompress: document.getElementById('btnApplyCompress'), selMoveAxis: document.getElementById('selMoveAxis'), localMoveBox: document.getElementById('localMoveBox'), rngMoveFeather: document.getElementById('rngMoveFeather'), lblMoveFeather: document.getElementById('lblMoveFeather'), selMoveDensify: document.getElementById('selMoveDensify'), numTargetBaseY: document.getElementById('numTargetBaseY'), btnPickBaseY: document.getElementById('btnPickBaseY'), btnAlignBaseY: document.getElementById('btnAlignBaseY'), btnFlattenBaseY: document.getElementById('btnFlattenBaseY'), btnClearMoveSel: document.getElementById('btnClearMoveSel'), numMoveDx: document.getElementById('numMoveDx'), numMoveDy: document.getElementById('numMoveDy'), btnApplyMove: document.getElementById('btnApplyMove'),
       panelBrushOpts: document.getElementById('panelBrushOpts'), rngBrushRadius: document.getElementById('rngBrushRadius'), lblBrushRadius: document.getElementById('lblBrushRadius'), selBrushKernel: document.getElementById('selBrushKernel'),
       panelBaselineOpts: document.getElementById('panelBaselineOpts'), selBlScope: document.getElementById('selBlScope'), numBlTargetY: document.getElementById('numBlTargetY'), btnBlPickY: document.getElementById('btnBlPickY'), btnBlAutoMean: document.getElementById('btnBlAutoMean'), btnBlSetZero: document.getElementById('btnBlSetZero'), selBlModel: document.getElementById('selBlModel'), rngBlStrength: document.getElementById('rngBlStrength'), lblBlStrength: document.getElementById('lblBlStrength'), selBlProtect: document.getElementById('selBlProtect'), blFeatherWrap: document.getElementById('blFeatherWrap'), rngBlFeather: document.getElementById('rngBlFeather'), lblBlFeather: document.getElementById('lblBlFeather'), btnBlClearZones: document.getElementById('btnBlClearZones'), blZoneList: document.getElementById('blZoneList'), btnApplyBaseline: document.getElementById('btnApplyBaseline'),
       panelStatOpts: document.getElementById('panelStatOpts'), txtPeakGroupName: document.getElementById('txtPeakGroupName'), chkStatAllVisible: document.getElementById('chkStatAllVisible'), chkShowPeakMarkers: document.getElementById('chkShowPeakMarkers'), btnClearAllStats: document.getElementById('btnClearAllStats'),
@@ -3530,9 +3601,12 @@
     }
     function updateMoveControls() {
       const isRegion = AppState.moveScope === 'region';
+      dom.rowLocalMoveOp.style.display = isRegion ? '' : 'none';
       dom.localMoveBox.style.display = isRegion ? '' : 'none';
+      dom.localCompressWrap.style.display = (isRegion && AppState.localMoveOp === 'compress') ? '' : 'none';
       const hasSel = Boolean(isRegion && AppState.moveSelection && getActiveSeries() && AppState.moveSelection.seriesId === getActiveSeries().id);
       const hasTargetY = !Number.isNaN(AppState.moveTargetY);
+      dom.btnApplyCompress.disabled = !hasSel;
       dom.btnAlignBaseY.disabled = !(hasSel && hasTargetY);
       dom.btnFlattenBaseY.disabled = !(hasSel && hasTargetY);
       dom.btnClearMoveSel.disabled = !hasSel;
@@ -4197,11 +4271,34 @@
         dom.btnPickBaseY.classList.remove('btn-primary'); dom.btnPickBaseY.textContent = '吸取参考 Y';
         if (AppState.moveScope === 'region') {
           AppState.moveAxis = 'y'; dom.selMoveAxis.value = 'y';
-          setStatus('已切换为「框选局部」基线平移（默认锁定仅 Y 轴）：先框选基线段，再上下拖动或吸取参考 Y 一键齐平。');
+          setStatus('已切换为「框选局部」：框选区域后按住选区上下压幅（保形不断连），也可切换局部平移或对齐目标 Y。');
         } else {
-          setStatus('已切换为「整条曲线」平移模式。');
+          setStatus('已切换为「整体平移」模式。');
         }
         updateMoveControls(); updateCanvasCursor(); renderPlot();
+      });
+      dom.selLocalMoveOp.addEventListener('change', () => {
+        AppState.localMoveOp = dom.selLocalMoveOp.value;
+        updateMoveControls(); updateCanvasCursor();
+        setStatus(AppState.localMoveOp === 'compress' ? '局部方式：Y 向压幅缩放（按住选区上下拖压，保持原有形状不断连）。' : '局部方式：局部羽化平移。');
+      });
+      dom.rngCompressScale.addEventListener('input', () => {
+        AppState.moveCompressScale = Number(dom.rngCompressScale.value) || 100;
+        dom.lblCompressScale.textContent = `${AppState.moveCompressScale}%`;
+      });
+      dom.btnApplyCompress.addEventListener('click', () => {
+        const s = getActiveSeries(), ms = AppState.moveSelection;
+        if (!s || !ms || ms.seriesId !== s.id) return;
+        const scale = Math.max(0.10, Math.min(2.50, (Number(dom.rngCompressScale.value) || 100) / 100));
+        pushHistory(`框选局部 Y 向压幅 ${Math.round(scale * 100)}% (${s.name})`);
+        const res = computeLocalYCompress(s.curX, s.curY, ms.idxStart, ms.idxEnd, scale, AppState.moveDensify);
+        s.curX = res.curX; s.curY = res.curY;
+        if (res.added > 0) remapStatsAfterDensify(AppState.activeSeriesIdx);
+        const { idxStart, idxEnd } = findIndexRangeByX(s.curX, ms.xStart, ms.xEnd);
+        if (idxStart >= 0 && idxEnd >= idxStart + 1) AppState.moveSelection = { seriesId: s.id, idxStart, idxEnd, xStart: Math.min(s.curX[idxStart], s.curX[idxEnd]), xEnd: Math.max(s.curX[idxStart], s.curX[idxEnd]) };
+        dom.rngCompressScale.value = '100'; dom.lblCompressScale.textContent = '100%'; AppState.moveCompressScale = 100;
+        setStatus(`已完成「${s.name}」框选局部 Y 向压幅（比例 ${Math.round(scale * 100)}%，保留原形状）。`);
+        refreshAll();
       });
       dom.selMoveAxis.addEventListener('change', () => { AppState.moveAxis = dom.selMoveAxis.value; });
       dom.rngMoveFeather.addEventListener('input', () => { AppState.moveFeather = Number(dom.rngMoveFeather.value) || 0; dom.lblMoveFeather.textContent = String(AppState.moveFeather); renderPlot(); });
