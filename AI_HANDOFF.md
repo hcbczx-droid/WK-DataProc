@@ -29,8 +29,8 @@
 ## 3. 核心状态（`AppState`，位于 `index.html` `SECTION 3`）
 
 - `datasets` / `activeDatasetId`：多数据集快照列表（每个数据集独立保存 `DATASET_KEYS` 中的曲线、表头、撤销栈、峰统计、σ 空白点与视图）；`savedSigmas` 与 `lodRows` 全局跨数据集共享。
-- `series`：`Array<{ id, name, xCol, yCol, color, visible, origX, origY, curX, curY }>`（v4.4 起支持单条曲线局部 PCHIP 加密插点，`curX/curY` 长度可独立大于只读的 `origX/origY`）
-- `workGroup` / `mode`：`'edit' | 'stat' | 'calc'` 及对应子模式（v4.4 新增 `smoothDensify`、`moveScope='whole'|'region'`、`moveFeather`、`moveSelection`、`moveTargetY`）
+- `series`：`Array<{ id, name, xCol, yCol, color, visible, isSimulated?, origX, origY, curX, curY }>`（v4.4 起支持局部 PCHIP 加密变长，v4.5 起支持带 `isSimulated: true` 的 `[模拟]` 仿真曲线）
+- `workGroup` / `mode`：`'edit' | 'stat' | 'calc'` 及对应子模式（v4.5 新增编辑模式 `baseline` 基线调平、统计模式 `stat_sim` 误差仿真测试及批量多曲线撤销栈 `pushHistoryBatch`）
 - `peakStats`：按 `(groupOrder, seriesIdx)` 排序的多曲线峰统计记录
 - `sigmaPoints` / `savedSigmas`：空白样本点与持久化 σ 库（`localStorage` key: `WK_DataProc_SavedSigmas_v1`）
 - `lodRows` / `lodFitResult`：校准曲线散点表与 OLS 拟合 / LOD / LOQ 结果

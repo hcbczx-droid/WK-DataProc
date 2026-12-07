@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#2563eb" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
-  <title>WK-DataProc (v4.4)</title>
+  <title>WK-DataProc (v4.5)</title>
   <style>
     /* =========================================================================
        SECTION 1: STYLES (WK-DataProc v4.0 编辑 / 统计 / 计算 三大模式)
@@ -360,7 +360,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v4.4</span>
+        <span class="ver">v4.5</span>
       </div>
 
       <div class="toolbar-group">
@@ -473,12 +473,14 @@
             <button class="btn mode-btn" data-mode="move">整体平移</button>
             <button class="btn mode-btn" data-mode="brush">局部推拉</button>
             <button class="btn mode-btn" data-mode="point">单点拖拽</button>
-            <button class="btn mode-btn" data-mode="pan" style="grid-column:span 2;">平移视图</button>
+            <button class="btn mode-btn" data-mode="baseline">基线调平</button>
+            <button class="btn mode-btn" data-mode="pan">平移视图</button>
           </div>
 
           <div id="statModesGrid" class="mode-grid" style="display:none;">
             <button class="btn mode-btn" data-mode="stat_box">框选寻峰</button>
             <button class="btn mode-btn" data-mode="stat_pick">手动选点</button>
+            <button class="btn mode-btn" data-mode="stat_sim" style="grid-column:span 2;">误差仿真测试 [模拟]</button>
           </div>
 
           <div id="calcModesGrid" class="mode-grid" style="display:none;">
@@ -615,6 +617,60 @@
           </div>
         </div>
 
+        <div class="panel-section" id="panelBaselineOpts" style="display:none;">
+          <div class="panel-title"><span>基线调平（保留峰区与微起伏）</span></div>
+          <div class="field-row">
+            <label for="selBlScope">作用范围</label>
+            <select id="selBlScope">
+              <option value="active">仅当前激活曲线</option>
+              <option value="visible">全部可见曲线（批量调平）</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <label for="numBlTargetY">目标基线 Y</label>
+            <input type="number" id="numBlTargetY" step="any" placeholder="输入或吸取" />
+          </div>
+          <div class="field-row" style="gap:4px;margin-top:4px;">
+            <button class="btn btn-sm" id="btnBlPickY" style="flex:1;justify-content:center;">图上吸取 Y</button>
+            <button class="btn btn-sm" id="btnBlAutoMean" title="设为当前非峰区基线均值">基线均值</button>
+            <button class="btn btn-sm" id="btnBlSetZero" title="设为 0">归零</button>
+          </div>
+          <div class="field-row" style="margin-top:6px;">
+            <label for="selBlModel">背景拟合</label>
+            <select id="selBlModel">
+              <option value="smooth">分段平滑趋势（推荐）</option>
+              <option value="linear">线性趋势</option>
+              <option value="poly2">2 次多项式</option>
+              <option value="poly3">3 次多项式</option>
+            </select>
+          </div>
+          <div class="range-wrap">
+            <div class="range-header"><span>贴合强度（保留原微起伏）</span><strong id="lblBlStrength">85%</strong></div>
+            <input type="range" id="rngBlStrength" min="10" max="100" step="5" value="85" />
+          </div>
+          <div class="field-row">
+            <label for="selBlProtect">峰区保护</label>
+            <select id="selBlProtect">
+              <option value="shift">随基线落位（保峰形·推荐）</option>
+              <option value="lock">锁定原坐标（外侧羽化）</option>
+            </select>
+          </div>
+          <div class="range-wrap" id="blFeatherWrap" style="display:none;">
+            <div class="range-header"><span>外侧羽化点数</span><strong id="lblBlFeather">10</strong></div>
+            <input type="range" id="rngBlFeather" min="2" max="30" step="1" value="10" />
+          </div>
+          <div style="margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:#475569;margin-bottom:4px;">
+              <span>不调平保护区（图上拖选可多选）</span>
+              <button class="btn btn-xs" id="btnBlClearZones">清空</button>
+            </div>
+            <div id="blZoneList" style="max-height:92px;overflow-y:auto;display:flex;flex-direction:column;gap:3px;"></div>
+          </div>
+          <div class="field-row" style="margin-top:8px;">
+            <button class="btn btn-sm btn-primary" id="btnApplyBaseline" style="width:100%;justify-content:center;">应用基线调平</button>
+          </div>
+        </div>
+
         <!-- 统计模式参数 -->
         <div class="panel-section stat-theme" id="panelStatOpts" style="display:none;">
           <div class="panel-title" style="color:var(--stat-color);"><span>寻峰统计设置</span></div>
@@ -623,6 +679,28 @@
           <label class="checkbox-row"><input type="checkbox" id="chkShowPeakMarkers" checked /><span>在图中标注统计峰点</span></label>
           <div class="field-row" style="margin-top:8px;">
             <button class="btn btn-sm btn-danger" id="btnClearAllStats" style="width:100%;justify-content:center;">清空全部统计记录</button>
+          </div>
+        </div>
+
+        <div class="panel-section stat-theme" id="panelStatSimOpts" style="display:none;">
+          <div class="panel-title" style="color:var(--stat-color);"><span>误差仿真测试（仅限算法验证）</span></div>
+          <div style="font-size:11px;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:5px 7px;margin-bottom:7px;line-height:1.45;">
+            生成的曲线自动带 <strong>[模拟]</strong> 标识，仅用于算法抗噪验证、误差敏感性分析与配色预览，不可替代真实平行实验数据。
+          </div>
+          <div class="field-row"><label for="numSimCount">仿真组数 (1~20)</label><input type="number" id="numSimCount" min="1" max="20" value="3" /></div>
+          <div class="field-row"><label for="numSimPeakRsd">框选区波动 (%)</label><input type="number" id="numSimPeakRsd" min="0.1" max="15" step="0.1" value="2.0" /></div>
+          <div class="field-row"><label for="numSimShiftX">峰位微漂 (ΔX)</label><input type="number" id="numSimShiftX" min="0" step="any" value="0" /></div>
+          <div class="field-row"><label for="numSimBaseNoise">基线微伏 (%)</label><input type="number" id="numSimBaseNoise" min="0.05" max="5" step="0.05" value="0.35" /></div>
+          <div style="margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:#475569;margin-bottom:4px;">
+              <span>重点微扰峰区（图上拖选可多选）</span>
+              <button class="btn btn-xs" id="btnSimClearZones">清空</button>
+            </div>
+            <div id="simZoneList" style="max-height:84px;overflow-y:auto;display:flex;flex-direction:column;gap:3px;"></div>
+          </div>
+          <div class="field-row" style="margin-top:8px;gap:4px;">
+            <button class="btn btn-sm btn-stat" id="btnRunSim" style="flex:1;justify-content:center;">生成 [模拟] 曲线</button>
+            <button class="btn btn-sm btn-danger" id="btnClearSimSeries" title="删除当前数据集全部带[模拟]标识的曲线">清模拟</button>
           </div>
         </div>
 
@@ -897,6 +975,11 @@
       peakBaseMethod: 'linear',
       moveScope: 'whole', moveAxis: 'both', moveFeather: 8, moveDensify: 1,
       moveSelection: null, movePickingRefY: false, moveTargetY: NaN,
+      // 基线调平参数 (v4.5)
+      blScope: 'active', blTargetY: NaN, blModel: 'smooth', blStrength: 85,
+      blProtect: 'shift', blFeather: 10, blZones: [], blZoneUidCounter: 1, blPickingY: false,
+      // 误差仿真测试参数 (v4.5)
+      simCount: 3, simPeakRsd: 2.0, simShiftX: 0, simBaseNoise: 0.35, simZones: [], simZoneUidCounter: 1,
       brushRadius: 12, brushKernel: 'gaussian',
       peakSelection: null,
 
@@ -1100,7 +1183,7 @@
     function serializeProjectObject() {
       saveCurrentDatasetState();
       const serializeSeries = list => (list || []).map(s => ({
-        id: s.id, name: s.name, xCol: s.xCol, yCol: s.yCol, color: s.color, visible: s.visible,
+        id: s.id, name: s.name, xCol: s.xCol, yCol: s.yCol, color: s.color, visible: s.visible, isSimulated: Boolean(s.isSimulated),
         origX: Array.from(s.origX || []), origY: Array.from(s.origY || []),
         curX: Array.from(s.curX || []), curY: Array.from(s.curY || [])
       }));
@@ -1344,9 +1427,11 @@
       move:       '平移/局部调基线：可平移整条曲线；切换“框选局部”后可框选基线段上下拖动或吸取参考 Y 一键齐平，两端羽化不断连。',
       brush:      '局部推拉：按住当前曲线上下拖动，影响半径内的点按平滑权重跟随形变。',
       point:      '单点拖拽：靠近当前曲线某点按住左键上下拖动，仅修改该点 Y 值。',
+      baseline:   '基线调平：横向框选不需调平的峰区（可多选），设定目标基线 Y 并调贴合强度，画布实时预览后一键应用（支持多曲线批量调平）。',
       pan:        '平移视图：左键拖动画布平移视角，滚轮缩放，双击重置视图。',
       stat_box:   '框选寻峰：横向框选区间，自动按数据表顺序找出可见曲线最高峰 (X, Y) 并记录标注。',
       stat_pick:  '手动选点：直接点击图上数据点记录 (X, Y)；也可在统计表点“重选”修改错误点。',
+      stat_sim:   '误差仿真测试：可先框选重点微扰峰区（可多选），点击生成带 [模拟] 标识的仿真曲线用于算法与敏感性验证。',
       calc_sigma: '计算 σ：在空白曲线图上框选峰区间、点击固定电位或逐点取数，实时算样本标准偏差 σ 并命名永久保存。',
       calc_lod:   'LOD 计算：从峰统计表一键导入或粘贴 (浓度C, 峰高Y)，勾选线性段自动画散点拟合直线得斜率 S，选用已存 σ 即得 LOD。'
     };
@@ -1398,18 +1483,52 @@
       AppState.redoStack = [];
       updateActionButtons();
     }
+    function pushHistoryBatch(label, indices) {
+      const multi = [];
+      for (const idx of indices) {
+        const s = AppState.series[idx];
+        if (s) multi.push({ seriesIdx: idx, xSnap: new Float64Array(s.curX), ySnap: new Float64Array(s.curY) });
+      }
+      if (multi.length === 0) return;
+      AppState.history.push({ multi, label });
+      if (AppState.history.length > MAX_HISTORY) AppState.history.shift();
+      AppState.redoStack = [];
+      updateActionButtons();
+    }
     function undo() {
       if (AppState.history.length === 0) return;
-      const entry = AppState.history.pop(), s = AppState.series[entry.seriesIdx]; if (!s) return;
-      AppState.redoStack.push({ seriesIdx: entry.seriesIdx, xSnap: new Float64Array(s.curX), ySnap: new Float64Array(s.curY), label: entry.label });
-      s.curX = entry.xSnap; s.curY = entry.ySnap; AppState.activeSeriesIdx = entry.seriesIdx; s.visible = true;
+      const entry = AppState.history.pop();
+      if (entry.multi) {
+        const redoMulti = [];
+        for (const item of entry.multi) {
+          const s = AppState.series[item.seriesIdx]; if (!s) continue;
+          redoMulti.push({ seriesIdx: item.seriesIdx, xSnap: new Float64Array(s.curX), ySnap: new Float64Array(s.curY) });
+          s.curX = item.xSnap; s.curY = item.ySnap;
+        }
+        AppState.redoStack.push({ multi: redoMulti, label: entry.label });
+      } else {
+        const s = AppState.series[entry.seriesIdx]; if (!s) return;
+        AppState.redoStack.push({ seriesIdx: entry.seriesIdx, xSnap: new Float64Array(s.curX), ySnap: new Float64Array(s.curY), label: entry.label });
+        s.curX = entry.xSnap; s.curY = entry.ySnap; AppState.activeSeriesIdx = entry.seriesIdx; s.visible = true;
+      }
       setStatus(`已撤销：${entry.label}`); refreshAll();
     }
     function redo() {
       if (AppState.redoStack.length === 0) return;
-      const entry = AppState.redoStack.pop(), s = AppState.series[entry.seriesIdx]; if (!s) return;
-      AppState.history.push({ seriesIdx: entry.seriesIdx, xSnap: new Float64Array(s.curX), ySnap: new Float64Array(s.curY), label: entry.label });
-      s.curX = entry.xSnap; s.curY = entry.ySnap; AppState.activeSeriesIdx = entry.seriesIdx; s.visible = true;
+      const entry = AppState.redoStack.pop();
+      if (entry.multi) {
+        const undoMulti = [];
+        for (const item of entry.multi) {
+          const s = AppState.series[item.seriesIdx]; if (!s) continue;
+          undoMulti.push({ seriesIdx: item.seriesIdx, xSnap: new Float64Array(s.curX), ySnap: new Float64Array(s.curY) });
+          s.curX = item.xSnap; s.curY = item.ySnap;
+        }
+        AppState.history.push({ multi: undoMulti, label: entry.label });
+      } else {
+        const s = AppState.series[entry.seriesIdx]; if (!s) return;
+        AppState.history.push({ seriesIdx: entry.seriesIdx, xSnap: new Float64Array(s.curX), ySnap: new Float64Array(s.curY), label: entry.label });
+        s.curX = entry.xSnap; s.curY = entry.ySnap; AppState.activeSeriesIdx = entry.seriesIdx; s.visible = true;
+      }
       setStatus(`已恢复：${entry.label}`); refreshAll();
     }
 
@@ -1449,14 +1568,26 @@
       if (spec.type === 'int') return Math.abs(cleanVal - Math.round(cleanVal)) < 1e-9 ? String(Math.round(cleanVal)) : Number(cleanVal.toPrecision(8)).toString();
       return Number(cleanVal.toPrecision(8)).toString();
     }
+    function getFormattedOrigVal(s, row, axis) {
+      const origArr = axis === 'x' ? s.origX : s.origY;
+      if (row < 0 || row >= origArr.length) return '';
+      const colIdx = axis === 'x' ? s.xCol : s.yCol;
+      if (!s.isSimulated && row < AppState.rawRows.length) {
+        return colIdx >= 0 ? (AppState.rawRows[row][colIdx] ?? '') : String(row);
+      }
+      const sampleStr = (colIdx >= 0 && AppState.rawRows.length > 0) ? (AppState.rawRows[0][colIdx] ?? '') : '';
+      return formatLikeOriginal(origArr[row], sampleStr, colIdx >= 0 ? AppState.colFormats[colIdx] : null);
+    }
     function getFormattedSeriesVal(s, row, axis) {
       const origArr = axis === 'x' ? s.origX : s.origY, curArr = axis === 'x' ? s.curX : s.curY;
       if (row < 0 || row >= curArr.length) return '';
       const colIdx = axis === 'x' ? s.xCol : s.yCol;
       const sameLen = s.curX.length === s.origX.length;
-      const origStr = (row < AppState.rawRows.length && colIdx >= 0) ? (AppState.rawRows[row][colIdx] ?? '') : (row < origArr.length ? String(row) : '');
-      if (sameLen && row < origArr.length && !isValModified(origArr[row], curArr[row])) return origStr;
-      let sampleStr = origStr;
+      if (!s.isSimulated) {
+        const origStr = (row < AppState.rawRows.length && colIdx >= 0) ? (AppState.rawRows[row][colIdx] ?? '') : (row < origArr.length ? String(row) : '');
+        if (sameLen && row < origArr.length && !isValModified(origArr[row], curArr[row])) return origStr;
+      }
+      let sampleStr = (row < AppState.rawRows.length && colIdx >= 0) ? (AppState.rawRows[row][colIdx] ?? '') : '';
       if (!sampleStr && colIdx >= 0 && AppState.rawRows.length > 0) sampleStr = AppState.rawRows[0][colIdx] ?? '';
       return formatLikeOriginal(curArr[row], sampleStr, colIdx >= 0 ? AppState.colFormats[colIdx] : null);
     }
@@ -1636,8 +1767,8 @@
             const hasO = r < s.origX.length && r < origN;
             const hasC = r < s.curX.length;
             sRow.push(
-              hasO ? (s.xCol >= 0 ? (AppState.rawRows[r][s.xCol] ?? '') : String(r)) : '',
-              hasO ? (AppState.rawRows[r][s.yCol] ?? '') : '',
+              hasO ? getFormattedOrigVal(s, r, 'x') : '',
+              hasO ? getFormattedOrigVal(s, r, 'y') : '',
               hasC ? getFormattedSeriesVal(s, r, 'x') : '',
               hasC ? getFormattedSeriesVal(s, r, 'y') : ''
             );
@@ -1654,7 +1785,8 @@
         return { headerMatrix: [gRow, subRow], strMatrix, numMatrix, styleMap };
       }
 
-      if (AppState.layoutMode === 'xyxy' && AppState.series.length * 2 <= AppState.colNames.length) {
+      const hasSimSeries = AppState.series.some(s => s.isSimulated);
+      if (!hasSimSeries && AppState.layoutMode === 'xyxy' && AppState.series.length * 2 <= AppState.colNames.length) {
         const colCount = AppState.colNames.length, headerMatrix = AppState.headerRows.map(hr => [...hr]), strMatrix = [], numMatrix = [];
         for (let r = 0; r < maxN; r++) {
           const sRow = r < origN ? [...AppState.rawRows[r]] : Array(colCount).fill('');
@@ -2192,6 +2324,215 @@
       return { curX: dens.curX, curY: dens.curY, added: dens.added, leftBound, rightBound, newStart: dens.newStart, newEnd: dens.newEnd };
     }
 
+    /** 通用 k×k 线性方程组高斯主元消元求解（用于 1~3 次多项式基线拟合） */
+    function solveLinearSystem(A, b) {
+      const m = b.length;
+      const M = A.map((row, i) => [...row, b[i]]);
+      for (let col = 0; col < m; col++) {
+        let piv = col;
+        for (let r = col + 1; r < m; r++) if (Math.abs(M[r][col]) > Math.abs(M[piv][col])) piv = r;
+        if (Math.abs(M[piv][col]) < 1e-18) return null;
+        [M[col], M[piv]] = [M[piv], M[col]];
+        for (let r = col + 1; r < m; r++) {
+          const fac = M[r][col] / M[col][col];
+          for (let c = col; c <= m; c++) M[r][c] -= fac * M[col][c];
+        }
+      }
+      const x = new Array(m).fill(0);
+      for (let i = m - 1; i >= 0; i--) {
+        let s = M[i][m];
+        for (let j = i + 1; j < m; j++) s -= M[i][j] * x[j];
+        x[i] = s / M[i][i];
+      }
+      return x;
+    }
+
+    /** 基线调平（排除指定保护峰区 + 保留每条曲线自身微起伏残差 + 按贴合强度拉向目标基线 Y） */
+    function computeBaselineLeveling(xArr, yArr, excludeZones, targetY, model = 'smooth', strengthPct = 85, protectMode = 'shift', featherPts = 10) {
+      const n = yArr.length;
+      const outY = new Float64Array(yArr);
+      if (n < 3 || Number.isNaN(targetY)) return outY;
+      const alpha = Math.max(0, Math.min(1, (Number(strengthPct) || 0) / 100));
+      if (alpha <= 0) return outY;
+
+      const zones = Array.isArray(excludeZones) ? excludeZones : [];
+      const isExcl = new Uint8Array(n);
+      let baseCnt = 0, xMin = Infinity, xMax = -Infinity;
+      for (let i = 0; i < n; i++) {
+        const xv = xArr[i], yv = yArr[i];
+        if (Number.isNaN(xv) || Number.isNaN(yv)) { isExcl[i] = 1; continue; }
+        if (xv < xMin) xMin = xv;
+        if (xv > xMax) xMax = xv;
+        let hit = false;
+        for (const z of zones) if (xv >= z.xMin && xv <= z.xMax) { hit = true; break; }
+        if (hit) isExcl[i] = 1; else baseCnt++;
+      }
+      if (baseCnt < 2) return outY;
+
+      // 估算缓慢漂移的背景基线 B[i]
+      const B = new Float64Array(n);
+      if (model === 'linear' || model === 'poly2' || model === 'poly3') {
+        const deg = model === 'linear' ? 1 : (model === 'poly2' ? 2 : 3);
+        const m = deg + 1;
+        const xCenter = 0.5 * (xMin + xMax), halfSpan = Math.max(0.5 * (xMax - xMin), 1e-12);
+        const A = Array.from({ length: m }, () => new Array(m).fill(0));
+        const rhs = new Array(m).fill(0);
+        for (let i = 0; i < n; i++) {
+          if (isExcl[i]) continue;
+          const u = (xArr[i] - xCenter) / halfSpan, y = yArr[i];
+          const p = [1];
+          for (let k = 1; k <= 2 * deg; k++) p.push(p[k - 1] * u);
+          for (let r = 0; r < m; r++) {
+            rhs[r] += p[r] * y;
+            for (let c = 0; c < m; c++) A[r][c] += p[r + c];
+          }
+        }
+        const coeffs = solveLinearSystem(A, rhs);
+        if (!coeffs) {
+          let sum = 0; for (let i = 0; i < n; i++) if (!isExcl[i]) sum += yArr[i];
+          const avg = sum / baseCnt;
+          for (let i = 0; i < n; i++) B[i] = avg;
+        } else {
+          for (let i = 0; i < n; i++) {
+            const u = (xArr[i] - xCenter) / halfSpan;
+            let val = 0, uk = 1;
+            for (let k = 0; k < m; k++) { val += coeffs[k] * uk; uk *= u; }
+            B[i] = val;
+          }
+        }
+      } else {
+        // 分段平滑趋势：大窗口高斯加权估算非峰区背景，再跨保护区线性桥接
+        const half = Math.max(6, Math.min(45, Math.floor(n * 0.08)));
+        const sigma = Math.max(3, half / 2.0);
+        const hasVal = new Uint8Array(n);
+        for (let i = 0; i < n; i++) {
+          if (isExcl[i]) continue;
+          const i0 = Math.max(0, i - half), i1 = Math.min(n - 1, i + half);
+          let sum = 0, wSum = 0;
+          for (let j = i0; j <= i1; j++) {
+            if (isExcl[j]) continue;
+            const w = Math.exp(-0.5 * ((j - i) / sigma) ** 2);
+            sum += yArr[j] * w; wSum += w;
+          }
+          if (wSum > 0) { B[i] = sum / wSum; hasVal[i] = 1; }
+        }
+        // 对被排除的峰区做左右背景线性桥接
+        let i = 0;
+        while (i < n) {
+          if (hasVal[i]) { i++; continue; }
+          let j = i;
+          while (j < n && !hasVal[j]) j++;
+          const hasL = i > 0 && hasVal[i - 1], hasR = j < n && hasVal[j];
+          for (let k = i; k < j; k++) {
+            if (hasL && hasR) {
+              const denom = (xArr[j] - xArr[i - 1]) || 1;
+              const t = Math.max(0, Math.min(1, (xArr[k] - xArr[i - 1]) / denom));
+              B[k] = B[i - 1] + (B[j] - B[i - 1]) * t;
+            } else if (hasL) B[k] = B[i - 1];
+            else if (hasR) B[k] = B[j];
+            else B[k] = targetY;
+          }
+          i = j;
+        }
+      }
+
+      const delta = new Float64Array(n);
+      for (let i = 0; i < n; i++) delta[i] = alpha * (targetY - B[i]);
+
+      if (protectMode === 'lock') {
+        // 锁定保护区原绝对坐标，外侧用 Quintic Smoothstep 羽化过渡
+        const f = Math.max(1, Math.min(40, Math.round(featherPts || 10)));
+        const dist = new Int32Array(n).fill(f + 1);
+        for (let i = 0; i < n; i++) if (isExcl[i]) dist[i] = 0;
+        for (let i = 1; i < n; i++) dist[i] = Math.min(dist[i], dist[i - 1] + 1);
+        for (let i = n - 2; i >= 0; i--) dist[i] = Math.min(dist[i], dist[i + 1] + 1);
+        const smooth5 = t => { const c = Math.max(0, Math.min(1, t)); return c * c * c * (c * (6 * c - 15) + 10); };
+        for (let i = 0; i < n; i++) {
+          if (isExcl[i]) { outY[i] = yArr[i]; continue; }
+          const w = dist[i] >= f ? 1 : smooth5(dist[i] / f);
+          outY[i] = yArr[i] + w * delta[i];
+        }
+      } else {
+        // 随基线同步落位：非峰区加 delta[i]，保护峰区按左右边界校正量线性插值平移（保峰形/峰高、零台阶）
+        let i = 0;
+        while (i < n) {
+          if (!isExcl[i]) { outY[i] = yArr[i] + delta[i]; i++; continue; }
+          let j = i;
+          while (j < n && isExcl[j]) j++;
+          const hasL = i > 0 && !isExcl[i - 1], hasR = j < n && !isExcl[j];
+          const dL = hasL ? delta[i - 1] : (hasR ? delta[j] : 0);
+          const dR = hasR ? delta[j] : dL;
+          const xL = hasL ? xArr[i - 1] : xArr[i], xR = hasR ? xArr[j] : xArr[j - 1];
+          const span = (xR - xL) || 1;
+          for (let k = i; k < j; k++) {
+            const t = Math.max(0, Math.min(1, (xArr[k] - xL) / span));
+            outY[k] = yArr[k] + (dL + (dR - dL) * t);
+          }
+          i = j;
+        }
+      }
+      return outY;
+    }
+
+    /** 误差仿真测试曲线生成器（仅用于算法抗噪验证与误差敏感性分析，强制 [模拟] 标识） */
+    function generateSyntheticCurveData(xArr, yArr, zones, peakRsdPct = 2.0, shiftXMax = 0, baseNoisePct = 0.35) {
+      const n = yArr.length;
+      const outX = new Float64Array(xArr);
+      let outY = new Float64Array(yArr);
+      if (n < 3) return { curX: outX, curY: outY };
+
+      const randn = () => {
+        let u = 0, v = 0;
+        while (u === 0) u = Math.random();
+        while (v === 0) v = Math.random();
+        return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+      };
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+      let yMin = Infinity, yMax = -Infinity;
+      for (let i = 0; i < n; i++) if (!Number.isNaN(yArr[i])) { if (yArr[i] < yMin) yMin = yArr[i]; if (yArr[i] > yMax) yMax = yArr[i]; }
+      const ySpan = Math.max(yMax - yMin, 1e-12);
+      const smooth3 = t => { const c = clamp(t, 0, 1); return c * c * (3 - 2 * c); };
+
+      // 1) 框选峰区：按高斯/平滑包络施加可控峰高微扰 + 可选极小电位漂移
+      const zList = Array.isArray(zones) ? zones : [];
+      for (const z of zList) {
+        const { idxStart, idxEnd } = findIndexRangeByX(outX, z.xMin, z.xMax);
+        if (idxStart < 0 || idxEnd <= idxStart + 1) continue;
+        const len = idxEnd - idxStart + 1;
+        const y0 = outY[idxStart], y1 = outY[idxEnd], x0 = outX[idxStart], dxSpan = (outX[idxEnd] - x0) || 1;
+        const ampFactor = clamp(randn(), -2.2, 2.2) * (Math.max(0, peakRsdPct) / 100);
+        const edge = Math.min(4, Math.max(1, Math.floor(len * 0.15)));
+        for (let i = idxStart; i <= idxEnd; i++) {
+          const t = (outX[i] - x0) / dxSpan;
+          const base = y0 + (y1 - y0) * t;
+          const k = i - idxStart;
+          const env = Math.min(k < edge ? smooth3(k / edge) : 1, (len - 1 - k) < edge ? smooth3((len - 1 - k) / edge) : 1);
+          outY[i] += (outY[i] - base) * ampFactor * env;
+        }
+        if (shiftXMax > 0) {
+          const shiftX = (Math.random() * 2 - 1) * shiftXMax;
+          if (Math.abs(shiftX) > 1e-15) outY = computeLocalPeakShift(outX, outY, idxStart, idxEnd, shiftX, 'linear');
+        }
+      }
+
+      // 2) 全局低频基线微漂 + AR(1) 相关仪器微噪（自然微伏、绝不完全重合）
+      const noiseScale = ySpan * (Math.max(0, baseNoisePct) / 100);
+      const driftAmp = noiseScale * 0.55;
+      const ph1 = Math.random() * Math.PI * 2, ph2 = Math.random() * Math.PI * 2, ph3 = Math.random() * Math.PI * 2;
+      const dcOff = clamp(randn(), -1.8, 1.8) * noiseScale * 0.35;
+      const arSigma = noiseScale * 0.42;
+      let ar = 0;
+      for (let i = 0; i < n; i++) {
+        if (Number.isNaN(outY[i])) continue;
+        const u = i / Math.max(1, n - 1);
+        const lowDrift = dcOff + driftAmp * (0.5 * Math.sin(u * Math.PI * 2 + ph1) + 0.3 * Math.sin(u * Math.PI * 4.5 + ph2) + 0.2 * Math.cos(u * Math.PI * 7.2 + ph3));
+        ar = 0.65 * ar + 0.76 * randn() * arSigma;
+        outY[i] += lowDrift + ar;
+      }
+      return { curX: outX, curY: outY };
+    }
+
     function computeLocalPeakShift(xArr, yArr, idxStart, idxEnd, shiftX, baseMethod) {
       const n = yArr.length, outY = new Float64Array(yArr);
       if (idxEnd <= idxStart || Math.abs(shiftX) < 1e-15) return outY;
@@ -2441,7 +2782,7 @@
       ctx.save(); ctx.beginPath(); ctx.rect(pr.x, pr.y, pr.pw, pr.ph); ctx.clip();
 
       // 1) 框选高亮
-      if (AppState.dragState && ['erase', 'smooth', 'peak_select', 'move_select', 'stat_box', 'sigma_box'].includes(AppState.dragState.type)) {
+      if (AppState.dragState && ['erase', 'smooth', 'peak_select', 'move_select', 'bl_zone', 'sim_zone', 'stat_box', 'sigma_box'].includes(AppState.dragState.type)) {
         const left = Math.min(AppState.dragState.xPxStart, AppState.dragState.xPxEnd);
         const width = Math.abs(AppState.dragState.xPxEnd - AppState.dragState.xPxStart);
         const is2D = AppState.dragState.type === 'smooth';
@@ -2452,6 +2793,8 @@
           smooth: ['rgba(5,150,105,0.12)', 'rgba(5,150,105,0.85)'],
           peak_select: ['rgba(147,51,234,0.12)', 'rgba(147,51,234,0.75)'],
           move_select: ['rgba(37,99,235,0.12)', 'rgba(37,99,235,0.85)'],
+          bl_zone: ['rgba(217,119,6,0.13)', 'rgba(217,119,6,0.85)'],
+          sim_zone: ['rgba(13,148,136,0.13)', 'rgba(13,148,136,0.85)'],
           stat_box: ['rgba(13,148,136,0.12)', 'rgba(13,148,136,0.8)'],
           sigma_box: ['rgba(124,58,237,0.12)', 'rgba(124,58,237,0.8)']
         };
@@ -2488,6 +2831,33 @@
           ctx.strokeStyle = 'rgba(5,150,105,0.85)'; ctx.lineWidth = 1.3; ctx.setLineDash([4, 3]);
           ctx.beginPath(); ctx.moveTo(pr.x, pyT); ctx.lineTo(pr.x + pr.pw, pyT); ctx.stroke(); ctx.setLineDash([]);
         }
+      }
+      if (AppState.mode === 'baseline') {
+        AppState.blZones.forEach((z, zi) => {
+          const pxL = dataToPx(z.xMin, 0, pr).x, pxR = dataToPx(z.xMax, 0, pr).x;
+          const l = Math.min(pxL, pxR), w = Math.abs(pxR - pxL);
+          ctx.fillStyle = 'rgba(217,119,6,0.12)'; ctx.fillRect(l, pr.y, w, pr.ph);
+          ctx.strokeStyle = '#d97706'; ctx.lineWidth = 1.3; ctx.setLineDash([4, 3]); ctx.strokeRect(l, pr.y, w, pr.ph); ctx.setLineDash([]);
+          ctx.font = '600 10.5px "Microsoft YaHei", sans-serif'; ctx.fillStyle = '#b45309'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+          ctx.fillText(`保护区${zi + 1}`, l + w / 2, pr.y + 4);
+        });
+        if (!Number.isNaN(AppState.blTargetY)) {
+          const pyT = dataToPx(0, AppState.blTargetY, pr).y;
+          ctx.strokeStyle = '#059669'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
+          ctx.beginPath(); ctx.moveTo(pr.x, pyT); ctx.lineTo(pr.x + pr.pw, pyT); ctx.stroke(); ctx.setLineDash([]);
+          ctx.font = '600 10.5px Consolas, "Microsoft YaHei", sans-serif'; ctx.fillStyle = '#047857'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+          ctx.fillText(`目标基线 Y = ${formatTick(AppState.blTargetY)}`, pr.x + 8, pyT - 3);
+        }
+      }
+      if (AppState.mode === 'stat_sim') {
+        AppState.simZones.forEach((z, zi) => {
+          const pxL = dataToPx(z.xMin, 0, pr).x, pxR = dataToPx(z.xMax, 0, pr).x;
+          const l = Math.min(pxL, pxR), w = Math.abs(pxR - pxL);
+          ctx.fillStyle = 'rgba(13,148,136,0.12)'; ctx.fillRect(l, pr.y, w, pr.ph);
+          ctx.strokeStyle = '#0d9488'; ctx.lineWidth = 1.3; ctx.setLineDash([4, 3]); ctx.strokeRect(l, pr.y, w, pr.ph); ctx.setLineDash([]);
+          ctx.font = '600 10.5px "Microsoft YaHei", sans-serif'; ctx.fillStyle = '#0f766e'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+          ctx.fillText(`微扰区${zi + 1}`, l + w / 2, pr.y + 4);
+        });
       }
       if (AppState.mode === 'brush' && AppState.hoverIndex >= 0) {
         const cIdx = (AppState.dragState && AppState.dragState.type === 'brush') ? AppState.dragState.centerIdx : AppState.hoverIndex;
@@ -2527,6 +2897,19 @@
           if (k === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y);
         }
         ctx.stroke();
+      } else if (AppState.mode === 'baseline' && !Number.isNaN(AppState.blTargetY)) {
+        // 基线调平实时预览（绿线）
+        const targets = AppState.blScope === 'visible'
+          ? AppState.series.filter(ser => ser.visible)
+          : (activeS.visible ? [activeS] : []);
+        ctx.save();
+        for (const ser of targets) {
+          const prevY = computeBaselineLeveling(ser.curX, ser.curY, AppState.blZones, AppState.blTargetY, AppState.blModel, AppState.blStrength, AppState.blProtect, AppState.blFeather);
+          ctx.strokeStyle = ser === activeS ? '#059669' : 'rgba(5,150,105,0.55)';
+          ctx.lineWidth = ser === activeS ? 2.4 : 1.5;
+          drawPolyline(ctx, ser.curX, prevY, pr);
+        }
+        ctx.restore();
       }
 
       // 5) 修改点高亮
@@ -2757,7 +3140,22 @@
           switchRightTab('stats'); refreshAll(); return;
         }
 
+        if (AppState.mode === 'stat_sim') {
+          AppState.dragState = { type: 'sim_zone', xPxStart: pos.x, xPxEnd: pos.x, xDataStart: dPos.x }; return;
+        }
         // 编辑模式
+        if (AppState.mode === 'baseline') {
+          if (AppState.blPickingY) {
+            const hit = findNearestPoint(pos, pr, true);
+            const refY = (hit.rowIdx >= 0 && AppState.series[hit.seriesIdx]) ? AppState.series[hit.seriesIdx].curY[hit.rowIdx] : dPos.y;
+            AppState.blTargetY = refY; AppState.blPickingY = false;
+            dom.numBlTargetY.value = Number(refY.toPrecision(6));
+            dom.btnBlPickY.classList.remove('btn-primary'); dom.btnBlPickY.textContent = '图上吸取 Y';
+            setStatus(`已吸取目标基线 Y = ${formatScientificNice(refY)}，画布已实时预览调平效果。`);
+            renderPlot(); return;
+          }
+          AppState.dragState = { type: 'bl_zone', xPxStart: pos.x, xPxEnd: pos.x, xDataStart: dPos.x }; return;
+        }
         if (AppState.mode === 'erase') {
           AppState.dragState = { type: 'erase', xPxStart: pos.x, xPxEnd: pos.x, xDataStart: dPos.x, idxStart: -1, idxEnd: -1, preview: null };
         } else if (AppState.mode === 'smooth') {
@@ -2876,7 +3274,7 @@
             setStatus(`平滑预览：连续选中 ${ds.preview.origCount} 点${densMsg}，松手应用。`);
           }
           renderPlot();
-        } else if (ds.type === 'peak_select' || ds.type === 'move_select' || ds.type === 'stat_box' || ds.type === 'sigma_box') {
+        } else if (ds.type === 'peak_select' || ds.type === 'move_select' || ds.type === 'bl_zone' || ds.type === 'sim_zone' || ds.type === 'stat_box' || ds.type === 'sigma_box') {
           ds.xPxEnd = Math.max(pr.x, Math.min(pr.x + pr.pw, pos.x)); renderPlot();
         } else if (ds.type === 'peak_drag') {
           ds.shiftX = pxToData(pos.x, pos.y, pr).x - ds.startDataX;
@@ -2993,6 +3391,22 @@
           }
           setStatus(`已完成「${s.name}」局部基线平移（ΔX=${formatTick(ds.dx)}, ΔY=${formatTick(ds.dy)}，羽化 ${AppState.moveFeather} 点）。`);
           refreshAll();
+        } else if (ds.type === 'bl_zone') {
+          const pr = getPlotRect(), xEndData = pxToData(ds.xPxEnd, pr.y, pr).x;
+          if (Math.abs(ds.xPxEnd - ds.xPxStart) >= 4) {
+            AppState.blZones.push({ uid: AppState.blZoneUidCounter++, xMin: Math.min(ds.xDataStart, xEndData), xMax: Math.max(ds.xDataStart, xEndData) });
+            renderBlZoneList();
+            setStatus(`已添加保护区（共 ${AppState.blZones.length} 个），画布已实时更新调平预览。`);
+          }
+          renderPlot();
+        } else if (ds.type === 'sim_zone') {
+          const pr = getPlotRect(), xEndData = pxToData(ds.xPxEnd, pr.y, pr).x;
+          if (Math.abs(ds.xPxEnd - ds.xPxStart) >= 4) {
+            AppState.simZones.push({ uid: AppState.simZoneUidCounter++, xMin: Math.min(ds.xDataStart, xEndData), xMax: Math.max(ds.xDataStart, xEndData) });
+            renderSimZoneList();
+            setStatus(`已添加重点微扰峰区（共 ${AppState.simZones.length} 个）。`);
+          }
+          renderPlot();
         } else if (ds.type === 'move' || ds.type === 'brush' || ds.type === 'point') {
           setStatus(`已更新「${s.name}」数据。`); refreshAll();
         }
@@ -3073,7 +3487,9 @@
       panelPeakShiftOpts: document.getElementById('panelPeakShiftOpts'), selPeakBase: document.getElementById('selPeakBase'), numPeakShiftX: document.getElementById('numPeakShiftX'), btnApplyPeakShift: document.getElementById('btnApplyPeakShift'), btnClearPeakSel: document.getElementById('btnClearPeakSel'),
       panelMoveOpts: document.getElementById('panelMoveOpts'), selMoveScope: document.getElementById('selMoveScope'), selMoveAxis: document.getElementById('selMoveAxis'), localMoveBox: document.getElementById('localMoveBox'), rngMoveFeather: document.getElementById('rngMoveFeather'), lblMoveFeather: document.getElementById('lblMoveFeather'), selMoveDensify: document.getElementById('selMoveDensify'), numTargetBaseY: document.getElementById('numTargetBaseY'), btnPickBaseY: document.getElementById('btnPickBaseY'), btnAlignBaseY: document.getElementById('btnAlignBaseY'), btnFlattenBaseY: document.getElementById('btnFlattenBaseY'), btnClearMoveSel: document.getElementById('btnClearMoveSel'), numMoveDx: document.getElementById('numMoveDx'), numMoveDy: document.getElementById('numMoveDy'), btnApplyMove: document.getElementById('btnApplyMove'),
       panelBrushOpts: document.getElementById('panelBrushOpts'), rngBrushRadius: document.getElementById('rngBrushRadius'), lblBrushRadius: document.getElementById('lblBrushRadius'), selBrushKernel: document.getElementById('selBrushKernel'),
+      panelBaselineOpts: document.getElementById('panelBaselineOpts'), selBlScope: document.getElementById('selBlScope'), numBlTargetY: document.getElementById('numBlTargetY'), btnBlPickY: document.getElementById('btnBlPickY'), btnBlAutoMean: document.getElementById('btnBlAutoMean'), btnBlSetZero: document.getElementById('btnBlSetZero'), selBlModel: document.getElementById('selBlModel'), rngBlStrength: document.getElementById('rngBlStrength'), lblBlStrength: document.getElementById('lblBlStrength'), selBlProtect: document.getElementById('selBlProtect'), blFeatherWrap: document.getElementById('blFeatherWrap'), rngBlFeather: document.getElementById('rngBlFeather'), lblBlFeather: document.getElementById('lblBlFeather'), btnBlClearZones: document.getElementById('btnBlClearZones'), blZoneList: document.getElementById('blZoneList'), btnApplyBaseline: document.getElementById('btnApplyBaseline'),
       panelStatOpts: document.getElementById('panelStatOpts'), txtPeakGroupName: document.getElementById('txtPeakGroupName'), chkStatAllVisible: document.getElementById('chkStatAllVisible'), chkShowPeakMarkers: document.getElementById('chkShowPeakMarkers'), btnClearAllStats: document.getElementById('btnClearAllStats'),
+      panelStatSimOpts: document.getElementById('panelStatSimOpts'), numSimCount: document.getElementById('numSimCount'), numSimPeakRsd: document.getElementById('numSimPeakRsd'), numSimShiftX: document.getElementById('numSimShiftX'), numSimBaseNoise: document.getElementById('numSimBaseNoise'), btnSimClearZones: document.getElementById('btnSimClearZones'), simZoneList: document.getElementById('simZoneList'), btnRunSim: document.getElementById('btnRunSim'), btnClearSimSeries: document.getElementById('btnClearSimSeries'),
 
       panelCalcSigma: document.getElementById('panelCalcSigma'), selSigmaPickMode: document.getElementById('selSigmaPickMode'), txtSigmaUnit: document.getElementById('txtSigmaUnit'),
       sigmaLiveCard: document.getElementById('sigmaLiveCard'), btnSaveSigma: document.getElementById('btnSaveSigma'), btnClearSigmaPts: document.getElementById('btnClearSigmaPts'),
@@ -3291,8 +3707,8 @@
           let text = '', isMod = false;
           const hasOrig = r < origN && r < s.origX.length;
           const hasCur = r < s.curX.length;
-          if (tc.kind === 'origX') text = hasOrig ? (s.xCol >= 0 ? (AppState.rawRows[r][s.xCol] ?? '') : String(r)) : '';
-          else if (tc.kind === 'origY') text = hasOrig ? (AppState.rawRows[r][s.yCol] ?? '') : '';
+          if (tc.kind === 'origX') text = hasOrig ? getFormattedOrigVal(s, r, 'x') : '';
+          else if (tc.kind === 'origY') text = hasOrig ? getFormattedOrigVal(s, r, 'y') : '';
           else if (tc.kind === 'editX') { text = hasCur ? getFormattedSeriesVal(s, r, 'x') : ''; isMod = hasCur && (r >= s.origX.length || isValModified(s.origX[r], s.curX[r])); }
           else { text = hasCur ? getFormattedSeriesVal(s, r, 'y') : ''; isMod = hasCur && (r >= s.origY.length || isValModified(s.origY[r], s.curY[r])); }
           const isSel = AppState.selectedTableCols.has(ci), localIdx = ci % spanPerSeries;
@@ -3442,8 +3858,8 @@
         }
         lines.push(cols.map(c => {
           const tc = AppState.tableCols[c], s = AppState.series[tc.sIdx];
-          if (tc.kind === 'origX') return (r < origN && r < s.origX.length) ? (s.xCol >= 0 ? (AppState.rawRows[r][s.xCol] ?? '') : String(r)) : '';
-          if (tc.kind === 'origY') return (r < origN && r < s.origY.length) ? (AppState.rawRows[r][s.yCol] ?? '') : '';
+          if (tc.kind === 'origX') return (r < origN && r < s.origX.length) ? getFormattedOrigVal(s, r, 'x') : '';
+          if (tc.kind === 'origY') return (r < origN && r < s.origY.length) ? getFormattedOrigVal(s, r, 'y') : '';
           if (tc.kind === 'editX') return r < s.curX.length ? getFormattedSeriesVal(s, r, 'x') : '';
           return r < s.curY.length ? getFormattedSeriesVal(s, r, 'y') : '';
         }).join('\t'));
@@ -3539,9 +3955,18 @@
       dom.panelPeakShiftOpts.style.display = mode === 'peakshift' ? '' : 'none';
       dom.panelMoveOpts.style.display = mode === 'move' ? '' : 'none';
       dom.panelBrushOpts.style.display = mode === 'brush' ? '' : 'none';
-      dom.panelStatOpts.style.display = isStat ? '' : 'none';
+      dom.panelBaselineOpts.style.display = mode === 'baseline' ? '' : 'none';
+      dom.panelStatOpts.style.display = (mode === 'stat_box' || mode === 'stat_pick') ? '' : 'none';
+      dom.panelStatSimOpts.style.display = mode === 'stat_sim' ? '' : 'none';
       dom.panelCalcSigma.style.display = mode === 'calc_sigma' ? '' : 'none';
       dom.panelCalcLod.style.display = mode === 'calc_lod' ? '' : 'none';
+
+      if (mode === 'baseline') {
+        if (Number.isNaN(AppState.blTargetY)) autoFillBaselineMeanY();
+        renderBlZoneList();
+      } else if (mode === 'stat_sim') {
+        renderSimZoneList();
+      }
 
       if (mode === 'calc_sigma') switchRightTab('sigma');
       else if (mode === 'calc_lod') { switchRightTab('lod'); recomputeLodFit(); }
@@ -3841,6 +4266,137 @@
       });
       dom.rngBrushRadius.addEventListener('input', () => { AppState.brushRadius = Number(dom.rngBrushRadius.value); dom.lblBrushRadius.textContent = String(AppState.brushRadius); renderPlot(); });
       dom.selBrushKernel.addEventListener('change', () => { AppState.brushKernel = dom.selBrushKernel.value; });
+
+      // 基线调平 (v4.5)
+      function autoFillBaselineMeanY() {
+        const s = getActiveSeries(); if (!s || s.curY.length === 0) return;
+        let sum = 0, cnt = 0;
+        for (let i = 0; i < s.curY.length; i++) {
+          const xv = s.curX[i], yv = s.curY[i];
+          if (Number.isNaN(xv) || Number.isNaN(yv)) continue;
+          let excl = false;
+          for (const z of AppState.blZones) if (xv >= z.xMin && xv <= z.xMax) { excl = true; break; }
+          if (!excl) { sum += yv; cnt++; }
+        }
+        if (cnt > 0) {
+          AppState.blTargetY = sum / cnt;
+          dom.numBlTargetY.value = Number(AppState.blTargetY.toPrecision(6));
+        }
+      }
+      function renderBlZoneList() {
+        dom.blZoneList.innerHTML = '';
+        if (AppState.blZones.length === 0) {
+          dom.blZoneList.innerHTML = '<div style="font-size:11px;color:#94a3b8;padding:4px 2px;">未框选保护区（将对整条曲线调平）</div>';
+          return;
+        }
+        AppState.blZones.forEach((z, idx) => {
+          const row = document.createElement('div');
+          row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;font-size:11px;background:#fffbeb;border:1px solid #fde68a;border-radius:5px;padding:3px 6px;color:#92400e;';
+          row.innerHTML = `<span>保护区${idx + 1}: [${formatTick(z.xMin)}, ${formatTick(z.xMax)}]</span><button class="btn btn-xs btn-danger" data-del-blz="${z.uid}">删</button>`;
+          row.querySelector('[data-del-blz]').addEventListener('click', () => {
+            AppState.blZones = AppState.blZones.filter(x => x.uid !== z.uid);
+            renderBlZoneList(); renderPlot();
+          });
+          dom.blZoneList.appendChild(row);
+        });
+      }
+      function renderSimZoneList() {
+        dom.simZoneList.innerHTML = '';
+        if (AppState.simZones.length === 0) {
+          dom.simZoneList.innerHTML = '<div style="font-size:11px;color:#94a3b8;padding:4px 2px;">未框选峰区（仅施加全局基线与微噪）</div>';
+          return;
+        }
+        AppState.simZones.forEach((z, idx) => {
+          const row = document.createElement('div');
+          row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;font-size:11px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:5px;padding:3px 6px;color:#115e59;';
+          row.innerHTML = `<span>微扰区${idx + 1}: [${formatTick(z.xMin)}, ${formatTick(z.xMax)}]</span><button class="btn btn-xs btn-danger" data-del-simz="${z.uid}">删</button>`;
+          row.querySelector('[data-del-simz]').addEventListener('click', () => {
+            AppState.simZones = AppState.simZones.filter(x => x.uid !== z.uid);
+            renderSimZoneList(); renderPlot();
+          });
+          dom.simZoneList.appendChild(row);
+        });
+      }
+      window.autoFillBaselineMeanY = autoFillBaselineMeanY;
+      window.renderBlZoneList = renderBlZoneList;
+      window.renderSimZoneList = renderSimZoneList;
+
+      dom.selBlScope.addEventListener('change', () => { AppState.blScope = dom.selBlScope.value; renderPlot(); });
+      dom.numBlTargetY.addEventListener('input', () => {
+        const v = dom.numBlTargetY.value.trim();
+        AppState.blTargetY = v === '' ? NaN : Number(v);
+        renderPlot();
+      });
+      dom.btnBlPickY.addEventListener('click', () => {
+        AppState.blPickingY = !AppState.blPickingY;
+        dom.btnBlPickY.classList.toggle('btn-primary', AppState.blPickingY);
+        dom.btnBlPickY.textContent = AppState.blPickingY ? '点击图上参考高度...' : '图上吸取 Y';
+        if (AppState.blPickingY) setStatus('请在图上点击任意参考基线位置，自动吸取目标 Y。');
+      });
+      dom.btnBlAutoMean.addEventListener('click', () => { autoFillBaselineMeanY(); renderPlot(); setStatus('已将目标基线设为当前非峰区均值。'); });
+      dom.btnBlSetZero.addEventListener('click', () => { AppState.blTargetY = 0; dom.numBlTargetY.value = '0'; renderPlot(); setStatus('已将目标基线设为 0。'); });
+      dom.selBlModel.addEventListener('change', () => { AppState.blModel = dom.selBlModel.value; renderPlot(); });
+      dom.rngBlStrength.addEventListener('input', () => { AppState.blStrength = Number(dom.rngBlStrength.value) || 85; dom.lblBlStrength.textContent = `${AppState.blStrength}%`; renderPlot(); });
+      dom.selBlProtect.addEventListener('change', () => { AppState.blProtect = dom.selBlProtect.value; dom.blFeatherWrap.style.display = AppState.blProtect === 'lock' ? '' : 'none'; renderPlot(); });
+      dom.rngBlFeather.addEventListener('input', () => { AppState.blFeather = Number(dom.rngBlFeather.value) || 10; dom.lblBlFeather.textContent = String(AppState.blFeather); renderPlot(); });
+      dom.btnBlClearZones.addEventListener('click', () => { AppState.blZones = []; renderBlZoneList(); renderPlot(); });
+      dom.btnApplyBaseline.addEventListener('click', () => {
+        if (Number.isNaN(AppState.blTargetY)) { alert('请先输入或吸取目标基线 Y 值。'); return; }
+        const idxs = AppState.blScope === 'visible'
+          ? AppState.series.map((ser, i) => (ser.visible ? i : -1)).filter(i => i >= 0)
+          : (getActiveSeries() ? [AppState.activeSeriesIdx] : []);
+        if (idxs.length === 0) return;
+        pushHistoryBatch(`基线调平 (${idxs.length}条曲线, 强度${AppState.blStrength}%)`, idxs);
+        for (const i of idxs) {
+          const ser = AppState.series[i];
+          ser.curY = computeBaselineLeveling(ser.curX, ser.curY, AppState.blZones, AppState.blTargetY, AppState.blModel, AppState.blStrength, AppState.blProtect, AppState.blFeather);
+        }
+        setStatus(`已完成 ${idxs.length} 条曲线的基线调平（目标 Y=${formatScientificNice(AppState.blTargetY)}，贴合强度 ${AppState.blStrength}%，已保留各自微起伏）。`);
+        refreshAll();
+      });
+
+      // 误差仿真测试 (v4.5)
+      dom.numSimCount.addEventListener('change', () => { AppState.simCount = Math.max(1, Math.min(20, Math.round(Number(dom.numSimCount.value) || 3))); dom.numSimCount.value = String(AppState.simCount); });
+      dom.numSimPeakRsd.addEventListener('change', () => { AppState.simPeakRsd = Math.max(0.1, Math.min(15, Number(dom.numSimPeakRsd.value) || 2.0)); });
+      dom.numSimShiftX.addEventListener('change', () => { AppState.simShiftX = Math.max(0, Number(dom.numSimShiftX.value) || 0); });
+      dom.numSimBaseNoise.addEventListener('change', () => { AppState.simBaseNoise = Math.max(0.05, Math.min(5, Number(dom.numSimBaseNoise.value) || 0.35)); });
+      dom.btnSimClearZones.addEventListener('click', () => { AppState.simZones = []; renderSimZoneList(); renderPlot(); });
+      dom.btnRunSim.addEventListener('click', () => {
+        const baseS = getActiveSeries();
+        if (!baseS || baseS.curX.length < 3) { alert('请先导入数据并选中基准曲线。'); return; }
+        const cnt = Math.max(1, Math.min(20, Math.round(Number(dom.numSimCount.value) || 3)));
+        AppState.simCount = cnt; dom.numSimCount.value = String(cnt);
+        const peakRsd = Math.max(0.1, Math.min(15, Number(dom.numSimPeakRsd.value) || 2.0));
+        const shiftX = Math.max(0, Number(dom.numSimShiftX.value) || 0);
+        const baseNoise = Math.max(0.05, Math.min(5, Number(dom.numSimBaseNoise.value) || 0.35));
+        const existingSimCnt = AppState.series.filter(ser => ser.isSimulated).length;
+        for (let k = 1; k <= cnt; k++) {
+          const gen = generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseNoise);
+          const simIdx = existingSimCnt + k;
+          AppState.series.push({
+            id: `sim_${Date.now()}_${k}_${Math.random().toString(36).slice(2, 6)}`,
+            name: `${baseS.name}[模拟_${simIdx}]`,
+            xCol: baseS.xCol, yCol: baseS.yCol,
+            color: PALETTE[(AppState.series.length) % PALETTE.length],
+            visible: true, isSimulated: true,
+            origX: new Float64Array(gen.curX), origY: new Float64Array(gen.curY),
+            curX: gen.curX, curY: gen.curY
+          });
+        }
+        setStatus(`已基于「${baseS.name}」生成 ${cnt} 组带 [模拟] 标识的仿真曲线（框选区波动 ${peakRsd}%，基线微伏 ${baseNoise}%）。`);
+        refreshAll();
+      });
+      dom.btnClearSimSeries.addEventListener('click', () => {
+        const before = AppState.series.length;
+        AppState.series = AppState.series.filter(ser => !ser.isSimulated);
+        const removed = before - AppState.series.length;
+        if (removed === 0) { setStatus('当前数据集没有 [模拟] 曲线。'); return; }
+        if (AppState.activeSeriesIdx >= AppState.series.length) AppState.activeSeriesIdx = Math.max(0, AppState.series.length - 1);
+        AppState.peakStats = AppState.peakStats.filter(st => st.seriesIdx < AppState.series.length);
+        AppState.sigmaPoints = AppState.sigmaPoints.filter(p => p.seriesIdx < AppState.series.length);
+        setStatus(`已清空 ${removed} 条 [模拟] 曲线。`);
+        refreshAll();
+      });
 
       // 统计模式选项
       dom.chkStatAllVisible.addEventListener('change', () => { AppState.statAllVisible = dom.chkStatAllVisible.checked; });
