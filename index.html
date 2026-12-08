@@ -360,7 +360,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v5.1</span>
+        <span class="ver">v5.1.1</span>
       </div>
 
       <div class="toolbar-group">
@@ -702,7 +702,7 @@
         <!-- 统计模式参数 -->
         <div class="panel-section stat-theme" id="panelStatOpts" style="display:none;">
           <div class="panel-title" style="color:var(--stat-color);"><span>寻峰统计设置</span></div>
-          <div class="field-row"><label for="txtPeakGroupName">峰组名称</label><input type="text" id="txtPeakGroupName" placeholder="自动: 峰1" /></div>
+          <div class="field-row"><label for="txtPeakGroupName">峰组名称</label><input type="text" id="txtPeakGroupName" placeholder="自动: 峰1" autocomplete="off" /></div>
           <label class="checkbox-row"><input type="checkbox" id="chkStatAllVisible" checked /><span>框选时同时统计所有可见曲线</span></label>
           <label class="checkbox-row"><input type="checkbox" id="chkShowPeakMarkers" checked /><span>在图中标注统计峰点</span></label>
           <div class="field-row" style="margin-top:8px;">
@@ -821,7 +821,7 @@
         <div class="panel-section calc-theme" id="panelCalcErrBar" style="display:none;">
           <div class="panel-title" style="color:var(--calc-color);"><span>误差棒计算（Origin 绘图格式）</span></div>
           <div style="display:flex; flex-direction:column; gap:5px;">
-            <button class="btn btn-sm btn-calc" id="btnErrImportByGroup" style="width:100%;justify-content:center;" title="将当前峰统计按「峰组名」汇总为对应条件行">从峰统计导入（按峰组归类）</button>
+            <button class="btn btn-sm btn-calc" id="btnErrImportByGroup" style="width:100%;justify-content:center;" title="自动识别曲线名称中的条件/浓度（去除[模拟_k]、-1/_1/平行1等后缀），将各条件下的平行峰值分别归类汇总">从峰统计导入（自动按条件归类）</button>
             <button class="btn btn-sm" id="btnErrAppendAsRow" style="width:100%;justify-content:center;" title="把当前全部峰统计峰值作为同一条件的平行样本追加为 1 行">追加当前峰统计为 1 行条件</button>
             <button class="btn btn-sm" id="btnPasteErrBarData" style="width:100%;justify-content:center;">粘贴平行数据（每行: 条件 平行1 平行2...）</button>
           </div>
@@ -2998,6 +2998,14 @@
       ctx.fillText('Peak Response Y', 0, 0); ctx.restore();
     }
 
+    /** 从曲线名称提取条件/浓度基准名（自动剥离 [模拟_k]、-1、_1、#1、(1)、平行1、rep1 等平行后缀） */
+    function extractConditionNameFromSeries(name) {
+      let s = String(name || '').trim();
+      s = s.replace(/\[模拟[_\-\s]*\d+\]$/i, '').trim();
+      s = s.replace(/(?:[_\-\s#]+(?:平行|rep|run|trial|test)?\s*\d+|\(\d+\)|（\d+）)$/i, '').trim();
+      return s || String(name || '').trim();
+    }
+
     function computeErrBarRowStats(values, scale = AppState.errBarScale) {
       const k = Number(scale) || 1;
       const valid = (values || []).map(v => Number(v) * k).filter(v => Number.isFinite(v));
@@ -4081,11 +4089,11 @@
         const tds = [`<td class="td-idx">${idx + 1}</td>`];
         // 条件/X 可编辑
         tds.push(`<td style="text-align:left;"><input type="text" value="${String(row.label).replace(/"/g, '&quot;')}" data-err-label="${row.uid}" style="width:74px;padding:2px 4px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;" /></td>`);
-        // 各平行峰值（按换算后显示，修改时换算回原值）
+        // 各平行峰值（用科学计数法/精简数字完整显示，支持直接编辑）
         for (let k = 0; k < maxRep; k++) {
           const rawV = row.values && k < row.values.length ? Number(row.values[k]) * (Number(AppState.errBarScale) || 1) : NaN;
-          const disp = Number.isFinite(rawV) ? Number(rawV.toPrecision(6)) : '';
-          tds.push(`<td><input type="number" step="any" value="${disp}" data-err-val="${row.uid}" data-err-k="${k}" style="width:76px;padding:2px 4px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;font-family:Consolas,monospace;" /></td>`);
+          const disp = Number.isFinite(rawV) ? formatScientificNice(rawV) : '';
+          tds.push(`<td><input type="text" value="${disp}" data-err-val="${row.uid}" data-err-k="${k}" style="width:86px;padding:2px 4px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;font-family:Consolas,monospace;text-align:right;" /></td>`);
         }
         tds.push(`<td>${st.n}</td>`);
         tds.push(`<td style="font-weight:600;color:#1d4ed8;">${Number.isFinite(st.mean) ? formatScientificNice(st.mean) : '--'}</td>`);
@@ -5088,23 +5096,26 @@
       // 右侧 4 标签切换与快捷复制
       [dom.tabDataTable, dom.tabStatTable, dom.tabSigmaTable, dom.tabLodTable, dom.tabErrBarTable].forEach(t => t.addEventListener('click', () => switchRightTab(t.dataset.rtab)));
 
-      // 误差棒计算面板与表格事件 (v5.1)
+      // 误差棒计算面板与表格事件 (v5.1.1 自动按曲线条件名归类平行组)
       dom.btnErrImportByGroup.addEventListener('click', () => {
         const sorted = getSortedPeakStats();
         if (sorted.length === 0) { alert('峰统计表为空：请先在「统计模式 → 框选寻峰」中框选各组曲线的峰值。'); return; }
+        const distinctPeakGroups = new Set(sorted.map(st => st.groupName || `峰${st.groupOrder}`));
+        const multiPeakGroup = distinctPeakGroups.size > 1;
         const groups = new Map();
         for (const st of sorted) {
-          const key = st.groupName || `峰${st.groupOrder}`;
+          const ser = AppState.series[st.seriesIdx];
+          const cond = ser ? extractConditionNameFromSeries(ser.name) : (st.groupName || `峰${st.groupOrder}`);
+          const key = multiPeakGroup ? `${cond} (${st.groupName || `峰${st.groupOrder}`})` : cond;
           if (!groups.has(key)) groups.set(key, []);
           groups.get(key).push(st.yVal);
         }
-        let added = 0;
+        AppState.errBarRows = [];
         for (const [label, vals] of groups.entries()) {
-          AppState.errBarRows.push({ uid: AppState.errBarUidCounter++, label, values: vals, source: '峰统计按组' });
-          added++;
+          AppState.errBarRows.push({ uid: AppState.errBarUidCounter++, label, values: vals, source: '峰统计自动归类' });
         }
         switchRightTab('errbar');
-        setStatus(`已从峰统计按峰组导入 ${added} 组条件至误差棒表，并实时计算 Mean ± SD。`);
+        setStatus(`已自动归类导入 ${AppState.errBarRows.length} 组条件至误差棒表（共 ${sorted.length} 个峰值），并实时计算 Mean ± SD。`);
         refreshAll();
       });
       dom.btnErrAppendAsRow.addEventListener('click', () => {
