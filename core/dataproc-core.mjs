@@ -530,12 +530,10 @@ export function generateSyntheticCurveData(xArr, yArr, zones = [], peakRsdPct = 
   const ySpan = Math.max(yMax - yMin, 1e-12);
   const shapeAmt = Math.max(0, Math.min(15, Number(opts?.peakShapePct ?? 3.0))) / 100;
   const zList = Array.isArray(zones) ? zones : [];
-  const zoneRanges = [];
 
   for (const z of zList) {
     const { idxStart, idxEnd } = findIndexRangeByX(outX, z.xMin, z.xMax);
     if (idxStart < 0 || idxEnd <= idxStart + 1) continue;
-    zoneRanges.push({ idxStart, idxEnd });
     const len = idxEnd - idxStart + 1, y0 = outY[idxStart], y1 = outY[idxEnd], x0 = outX[idxStart], dxSpan = (outX[idxEnd] - x0) || 1;
     const tGrid = new Float64Array(len), rel = new Float64Array(len);
     let kPeak = Math.floor(len / 2), peakAbs = -1;
@@ -595,18 +593,6 @@ export function generateSyntheticCurveData(xArr, yArr, zones = [], peakRsdPct = 
 
   const sepPct = Math.max(0, Math.min(5, Number(baseNoisePct) || 0));
   if (sepPct > 0) {
-    const outMask = new Float64Array(n); outMask.fill(1);
-    if (zoneRanges.length > 0) {
-      const pad = Math.max(3, Math.min(18, Math.round(n * 0.03)));
-      for (const { idxStart, idxEnd } of zoneRanges) {
-        for (let i = idxStart; i <= idxEnd; i++) outMask[i] = 0;
-        for (let d = 1; d <= pad; d++) {
-          const w = smooth3(d / pad);
-          if (idxStart - d >= 0) outMask[idxStart - d] = Math.min(outMask[idxStart - d], w);
-          if (idxEnd + d < n) outMask[idxEnd + d] = Math.min(outMask[idxEnd + d], w);
-        }
-      }
-    }
     const refSpan = (Number.isFinite(opts?.refSpan) && opts.refSpan > 1e-12) ? opts.refSpan : ySpan;
     const maxBand = refSpan * (sepPct / 100);
     const slotCount = Number(opts?.slotCount) || 0, slotIndex = Number(opts?.slotIndex);
@@ -618,10 +604,10 @@ export function generateSyntheticCurveData(xArr, yArr, zones = [], peakRsdPct = 
     const f1 = 1.1 + Math.random() * 0.45, f2 = 2.1 + Math.random() * 0.65;
     const ph1 = Math.random() * Math.PI * 2, ph2 = Math.random() * Math.PI * 2;
     for (let i = 0; i < n; i++) {
-      if (Number.isNaN(outY[i]) || outMask[i] <= 1e-6) continue;
+      if (Number.isNaN(outY[i])) continue;
       const u = i / Math.max(1, n - 1);
       const rawOff = dcOff + slope * (u - 0.5) + bend1 * Math.sin(Math.PI * f1 * u + ph1) + bend2 * Math.cos(Math.PI * f2 * u + ph2);
-      outY[i] += maxBand * Math.tanh(rawOff) * outMask[i];
+      outY[i] += maxBand * Math.tanh(rawOff);
     }
   }
   return { curX: outX, curY: outY };

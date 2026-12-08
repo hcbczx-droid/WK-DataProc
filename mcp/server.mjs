@@ -73,7 +73,7 @@ const TOOLS = [
         series: { description: 'Base series selector ("real", name, or array)' },
         count: { type: 'number', description: 'Curves per base series (1-20)' },
         overwrite: { type: 'boolean', description: 'Overwrite existing [模拟] curves of selected base series only' },
-        peakRsdPct: { type: 'number' }, shiftXMax: { type: 'number' }, peakShapePct: { type: 'number', description: 'Peak shape variation 0-15% (default 3.0)' }, baseSepPct: { type: 'number', description: 'Out-of-zone bounded baseline separation 0-5% (default 0.8)' }, baseNoisePct: { type: 'number', description: 'Alias for baseSepPct' },
+        peakRsdPct: { type: 'number' }, shiftXMax: { type: 'number' }, peakShapePct: { type: 'number', description: 'Peak shape variation 0-15% (default 3.0)' }, baseSepPct: { type: 'number', description: 'Continuous bounded low-frequency baseline separation 0-5% (default 0.8)' }, baseNoisePct: { type: 'number', description: 'Alias for baseSepPct' },
         zones: { type: 'array', items: { type: 'object', properties: { xMin: { type: 'number' }, xMax: { type: 'number' } } } }
       }
     }
