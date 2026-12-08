@@ -360,7 +360,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v5.1.1</span>
+        <span class="ver">v5.2</span>
       </div>
 
       <div class="toolbar-group">
@@ -734,8 +734,9 @@
             <div id="simZoneList" style="max-height:84px;overflow-y:auto;display:flex;flex-direction:column;gap:3px;"></div>
           </div>
           <div class="field-row" style="margin-top:8px;gap:4px;">
-            <button class="btn btn-sm btn-stat" id="btnRunSim" style="flex:1;justify-content:center;">生成 [模拟] 曲线</button>
-            <button class="btn btn-sm btn-danger" id="btnClearSimSeries" title="删除当前数据集全部带[模拟]标识的曲线">清模拟</button>
+            <button class="btn btn-sm btn-stat" id="btnRunSim" style="flex:1;justify-content:center;" title="为勾选的基准曲线追加生成新的[模拟]曲线">新增生成</button>
+            <button class="btn btn-sm btn-primary" id="btnResimSelected" style="flex:1;justify-content:center;" title="仅覆盖重算所选基准曲线的[模拟]曲线，其他曲线不变并自动级联更新峰统计/σ/LOD/误差棒">覆盖重算所选</button>
+            <button class="btn btn-sm btn-danger" id="btnClearSimSeries" title="删除当前数据集全部带[模拟]标识的曲线">清空</button>
           </div>
         </div>
 
@@ -1303,21 +1304,59 @@
       });
     }
 
-    /** 曲线编辑后自动同步峰统计与 σ 空白点坐标，防止旧快照过期 */
+    /** 底层全链路级联同步：曲线变动后自动更新 ①峰统计(重寻峰顶) → ②空白σ点 → ③LOD校准表 → ④误差棒表 */
     function syncStatsWithCurves() {
+      const statByUid = new Map();
       for (const st of AppState.peakStats) {
         const s = AppState.series[st.seriesIdx];
-        if (!s || st.rowIdx < 0 || st.rowIdx >= s.curX.length) continue;
+        if (!s || !s.curX || s.curX.length === 0) continue;
+        if (Number.isFinite(st.xMinSel) && Number.isFinite(st.xMaxSel)) {
+          let bestRow = -1, bestY = -Infinity;
+          for (let i = 0; i < s.curX.length; i++) {
+            if (s.curX[i] >= st.xMinSel && s.curX[i] <= st.xMaxSel && !Number.isNaN(s.curY[i]) && s.curY[i] > bestY) {
+              bestY = s.curY[i]; bestRow = i;
+            }
+          }
+          if (bestRow >= 0) st.rowIdx = bestRow;
+        }
+        if (st.rowIdx < 0 || st.rowIdx >= s.curX.length) continue;
         st.xVal = s.curX[st.rowIdx]; st.yVal = s.curY[st.rowIdx];
         st.xStr = getFormattedSeriesVal(s, st.rowIdx, 'x');
         st.yStr = getFormattedSeriesVal(s, st.rowIdx, 'y');
+        statByUid.set(st.uid, st);
       }
       for (const p of AppState.sigmaPoints) {
         const s = AppState.series[p.seriesIdx];
-        if (!s || p.rowIdx < 0 || p.rowIdx >= s.curX.length) continue;
+        if (!s || !s.curX || s.curX.length === 0) continue;
+        if (Number.isFinite(p.xMinSel) && Number.isFinite(p.xMaxSel)) {
+          let bestRow = -1, bestY = -Infinity;
+          for (let i = 0; i < s.curX.length; i++) {
+            if (s.curX[i] >= p.xMinSel && s.curX[i] <= p.xMaxSel && !Number.isNaN(s.curY[i]) && s.curY[i] > bestY) {
+              bestY = s.curY[i]; bestRow = i;
+            }
+          }
+          if (bestRow >= 0) p.rowIdx = bestRow;
+        }
+        if (p.rowIdx < 0 || p.rowIdx >= s.curX.length) continue;
         p.xVal = s.curX[p.rowIdx]; p.yVal = s.curY[p.rowIdx];
         p.xStr = getFormattedSeriesVal(s, p.rowIdx, 'x');
         p.yStr = getFormattedSeriesVal(s, p.rowIdx, 'y');
+      }
+      // 级联更新 LOD 校准表（凡由峰统计导入的行自动同步最新峰高）
+      for (const row of AppState.lodRows) {
+        if (row.statUid && statByUid.has(row.statUid)) {
+          const st = statByUid.get(row.statUid);
+          row.yVal = st.yVal; row.yStr = st.yStr;
+        }
+      }
+      // 级联更新误差棒汇总表（凡由峰统计导入的平行格自动同步最新峰高）
+      for (const row of AppState.errBarRows) {
+        if (Array.isArray(row.statUids)) {
+          for (let k = 0; k < row.statUids.length; k++) {
+            const uid = row.statUids[k];
+            if (uid && statByUid.has(uid)) row.values[k] = statByUid.get(uid).yVal;
+          }
+        }
       }
     }
 
@@ -1349,7 +1388,7 @@
     function serializeProjectObject() {
       saveCurrentDatasetState();
       const serializeSeries = list => (list || []).map(s => ({
-        id: s.id, name: s.name, xCol: s.xCol, yCol: s.yCol, color: s.color, visible: s.visible, isSimulated: Boolean(s.isSimulated),
+        id: s.id, name: s.name, xCol: s.xCol, yCol: s.yCol, color: s.color, visible: s.visible, isSimulated: Boolean(s.isSimulated), simBaseId: s.simBaseId || '',
         origX: Array.from(s.origX || []), origY: Array.from(s.origY || []),
         curX: Array.from(s.curX || []), curY: Array.from(s.curY || [])
       }));
@@ -2838,13 +2877,17 @@
     function getSortedPeakStats() {
       return [...AppState.peakStats].sort((a, b) => (a.groupOrder - b.groupOrder) || (a.seriesIdx - b.seriesIdx) || (a.uid - b.uid));
     }
-    function addOrUpdateStatRecord(seriesIdx, rowIdx, groupName, groupOrder) {
+    function addOrUpdateStatRecord(seriesIdx, rowIdx, groupName, groupOrder, xRange = null) {
       const s = AppState.series[seriesIdx]; if (!s || rowIdx < 0 || rowIdx >= s.curX.length) return;
-      AppState.peakStats.push({
+      const rec = {
         uid: AppState.peakUidCounter++, groupName, groupOrder, seriesIdx, rowIdx,
         xVal: s.curX[rowIdx], yVal: s.curY[rowIdx],
         xStr: getFormattedSeriesVal(s, rowIdx, 'x'), yStr: getFormattedSeriesVal(s, rowIdx, 'y')
-      });
+      };
+      if (xRange && Number.isFinite(xRange.xMinSel) && Number.isFinite(xRange.xMaxSel)) {
+        rec.xMinSel = xRange.xMinSel; rec.xMaxSel = xRange.xMaxSel;
+      }
+      AppState.peakStats.push(rec);
     }
 
     /* =========================================================================
@@ -3737,7 +3780,7 @@
             if (AppState.statAllVisible ? !ser.visible : sIdx !== AppState.activeSeriesIdx) return;
             let bestRow = -1, bestY = -Infinity;
             for (let i = 0; i < ser.curX.length; i++) if (ser.curX[i] >= xMinSel && ser.curX[i] <= xMaxSel && !Number.isNaN(ser.curY[i]) && ser.curY[i] > bestY) { bestY = ser.curY[i]; bestRow = i; }
-            if (bestRow >= 0) { addOrUpdateStatRecord(sIdx, bestRow, gName, gOrder); foundCnt++; }
+            if (bestRow >= 0) { addOrUpdateStatRecord(sIdx, bestRow, gName, gOrder, { xMinSel, xMaxSel }); foundCnt++; }
           });
           if (foundCnt > 0) { dom.txtPeakGroupName.value = ''; switchRightTab('stats'); setStatus(`已统计到 ${foundCnt} 条曲线的最高峰（按数据表顺序记录）。`); }
           refreshAll();
@@ -3753,6 +3796,7 @@
             if (bestRow >= 0) {
               AppState.sigmaPoints.push({
                 uid: AppState.sigmaUidCounter++, seriesIdx: sIdx, seriesName: ser.name, rowIdx: bestRow,
+                xMinSel, xMaxSel,
                 xVal: ser.curX[bestRow], yVal: ser.curY[bestRow],
                 xStr: getFormattedSeriesVal(ser, bestRow, 'x'), yStr: getFormattedSeriesVal(ser, bestRow, 'y')
               });
@@ -3908,7 +3952,7 @@
       panelBrushOpts: document.getElementById('panelBrushOpts'), rngBrushRadius: document.getElementById('rngBrushRadius'), lblBrushRadius: document.getElementById('lblBrushRadius'), selBrushKernel: document.getElementById('selBrushKernel'),
       panelBaselineOpts: document.getElementById('panelBaselineOpts'), selBlScope: document.getElementById('selBlScope'), numBlTargetY: document.getElementById('numBlTargetY'), btnBlPickY: document.getElementById('btnBlPickY'), btnBlAutoMean: document.getElementById('btnBlAutoMean'), btnBlSetZero: document.getElementById('btnBlSetZero'), selBlModel: document.getElementById('selBlModel'), rngBlStrength: document.getElementById('rngBlStrength'), lblBlStrength: document.getElementById('lblBlStrength'), selBlProtect: document.getElementById('selBlProtect'), blFeatherWrap: document.getElementById('blFeatherWrap'), rngBlFeather: document.getElementById('rngBlFeather'), lblBlFeather: document.getElementById('lblBlFeather'), btnBlClearZones: document.getElementById('btnBlClearZones'), blZoneList: document.getElementById('blZoneList'), btnApplyBaseline: document.getElementById('btnApplyBaseline'),
       panelStatOpts: document.getElementById('panelStatOpts'), txtPeakGroupName: document.getElementById('txtPeakGroupName'), chkStatAllVisible: document.getElementById('chkStatAllVisible'), chkShowPeakMarkers: document.getElementById('chkShowPeakMarkers'), btnClearAllStats: document.getElementById('btnClearAllStats'),
-      panelStatSimOpts: document.getElementById('panelStatSimOpts'), btnSimSelectAll: document.getElementById('btnSimSelectAll'), btnSimSelectActive: document.getElementById('btnSimSelectActive'), simSourceList: document.getElementById('simSourceList'), numSimCount: document.getElementById('numSimCount'), numSimPeakRsd: document.getElementById('numSimPeakRsd'), numSimShiftX: document.getElementById('numSimShiftX'), numSimBaseNoise: document.getElementById('numSimBaseNoise'), btnSimClearZones: document.getElementById('btnSimClearZones'), simZoneList: document.getElementById('simZoneList'), btnRunSim: document.getElementById('btnRunSim'), btnClearSimSeries: document.getElementById('btnClearSimSeries'),
+      panelStatSimOpts: document.getElementById('panelStatSimOpts'), btnSimSelectAll: document.getElementById('btnSimSelectAll'), btnSimSelectActive: document.getElementById('btnSimSelectActive'), simSourceList: document.getElementById('simSourceList'), numSimCount: document.getElementById('numSimCount'), numSimPeakRsd: document.getElementById('numSimPeakRsd'), numSimShiftX: document.getElementById('numSimShiftX'), numSimBaseNoise: document.getElementById('numSimBaseNoise'), btnSimClearZones: document.getElementById('btnSimClearZones'), simZoneList: document.getElementById('simZoneList'), btnRunSim: document.getElementById('btnRunSim'), btnResimSelected: document.getElementById('btnResimSelected'), btnClearSimSeries: document.getElementById('btnClearSimSeries'),
 
       panelCalcSigma: document.getElementById('panelCalcSigma'), selSigmaPickMode: document.getElementById('selSigmaPickMode'), txtSigmaUnit: document.getElementById('txtSigmaUnit'),
       sigmaLiveCard: document.getElementById('sigmaLiveCard'), btnSaveSigma: document.getElementById('btnSaveSigma'), btnClearSigmaPts: document.getElementById('btnClearSigmaPts'),
@@ -3988,8 +4032,11 @@
         const isAct = idx === AppState.activeSeriesIdx, modCnt = countSeriesModified(s), addedPts = s.curX.length - s.origX.length;
         const badgeText = addedPts > 0 ? `改${modCnt}/+${addedPts}点` : `改${modCnt}`;
         const div = document.createElement('div'); div.className = 'series-item' + (isAct ? ' active' : '');
-        div.innerHTML = `<input type="checkbox" ${s.visible ? 'checked' : ''} title="显隐" /><span class="series-swatch" style="background:${s.color};"></span><span class="series-name" title="${s.name}">${s.name}</span>${modCnt > 0 ? `<span class="series-badge">${badgeText}</span>` : ''}`;
+        const resimBtnHtml = s.isSimulated ? `<button class="btn btn-xs" data-resim-one="${idx}" title="原地重算此条模拟曲线并自动更新关联表" style="padding:1px 5px;font-size:10px;">重算</button>` : '';
+        div.innerHTML = `<input type="checkbox" ${s.visible ? 'checked' : ''} title="显隐" /><span class="series-swatch" style="background:${s.color};"></span><span class="series-name" title="${s.name}">${s.name}</span>${modCnt > 0 ? `<span class="series-badge">${badgeText}</span>` : ''}${resimBtnHtml}`;
         div.querySelector('input').addEventListener('click', e => { e.stopPropagation(); s.visible = e.target.checked; renderPlot(); });
+        const rb = div.querySelector('[data-resim-one]');
+        if (rb) rb.addEventListener('click', e => { e.stopPropagation(); if (window.resimulateSingleSeries) window.resimulateSingleSeries(idx); });
         div.addEventListener('click', () => { AppState.activeSeriesIdx = idx; s.visible = true; AppState.peakSelection = null; AppState.moveSelection = null; AppState.movePickingRefY = false; updatePeakShiftControls(); updateMoveControls(); setStatus(`已切换目标曲线：${s.name}`); refreshAll(); });
         dom.seriesList.appendChild(div);
       });
@@ -4960,7 +5007,7 @@
               name: `${baseS.name}[模拟_${simIdx}]`,
               xCol: baseS.xCol, yCol: baseS.yCol,
               color: PALETTE[(AppState.series.length) % PALETTE.length],
-              visible: true, isSimulated: true,
+              visible: true, isSimulated: true, simBaseId: baseS.id,
               origX: new Float64Array(gen.curX), origY: new Float64Array(gen.curY),
               curX: gen.curX, curY: gen.curY
             });
@@ -4968,6 +5015,77 @@
           }
         }
         setStatus(`已基于 ${targets.length} 条基准曲线共生成 ${totalAdded} 条 [模拟] 曲线（每组 ${cnt} 条）。`);
+        refreshAll();
+      });
+      function findBaseSeriesForSim(simS) {
+        if (!simS) return null;
+        if (simS.simBaseId) {
+          const byId = AppState.series.find(ser => ser.id === simS.simBaseId && !ser.isSimulated);
+          if (byId) return byId;
+        }
+        const baseName = extractConditionNameFromSeries(simS.name);
+        return AppState.series.find(ser => !ser.isSimulated && ser.name === baseName) || null;
+      }
+      function resimulateSingleSeries(seriesIdx) {
+        const simS = AppState.series[seriesIdx];
+        if (!simS || !simS.isSimulated) return;
+        const baseS = findBaseSeriesForSim(simS);
+        if (!baseS) { alert(`未找到「${simS.name}」对应的原始基准曲线。`); return; }
+        const peakRsd = Math.max(0.1, Math.min(15, Number(dom.numSimPeakRsd.value) || 2.0));
+        const shiftX = Math.max(0, Number(dom.numSimShiftX.value) || 0);
+        const baseNoise = Math.max(0.05, Math.min(5, Number(dom.numSimBaseNoise.value) || 0.35));
+        pushHistory(`原地重算 ${simS.name}`, seriesIdx);
+        const gen = generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseNoise);
+        simS.curX = gen.curX; simS.curY = gen.curY;
+        setStatus(`已原地重算「${simS.name}」，并自动级联更新峰统计、σ、LOD 与误差棒。`);
+        refreshAll();
+      }
+      window.resimulateSingleSeries = resimulateSingleSeries;
+      dom.btnResimSelected.addEventListener('click', () => {
+        const targets = AppState.series.filter(ser => !ser.isSimulated && AppState.simSelectedIds.has(ser.id));
+        if (targets.length === 0) { alert('请至少勾选 1 条需要重新模拟的基准曲线。'); return; }
+        const cnt = Math.max(1, Math.min(20, Math.round(Number(dom.numSimCount.value) || 3)));
+        const peakRsd = Math.max(0.1, Math.min(15, Number(dom.numSimPeakRsd.value) || 2.0));
+        const shiftX = Math.max(0, Number(dom.numSimShiftX.value) || 0);
+        const baseNoise = Math.max(0.05, Math.min(5, Number(dom.numSimBaseNoise.value) || 0.35));
+
+        const replaceIdxs = [];
+        for (const baseS of targets) {
+          AppState.series.forEach((ser, i) => {
+            if (ser.isSimulated && (ser.simBaseId === baseS.id || ser.name.startsWith(`${baseS.name}[模拟_`))) replaceIdxs.push({ idx: i, baseS });
+          });
+        }
+        if (replaceIdxs.length > 0) pushHistoryBatch(`覆盖重算 ${replaceIdxs.length} 条 [模拟] 曲线`, replaceIdxs.map(o => o.idx));
+
+        let updatedCnt = 0, createdCnt = 0;
+        for (const baseS of targets) {
+          const matched = [];
+          AppState.series.forEach((ser, i) => {
+            if (ser.isSimulated && (ser.simBaseId === baseS.id || ser.name.startsWith(`${baseS.name}[模拟_`))) matched.push(i);
+          });
+          if (matched.length > 0) {
+            for (const idx of matched) {
+              const gen = generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseNoise);
+              AppState.series[idx].curX = gen.curX; AppState.series[idx].curY = gen.curY; AppState.series[idx].simBaseId = baseS.id;
+              updatedCnt++;
+            }
+          } else {
+            for (let k = 1; k <= cnt; k++) {
+              const gen = generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseNoise);
+              AppState.series.push({
+                id: `sim_${Date.now()}_${createdCnt}_${Math.random().toString(36).slice(2, 6)}`,
+                name: `${baseS.name}[模拟_${k}]`,
+                xCol: baseS.xCol, yCol: baseS.yCol,
+                color: PALETTE[(AppState.series.length) % PALETTE.length],
+                visible: true, isSimulated: true, simBaseId: baseS.id,
+                origX: new Float64Array(gen.curX), origY: new Float64Array(gen.curY),
+                curX: gen.curX, curY: gen.curY
+              });
+              createdCnt++;
+            }
+          }
+        }
+        setStatus(`已定向重算 ${updatedCnt} 条${createdCnt > 0 ? `、新增 ${createdCnt} 条` : ''} [模拟] 曲线（其他曲线保持不变），下游峰统计/σ/LOD/误差棒已自动级联更新。`);
         refreshAll();
       });
       dom.btnClearSimSeries.addEventListener('click', () => {
@@ -5031,7 +5149,7 @@
           // 尝试从曲线名中自动提取数字作为预填浓度（如 "1uM" -> 1）
           const m = sName.match(/([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/);
           const guessC = m ? Number(m[1]) : NaN;
-          return { uid: AppState.lodUidCounter++, enabled: true, conc: guessC, yVal: st.yVal, yStr: st.yStr, source: `${st.groupName}-${sName}` };
+          return { uid: AppState.lodUidCounter++, enabled: true, conc: guessC, yVal: st.yVal, yStr: st.yStr, statUid: st.uid, source: `${st.groupName}-${sName}` };
         });
         switchRightTab('lod'); setStatus(`已从峰统计表导入 ${AppState.lodRows.length} 条峰值数据，请核对/填写浓度 C。`); refreshAll();
       });
@@ -5107,15 +5225,16 @@
           const ser = AppState.series[st.seriesIdx];
           const cond = ser ? extractConditionNameFromSeries(ser.name) : (st.groupName || `峰${st.groupOrder}`);
           const key = multiPeakGroup ? `${cond} (${st.groupName || `峰${st.groupOrder}`})` : cond;
-          if (!groups.has(key)) groups.set(key, []);
-          groups.get(key).push(st.yVal);
+          if (!groups.has(key)) groups.set(key, { vals: [], uids: [] });
+          groups.get(key).vals.push(st.yVal);
+          groups.get(key).uids.push(st.uid);
         }
         AppState.errBarRows = [];
-        for (const [label, vals] of groups.entries()) {
-          AppState.errBarRows.push({ uid: AppState.errBarUidCounter++, label, values: vals, source: '峰统计自动归类' });
+        for (const [label, g] of groups.entries()) {
+          AppState.errBarRows.push({ uid: AppState.errBarUidCounter++, label, values: g.vals, statUids: g.uids, source: '峰统计自动归类' });
         }
         switchRightTab('errbar');
-        setStatus(`已自动归类导入 ${AppState.errBarRows.length} 组条件至误差棒表（共 ${sorted.length} 个峰值），并实时计算 Mean ± SD。`);
+        setStatus(`已自动归类导入 ${AppState.errBarRows.length} 组条件至误差棒表（共 ${sorted.length} 个峰值），曲线变动时将自动联动更新。`);
         refreshAll();
       });
       dom.btnErrAppendAsRow.addEventListener('click', () => {
@@ -5125,9 +5244,9 @@
         const defName = (curDs && curDs.name) ? curDs.name : `条件${AppState.errBarRows.length + 1}`;
         const label = prompt(`将当前 ${sorted.length} 个寻峰结果作为同一条件的平行样本，请输入该条件/浓度名称：`, defName);
         if (!label || !label.trim()) return;
-        AppState.errBarRows.push({ uid: AppState.errBarUidCounter++, label: label.trim(), values: sorted.map(st => st.yVal), source: '峰统计追加' });
+        AppState.errBarRows.push({ uid: AppState.errBarUidCounter++, label: label.trim(), values: sorted.map(st => st.yVal), statUids: sorted.map(st => st.uid), source: '峰统计追加' });
         switchRightTab('errbar');
-        setStatus(`已将 ${sorted.length} 个平行峰值追加为条件「${label.trim()}」。`);
+        setStatus(`已将 ${sorted.length} 个平行峰值追加为条件「${label.trim()}」（已绑定自动联动更新）。`);
         refreshAll();
       });
       dom.btnPasteErrBarData.addEventListener('click', () => {
@@ -5177,6 +5296,7 @@
             const v = e.target.value.trim() === '' ? NaN : Number(e.target.value) / (Number(AppState.errBarScale) || 1);
             while (row.values.length <= k) row.values.push(NaN);
             row.values[k] = v;
+            if (Array.isArray(row.statUids)) row.statUids[k] = null;
             renderErrBarLiveCard(); renderErrBarTable(); renderPlot();
           }
         }
