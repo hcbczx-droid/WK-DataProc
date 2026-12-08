@@ -360,7 +360,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v5.0.4</span>
+        <span class="ver">v5.1</span>
       </div>
 
       <div class="toolbar-group">
@@ -499,6 +499,7 @@
           <div id="calcModesGrid" class="mode-grid" style="display:none;">
             <button class="btn mode-btn" data-mode="calc_sigma">计算 σ</button>
             <button class="btn mode-btn" data-mode="calc_lod">LOD 计算</button>
+            <button class="btn mode-btn" data-mode="calc_errbar" style="grid-column:span 2;">误差棒计算 (Mean ± SD)</button>
           </div>
 
           <div class="hint-box" id="modeHint"></div>
@@ -711,7 +712,17 @@
 
         <div class="panel-section stat-theme" id="panelStatSimOpts" style="display:none;">
           <div class="panel-title" style="color:var(--stat-color);"><span>误差仿真测试</span></div>
-          <div class="field-row"><label for="numSimCount">仿真组数 (1~20)</label><input type="number" id="numSimCount" min="1" max="20" value="3" /></div>
+          <div style="margin-bottom:6px;padding-bottom:6px;border-bottom:1px dashed var(--border);">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:#475569;margin-bottom:4px;">
+              <span>选择基准曲线（可多选）</span>
+              <span style="display:flex;gap:3px;">
+                <button class="btn btn-xs" id="btnSimSelectAll">全选</button>
+                <button class="btn btn-xs" id="btnSimSelectActive">仅当前</button>
+              </span>
+            </div>
+            <div id="simSourceList" style="max-height:90px;overflow-y:auto;display:flex;flex-direction:column;gap:2px;background:#f8fafc;border:1px solid var(--border);border-radius:6px;padding:4px 6px;"></div>
+          </div>
+          <div class="field-row"><label for="numSimCount">每组生成数 (1~20)</label><input type="number" id="numSimCount" min="1" max="20" value="3" /></div>
           <div class="field-row"><label for="numSimPeakRsd">框选区波动 (%)</label><input type="number" id="numSimPeakRsd" min="0.1" max="15" step="0.1" value="2.0" /></div>
           <div class="field-row"><label for="numSimShiftX">峰位微漂 (ΔX)</label><input type="number" id="numSimShiftX" min="0" step="any" value="0" /></div>
           <div class="field-row"><label for="numSimBaseNoise">基线微伏 (%)</label><input type="number" id="numSimBaseNoise" min="0.05" max="5" step="0.05" value="0.35" /></div>
@@ -806,6 +817,37 @@
           <div class="series-list" id="savedLodList" style="max-height:130px;"></div>
         </div>
 
+        <!-- 计算模式：误差棒计算面板 (v5.1) -->
+        <div class="panel-section calc-theme" id="panelCalcErrBar" style="display:none;">
+          <div class="panel-title" style="color:var(--calc-color);"><span>误差棒计算（Origin 绘图格式）</span></div>
+          <div style="display:flex; flex-direction:column; gap:5px;">
+            <button class="btn btn-sm btn-calc" id="btnErrImportByGroup" style="width:100%;justify-content:center;" title="将当前峰统计按「峰组名」汇总为对应条件行">从峰统计导入（按峰组归类）</button>
+            <button class="btn btn-sm" id="btnErrAppendAsRow" style="width:100%;justify-content:center;" title="把当前全部峰统计峰值作为同一条件的平行样本追加为 1 行">追加当前峰统计为 1 行条件</button>
+            <button class="btn btn-sm" id="btnPasteErrBarData" style="width:100%;justify-content:center;">粘贴平行数据（每行: 条件 平行1 平行2...）</button>
+          </div>
+          <div class="field-row" style="margin-top:8px;">
+            <label for="selErrScale">Y 值换算</label>
+            <select id="selErrScale">
+              <option value="1">原值 (×1)</option>
+              <option value="1e6">A → μA (×10⁶)</option>
+              <option value="1e3">A → mA (×10³)</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <label for="txtErrYUnit">Y 轴单位</label>
+            <input type="text" id="txtErrYUnit" value="A" placeholder="如 μA / A" />
+          </div>
+          <div class="metric-card" id="errBarLiveCard">
+            <div>条件组数: <strong>0</strong></div>
+            <div>样本标准偏差公式: <code>STDEV.S (n-1)</code></div>
+            <div>提示: 右侧「误差棒」表含全部原始平行值与计算结果</div>
+          </div>
+          <div class="field-row" style="margin-top:8px;gap:4px;">
+            <button class="btn btn-sm btn-primary" id="btnCopyOriginErrCols" style="flex:1;justify-content:center;" title="直接复制 X / Mean / SD 三列，粘贴到 Origin 设 C 列为 Y Error 即可画图">复制 Origin 3列</button>
+            <button class="btn btn-sm btn-danger" id="btnClearErrBarRows">清空</button>
+          </div>
+        </div>
+
         <!-- 3. 视图选项 -->
         <div class="panel-section">
           <div class="panel-title"><span>3. 视图与对比</span></div>
@@ -843,6 +885,7 @@
             <button class="seg-tab" id="tabStatTable" data-rtab="stats">峰统计(0)</button>
             <button class="seg-tab" id="tabSigmaTable" data-rtab="sigma">σ计算(0)</button>
             <button class="seg-tab" id="tabLodTable" data-rtab="lod">LOD(0)</button>
+            <button class="seg-tab" id="tabErrBarTable" data-rtab="errbar">误差棒(0)</button>
           </div>
           <span style="font-size:11.5px; color:var(--text-muted);" id="tableStats">0 行</span>
         </div>
@@ -875,6 +918,16 @@
           <span style="display:flex; gap:4px;">
             <button class="btn btn-xs" id="btnAddLodRow">+加行</button>
             <button class="btn btn-xs" id="btnCopyLodTable">复制 LOD 表</button>
+          </span>
+        </div>
+
+        <!-- 误差棒计算表控制条 (v5.1) -->
+        <div class="table-header-bar" id="errBarTableControls" style="padding:4px 10px; background:var(--calc-soft); display:none;">
+          <span style="font-size:11.5px; color:var(--calc-color);">含各平行峰值 + Mean + SD(yEr±) + RSD%</span>
+          <span style="display:flex; gap:4px;">
+            <button class="btn btn-xs" id="btnAddErrRow">+加行</button>
+            <button class="btn btn-xs" id="btnCopyErrOrigin">复制 Origin 3列</button>
+            <button class="btn btn-xs" id="btnCopyErrFull">复制完整表</button>
           </span>
         </div>
 
@@ -950,6 +1003,7 @@
         <label class="checkbox-row" id="rowExpStats" style="margin:0;"><input type="checkbox" id="chkExpStats" checked /><span id="lblExpStats">包含峰统计表</span></label>
         <label class="checkbox-row" id="rowExpSigma" style="margin:0;"><input type="checkbox" id="chkExpSigma" checked /><span id="lblExpSigma">包含 σ 计算表与保存库</span></label>
         <label class="checkbox-row" id="rowExpLod" style="margin:0;"><input type="checkbox" id="chkExpLod" checked /><span id="lblExpLod">包含 LOD 校准拟合表与结果</span></label>
+        <label class="checkbox-row" id="rowExpErrBar" style="margin:0;"><input type="checkbox" id="chkExpErrBar" checked /><span id="lblExpErrBar">包含误差棒汇总表（Origin 绘图格式）</span></label>
       </div>
       <div class="modal-actions">
         <button class="btn" id="btnCancelExport">取消</button>
@@ -1080,8 +1134,13 @@
       // 基线调平参数 (v4.5)
       blScope: 'active', blTargetY: NaN, blModel: 'smooth', blStrength: 85,
       blProtect: 'shift', blFeather: 10, blZones: [], blZoneUidCounter: 1, blPickingY: false,
-      // 误差仿真测试参数 (v4.5)
-      simCount: 3, simPeakRsd: 2.0, simShiftX: 0, simBaseNoise: 0.35, simZones: [], simZoneUidCounter: 1,
+      // 误差仿真测试参数 (v4.5 / v5.1 支持多曲线选择)
+      simCount: 3, simPeakRsd: 2.0, simShiftX: 0, simBaseNoise: 0.35, simZones: [], simZoneUidCounter: 1, simSelectedIds: new Set(),
+      // 误差棒计算状态 (v5.1)
+      errBarRows: [],           // Array<{ uid, label, values: number[], source }>
+      errBarUidCounter: 1,
+      errBarScale: 1,
+      errBarYUnit: 'A',
       brushRadius: 12, brushKernel: 'gaussian',
       peakSelection: null,
 
@@ -1330,6 +1389,9 @@
         lodManualSigma: AppState.lodManualSigma,
         lodFactor: AppState.lodFactor,
         lodConcUnit: AppState.lodConcUnit,
+        errBarRows: AppState.errBarRows,
+        errBarScale: AppState.errBarScale,
+        errBarYUnit: AppState.errBarYUnit,
         savedSigmas: AppState.savedSigmas,
         datasets
       };
@@ -1395,6 +1457,12 @@
       dom.selLodFactor.value = String(AppState.lodFactor);
       AppState.lodConcUnit = proj.lodConcUnit || 'μM';
       dom.txtConcUnit.value = AppState.lodConcUnit;
+      AppState.errBarRows = Array.isArray(proj.errBarRows) ? proj.errBarRows : [];
+      AppState.errBarUidCounter = AppState.errBarRows.length + 1;
+      AppState.errBarScale = Number(proj.errBarScale) || 1;
+      AppState.errBarYUnit = proj.errBarYUnit || 'A';
+      if (dom.selErrScale) dom.selErrScale.value = String(AppState.errBarScale);
+      if (dom.txtErrYUnit) dom.txtErrYUnit.value = AppState.errBarYUnit;
 
       const targetDs = restoredDatasets.find(d => d.id === proj.activeDatasetId) || restoredDatasets[0];
       applyDatasetState(targetDs);
@@ -1543,7 +1611,8 @@
       stat_pick:  '手动选点：直接点击图上数据点记录 (X, Y)；也可在统计表点“重选”修改错误点。',
       stat_sim:   '误差仿真测试：可先框选重点微扰峰区（可多选），点击生成带 [模拟] 标识的仿真曲线用于算法与敏感性验证。',
       calc_sigma: '计算 σ：在空白曲线图上框选峰区间、点击固定电位或逐点取数，实时算样本标准偏差 σ 并命名永久保存。',
-      calc_lod:   'LOD 计算：从峰统计表一键导入或粘贴 (浓度C, 峰高Y)，勾选线性段自动画散点拟合直线得斜率 S，选用已存 σ 即得 LOD。'
+      calc_lod:   'LOD 计算：从峰统计表一键导入或粘贴 (浓度C, 峰高Y)，勾选线性段自动画散点拟合直线得斜率 S，选用已存 σ 即得 LOD。',
+      calc_errbar:'误差棒计算：从峰统计一键导入或粘贴多组平行峰值，实时计算均值 Mean、样本标准偏差 SD (yEr±) 与 RSD%，支持预览与导出至 Origin 绘误差棒。'
     };
 
     function getRowCount() { return AppState.rawRows.length; }
@@ -2030,6 +2099,7 @@
       if (opts.includeStats && AppState.peakStats.length > 0) extras.push({ name: 'PeakStats', ...buildStatsMatrix() });
       if (opts.includeSigma && (AppState.sigmaPoints.length > 0 || AppState.savedSigmas.length > 0)) extras.push({ name: 'SigmaCalc', ...buildSigmaMatrix() });
       if (opts.includeLod && AppState.lodRows.length > 0) extras.push({ name: 'LODCalc', ...buildLodMatrix() });
+      if (opts.includeErrBar && AppState.errBarRows.length > 0) extras.push({ name: 'ErrorBar', ...buildErrBarMatrix() });
 
       if (format === 'csv' || format === 'txt') {
         const mainM = buildExportMatrix(scope);
@@ -2928,6 +2998,115 @@
       ctx.fillText('Peak Response Y', 0, 0); ctx.restore();
     }
 
+    function computeErrBarRowStats(values, scale = AppState.errBarScale) {
+      const k = Number(scale) || 1;
+      const valid = (values || []).map(v => Number(v) * k).filter(v => Number.isFinite(v));
+      const n = valid.length;
+      if (n === 0) return { n: 0, mean: NaN, sd: NaN, rsd: NaN, scaled: [] };
+      const mean = valid.reduce((a, b) => a + b, 0) / n;
+      if (n === 1) return { n: 1, mean, sd: 0, rsd: 0, scaled: valid };
+      const variance = valid.reduce((a, b) => a + (b - mean) ** 2, 0) / (n - 1);
+      const sd = Math.sqrt(variance);
+      const rsd = Math.abs(mean) > 1e-24 ? (sd / Math.abs(mean)) * 100 : 0;
+      return { n, mean, sd, rsd, scaled: valid };
+    }
+
+    function buildErrBarMatrix() {
+      const maxRep = Math.max(1, ...AppState.errBarRows.map(r => (r.values || []).length));
+      const unit = AppState.errBarYUnit || 'A';
+      const header = ['条件/X'];
+      for (let k = 1; k <= maxRep; k++) header.push(`平行${k} (${unit})`);
+      header.push('样本数 n', `均值 Mean (${unit})`, `标准偏差 SD [yEr±] (${unit})`, 'RSD (%)');
+      const strMatrix = [], numMatrix = [];
+      for (const row of AppState.errBarRows) {
+        const st = computeErrBarRowStats(row.values, AppState.errBarScale);
+        const sRow = [row.label], nRow = [Number.isFinite(Number(row.label)) ? Number(row.label) : NaN];
+        for (let k = 0; k < maxRep; k++) {
+          const rawV = row.values && k < row.values.length ? Number(row.values[k]) * (Number(AppState.errBarScale) || 1) : NaN;
+          sRow.push(Number.isFinite(rawV) ? formatScientificNice(rawV) : '');
+          nRow.push(rawV);
+        }
+        sRow.push(
+          String(st.n),
+          Number.isFinite(st.mean) ? formatScientificNice(st.mean) : '',
+          Number.isFinite(st.sd) ? formatScientificNice(st.sd) : '',
+          Number.isFinite(st.rsd) ? st.rsd.toFixed(2) : ''
+        );
+        nRow.push(st.n, st.mean, st.sd, st.rsd);
+        strMatrix.push(sRow); numMatrix.push(nRow);
+      }
+      return { headerMatrix: [header], strMatrix, numMatrix };
+    }
+
+    function buildErrBarOriginMatrix() {
+      const unit = AppState.errBarYUnit || 'A';
+      const header = ['条件/X', `Mean (${unit})`, `SD [yEr±] (${unit})`];
+      const strMatrix = [];
+      for (const row of AppState.errBarRows) {
+        const st = computeErrBarRowStats(row.values, AppState.errBarScale);
+        strMatrix.push([
+          row.label,
+          Number.isFinite(st.mean) ? formatScientificNice(st.mean) : '',
+          Number.isFinite(st.sd) ? formatScientificNice(st.sd) : ''
+        ]);
+      }
+      return { headerMatrix: [header], strMatrix };
+    }
+
+    function renderErrBarPlot(ctx, pr) {
+      const rows = AppState.errBarRows.map(r => ({ label: r.label, st: computeErrBarRowStats(r.values, AppState.errBarScale) })).filter(o => o.st.n >= 1);
+      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1; ctx.strokeRect(pr.x, pr.y, pr.pw, pr.ph);
+      if (rows.length === 0) {
+        ctx.fillStyle = '#94a3b8'; ctx.font = '14px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('误差棒预览：点击左侧「从峰统计导入」或「粘贴平行数据」自动计算并绘图', pr.w / 2, pr.h / 2);
+        return;
+      }
+      const allNumX = rows.every(r => r.label.trim() !== '' && Number.isFinite(Number(r.label)));
+      const xs = rows.map((r, i) => allNumX ? Number(r.label) : (i + 1));
+      let xMin = Math.min(...xs), xMax = Math.max(...xs);
+      let yMin = Math.min(...rows.map(r => r.st.mean - (r.st.sd || 0))), yMax = Math.max(...rows.map(r => r.st.mean + (r.st.sd || 0)));
+      const dx = Math.max((xMax - xMin) * 0.14, allNumX ? 0.5 : 0.6), dy = Math.max((yMax - yMin) * 0.16, Math.abs(yMax) * 0.1 || 1);
+      xMin -= dx; xMax += dx; yMin -= dy; yMax += dy;
+      const toPx = (x, y) => ({ x: pr.x + ((x - xMin) / (xMax - xMin)) * pr.pw, y: pr.y + (1 - (y - yMin) / (yMax - yMin)) * pr.ph });
+
+      const yTicks = niceTicks(yMin, yMax, 6);
+      ctx.strokeStyle = '#edf1f7'; ctx.lineWidth = 1; ctx.beginPath();
+      for (const yt of yTicks) { const py = toPx(xMin, yt).y; ctx.moveTo(pr.x, py); ctx.lineTo(pr.x + pr.pw, py); }
+      ctx.stroke();
+
+      ctx.save(); ctx.beginPath(); ctx.rect(pr.x, pr.y, pr.pw, pr.ph); ctx.clip();
+      ctx.strokeStyle = '#7c3aed'; ctx.lineWidth = 2; ctx.beginPath();
+      rows.forEach((r, i) => { const pt = toPx(xs[i], r.st.mean); if (i === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y); });
+      ctx.stroke();
+
+      rows.forEach((r, i) => {
+        const pt = toPx(xs[i], r.st.mean);
+        const ptTop = toPx(xs[i], r.st.mean + (r.st.sd || 0));
+        const ptBot = toPx(xs[i], r.st.mean - (r.st.sd || 0));
+        ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(pt.x, ptTop.y); ctx.lineTo(pt.x, ptBot.y);
+        ctx.moveTo(pt.x - 5, ptTop.y); ctx.lineTo(pt.x + 5, ptTop.y);
+        ctx.moveTo(pt.x - 5, ptBot.y); ctx.lineTo(pt.x + 5, ptBot.y);
+        ctx.stroke();
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#7c3aed'; ctx.fill(); ctx.lineWidth = 1.8; ctx.strokeStyle = '#fff'; ctx.stroke();
+      });
+      ctx.restore();
+
+      ctx.fillStyle = '#475569'; ctx.font = '11px Consolas, "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      for (const yt of yTicks) { const py = toPx(xMin, yt).y; ctx.fillText(formatTick(yt), pr.x - 7, py); }
+      ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      rows.forEach((r, i) => { const px = toPx(xs[i], yMin).x; ctx.fillText(r.label.slice(0, 12), px, pr.y + pr.ph + 7); });
+      ctx.fillStyle = '#334155'; ctx.font = '600 12px "Microsoft YaHei", sans-serif';
+      ctx.fillText('条件 / 浓度 (X)', pr.x + pr.pw / 2, pr.y + pr.ph + 26);
+      ctx.save(); ctx.translate(18, pr.y + pr.ph / 2); ctx.rotate(-Math.PI / 2); ctx.textAlign = 'center';
+      ctx.fillText(`Peak Mean ± SD (${AppState.errBarYUnit || 'A'})`, 0, 0); ctx.restore();
+      ctx.fillStyle = '#6d28d9'; ctx.font = '600 11.5px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+      ctx.fillText('Error bars = Mean ± SD (STDEV.S, n-1)', pr.x + pr.pw - 10, pr.y + 8);
+    }
+
     function renderPlot() {
       const canvas = dom.canvas, pr = getPlotRect();
       if (pr.w <= 0 || pr.h <= 0) return;
@@ -2939,9 +3118,13 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, pr.w, pr.h);
 
-      // 若当前处于 LOD 计算模式 -> 绘制散点图与线性拟合直线
+      // 若当前处于 LOD / 误差棒计算模式 -> 绘制专属统计图
       if (AppState.mode === 'calc_lod') {
         renderLodScatterPlot(ctx, pr);
+        return;
+      }
+      if (AppState.mode === 'calc_errbar') {
+        renderErrBarPlot(ctx, pr);
         return;
       }
 
@@ -3676,7 +3859,7 @@
     }
 
     function updateCanvasCursor() {
-      if (AppState.mode === 'calc_lod') dom.canvas.style.cursor = 'default';
+      if (AppState.mode === 'calc_lod' || AppState.mode === 'calc_errbar') dom.canvas.style.cursor = 'default';
       else if (AppState.spaceDown || AppState.mode === 'pan') dom.canvas.style.cursor = 'grab';
       else if (AppState.mode === 'move') dom.canvas.style.cursor = AppState.moveScope === 'region' ? 'crosshair' : 'move';
       else if (AppState.mode === 'brush') dom.canvas.style.cursor = 'ns-resize';
@@ -3717,7 +3900,7 @@
       panelBrushOpts: document.getElementById('panelBrushOpts'), rngBrushRadius: document.getElementById('rngBrushRadius'), lblBrushRadius: document.getElementById('lblBrushRadius'), selBrushKernel: document.getElementById('selBrushKernel'),
       panelBaselineOpts: document.getElementById('panelBaselineOpts'), selBlScope: document.getElementById('selBlScope'), numBlTargetY: document.getElementById('numBlTargetY'), btnBlPickY: document.getElementById('btnBlPickY'), btnBlAutoMean: document.getElementById('btnBlAutoMean'), btnBlSetZero: document.getElementById('btnBlSetZero'), selBlModel: document.getElementById('selBlModel'), rngBlStrength: document.getElementById('rngBlStrength'), lblBlStrength: document.getElementById('lblBlStrength'), selBlProtect: document.getElementById('selBlProtect'), blFeatherWrap: document.getElementById('blFeatherWrap'), rngBlFeather: document.getElementById('rngBlFeather'), lblBlFeather: document.getElementById('lblBlFeather'), btnBlClearZones: document.getElementById('btnBlClearZones'), blZoneList: document.getElementById('blZoneList'), btnApplyBaseline: document.getElementById('btnApplyBaseline'),
       panelStatOpts: document.getElementById('panelStatOpts'), txtPeakGroupName: document.getElementById('txtPeakGroupName'), chkStatAllVisible: document.getElementById('chkStatAllVisible'), chkShowPeakMarkers: document.getElementById('chkShowPeakMarkers'), btnClearAllStats: document.getElementById('btnClearAllStats'),
-      panelStatSimOpts: document.getElementById('panelStatSimOpts'), numSimCount: document.getElementById('numSimCount'), numSimPeakRsd: document.getElementById('numSimPeakRsd'), numSimShiftX: document.getElementById('numSimShiftX'), numSimBaseNoise: document.getElementById('numSimBaseNoise'), btnSimClearZones: document.getElementById('btnSimClearZones'), simZoneList: document.getElementById('simZoneList'), btnRunSim: document.getElementById('btnRunSim'), btnClearSimSeries: document.getElementById('btnClearSimSeries'),
+      panelStatSimOpts: document.getElementById('panelStatSimOpts'), btnSimSelectAll: document.getElementById('btnSimSelectAll'), btnSimSelectActive: document.getElementById('btnSimSelectActive'), simSourceList: document.getElementById('simSourceList'), numSimCount: document.getElementById('numSimCount'), numSimPeakRsd: document.getElementById('numSimPeakRsd'), numSimShiftX: document.getElementById('numSimShiftX'), numSimBaseNoise: document.getElementById('numSimBaseNoise'), btnSimClearZones: document.getElementById('btnSimClearZones'), simZoneList: document.getElementById('simZoneList'), btnRunSim: document.getElementById('btnRunSim'), btnClearSimSeries: document.getElementById('btnClearSimSeries'),
 
       panelCalcSigma: document.getElementById('panelCalcSigma'), selSigmaPickMode: document.getElementById('selSigmaPickMode'), txtSigmaUnit: document.getElementById('txtSigmaUnit'),
       sigmaLiveCard: document.getElementById('sigmaLiveCard'), btnSaveSigma: document.getElementById('btnSaveSigma'), btnClearSigmaPts: document.getElementById('btnClearSigmaPts'),
@@ -3726,15 +3909,17 @@
       panelCalcLod: document.getElementById('panelCalcLod'), btnImportFromStats: document.getElementById('btnImportFromStats'), btnPasteLodData: document.getElementById('btnPasteLodData'),
       selLodSigma: document.getElementById('selLodSigma'), numLodManualSigma: document.getElementById('numLodManualSigma'), selLodFactor: document.getElementById('selLodFactor'), txtConcUnit: document.getElementById('txtConcUnit'),
       lodLiveCard: document.getElementById('lodLiveCard'), btnSaveLod: document.getElementById('btnSaveLod'), btnCopyLodSummary: document.getElementById('btnCopyLodSummary'), lodSavedCountBadge: document.getElementById('lodSavedCountBadge'), savedLodList: document.getElementById('savedLodList'),
+      panelCalcErrBar: document.getElementById('panelCalcErrBar'), btnErrImportByGroup: document.getElementById('btnErrImportByGroup'), btnErrAppendAsRow: document.getElementById('btnErrAppendAsRow'), btnPasteErrBarData: document.getElementById('btnPasteErrBarData'), selErrScale: document.getElementById('selErrScale'), txtErrYUnit: document.getElementById('txtErrYUnit'), errBarLiveCard: document.getElementById('errBarLiveCard'), btnCopyOriginErrCols: document.getElementById('btnCopyOriginErrCols'), btnClearErrBarRows: document.getElementById('btnClearErrBarRows'),
       ddAccount: document.getElementById('ddAccount'), btnAccountMenu: document.getElementById('btnAccountMenu'), miCloudLogin: document.getElementById('miCloudLogin'), miCloudSyncNow: document.getElementById('miCloudSyncNow'), miCloudPush: document.getElementById('miCloudPush'), miCloudPull: document.getElementById('miCloudPull'), sepCloudLogout: document.getElementById('sepCloudLogout'), miCloudLogout: document.getElementById('miCloudLogout'),
       cloudAuthModal: document.getElementById('cloudAuthModal'), cloudStatusBox: document.getElementById('cloudStatusBox'), txtGitHubToken: document.getElementById('txtGitHubToken'), cloudSyncSpinner: document.getElementById('cloudSyncSpinner'), btnCancelCloudAuth: document.getElementById('btnCancelCloudAuth'), btnConfirmCloudLogin: document.getElementById('btnConfirmCloudLogin'),
 
       chkShowOrig: document.getElementById('chkShowOrig'), chkShowPoints: document.getElementById('chkShowPoints'), chkHighlightMod: document.getElementById('chkHighlightMod'), chkZoomXOnly: document.getElementById('chkZoomXOnly'), btnResetView: document.getElementById('btnResetView'),
       dropZone: document.getElementById('dropZone'), dropOverlay: document.getElementById('dropOverlay'), canvas: document.getElementById('plotCanvas'), coordReadout: document.getElementById('coordReadout'), canvasSubHint: document.getElementById('canvasSubHint'),
 
-      tabDataTable: document.getElementById('tabDataTable'), tabStatTable: document.getElementById('tabStatTable'), tabSigmaTable: document.getElementById('tabSigmaTable'), tabLodTable: document.getElementById('tabLodTable'),
-      dataTableControls: document.getElementById('dataTableControls'), statTableControls: document.getElementById('statTableControls'), sigmaTableControls: document.getElementById('sigmaTableControls'), lodTableControls: document.getElementById('lodTableControls'),
+      tabDataTable: document.getElementById('tabDataTable'), tabStatTable: document.getElementById('tabStatTable'), tabSigmaTable: document.getElementById('tabSigmaTable'), tabLodTable: document.getElementById('tabLodTable'), tabErrBarTable: document.getElementById('tabErrBarTable'),
+      dataTableControls: document.getElementById('dataTableControls'), statTableControls: document.getElementById('statTableControls'), sigmaTableControls: document.getElementById('sigmaTableControls'), lodTableControls: document.getElementById('lodTableControls'), errBarTableControls: document.getElementById('errBarTableControls'),
       btnCopyStatTable: document.getElementById('btnCopyStatTable'), btnCopySigmaTable: document.getElementById('btnCopySigmaTable'), btnCopyLodTable: document.getElementById('btnCopyLodTable'), btnAddLodRow: document.getElementById('btnAddLodRow'),
+      btnAddErrRow: document.getElementById('btnAddErrRow'), btnCopyErrOrigin: document.getElementById('btnCopyErrOrigin'), btnCopyErrFull: document.getElementById('btnCopyErrFull'),
       chkShowOrigCols: document.getElementById('chkShowOrigCols'), chkShowEditCols: document.getElementById('chkShowEditCols'), chkOnlyModified: document.getElementById('chkOnlyModified'),
       tableStats: document.getElementById('tableStats'), dataTableHead: document.getElementById('dataTableHead'), dataTableBody: document.getElementById('dataTableBody'),
       statusMsg: document.getElementById('statusMsg'), fileInfo: document.getElementById('fileInfo'),
@@ -3750,6 +3935,7 @@
       rowExpStats: document.getElementById('rowExpStats'), chkExpStats: document.getElementById('chkExpStats'), lblExpStats: document.getElementById('lblExpStats'),
       rowExpSigma: document.getElementById('rowExpSigma'), chkExpSigma: document.getElementById('chkExpSigma'), lblExpSigma: document.getElementById('lblExpSigma'),
       rowExpLod: document.getElementById('rowExpLod'), chkExpLod: document.getElementById('chkExpLod'), lblExpLod: document.getElementById('lblExpLod'),
+      rowExpErrBar: document.getElementById('rowExpErrBar'), chkExpErrBar: document.getElementById('chkExpErrBar'), lblExpErrBar: document.getElementById('lblExpErrBar'),
       btnCancelExport: document.getElementById('btnCancelExport'), btnConfirmExport: document.getElementById('btnConfirmExport')
     };
 
@@ -3772,6 +3958,7 @@
     }
     function updateCoordReadout() {
       if (AppState.mode === 'calc_lod') { dom.coordReadout.textContent = 'LOD 校准散点与线性拟合视图'; return; }
+      if (AppState.mode === 'calc_errbar') { dom.coordReadout.textContent = '误差棒计算与 Mean ± SD 预览视图'; return; }
       if (!AppState.mouseData) return;
       const md = AppState.mouseData, s = AppState.series[AppState.hoverSeriesIdx >= 0 ? AppState.hoverSeriesIdx : AppState.activeSeriesIdx];
       let txt = `[${s ? s.name : '-'}] 光标: (${formatTick(md.x)}, ${formatTick(md.y)})`;
@@ -3862,6 +4049,55 @@
       `;
     }
 
+    function renderErrBarLiveCard() {
+      if (!dom.errBarLiveCard) return;
+      const validRows = AppState.errBarRows.map(r => computeErrBarRowStats(r.values, AppState.errBarScale)).filter(st => st.n >= 1);
+      const rsds = validRows.filter(st => st.n >= 2).map(st => st.rsd);
+      const avgRsd = rsds.length > 0 ? (rsds.reduce((a, b) => a + b, 0) / rsds.length).toFixed(2) + '%' : '--';
+      dom.errBarLiveCard.innerHTML = `
+        <div>条件组数: <strong>${AppState.errBarRows.length}</strong> (有效 ${validRows.length})</div>
+        <div>样本标准偏差: <code>STDEV.S (n-1)</code> · 单位: <strong>${AppState.errBarYUnit}</strong></div>
+        <div>平均 RSD: <span class="big-val">${avgRsd}</span></div>
+      `;
+    }
+
+    function renderErrBarTable() {
+      const thead = dom.dataTableHead, tbody = dom.dataTableBody; thead.innerHTML = ''; tbody.innerHTML = '';
+      dom.tableStats.textContent = `${AppState.errBarRows.length} 组`;
+      const m = buildErrBarMatrix();
+      const hdr = m.headerMatrix[0];
+      AppState.tableCols = hdr.map((label, ci) => ({ kind: 'errbar', key: String(ci), label }));
+      const ths = ['<th class="th-idx" data-tcol="all">#</th>', ...hdr.map((label, ci) => `<th class="${AppState.selectedTableCols.has(ci) ? 'col-selected' : ''}" data-tcol="${ci}">${label}</th>`), '<th>删</th>'];
+      thead.innerHTML = `<tr class="row-single">${ths.join('')}</tr>`;
+      if (AppState.errBarRows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="${hdr.length + 2}" style="text-align:center;padding:24px;color:#64748b;">暂无误差棒数据：请在左侧「计算模式 → 误差棒计算」中从峰统计导入或粘贴平行峰值，或点右上角“+加行”。</td></tr>`;
+        return;
+      }
+      const maxRep = Math.max(1, ...AppState.errBarRows.map(r => (r.values || []).length));
+      const frag = document.createDocumentFragment();
+      AppState.errBarRows.forEach((row, idx) => {
+        const st = computeErrBarRowStats(row.values, AppState.errBarScale);
+        const tr = document.createElement('tr');
+        const tds = [`<td class="td-idx">${idx + 1}</td>`];
+        // 条件/X 可编辑
+        tds.push(`<td style="text-align:left;"><input type="text" value="${String(row.label).replace(/"/g, '&quot;')}" data-err-label="${row.uid}" style="width:74px;padding:2px 4px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;" /></td>`);
+        // 各平行峰值（按换算后显示，修改时换算回原值）
+        for (let k = 0; k < maxRep; k++) {
+          const rawV = row.values && k < row.values.length ? Number(row.values[k]) * (Number(AppState.errBarScale) || 1) : NaN;
+          const disp = Number.isFinite(rawV) ? Number(rawV.toPrecision(6)) : '';
+          tds.push(`<td><input type="number" step="any" value="${disp}" data-err-val="${row.uid}" data-err-k="${k}" style="width:76px;padding:2px 4px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;font-family:Consolas,monospace;" /></td>`);
+        }
+        tds.push(`<td>${st.n}</td>`);
+        tds.push(`<td style="font-weight:600;color:#1d4ed8;">${Number.isFinite(st.mean) ? formatScientificNice(st.mean) : '--'}</td>`);
+        tds.push(`<td style="font-weight:600;color:#7c3aed;">${Number.isFinite(st.sd) ? formatScientificNice(st.sd) : '--'}</td>`);
+        tds.push(`<td>${Number.isFinite(st.rsd) ? st.rsd.toFixed(2) + '%' : '--'}</td>`);
+        tds.push(`<td style="text-align:center;"><button class="btn btn-xs btn-danger" data-err-del="${row.uid}">删</button></td>`);
+        tr.innerHTML = tds.join('');
+        frag.appendChild(tr);
+      });
+      tbody.appendChild(frag);
+    }
+
     function switchRightTab(tab) {
       AppState.rightTab = tab;
       AppState.selectedTableCols.clear(); AppState.lastClickedTableCol = -1;
@@ -3869,10 +4105,12 @@
       dom.tabStatTable.className = 'seg-tab' + (tab === 'stats' ? ' active-stat' : '');
       dom.tabSigmaTable.className = 'seg-tab' + (tab === 'sigma' ? ' active-calc' : '');
       dom.tabLodTable.className = 'seg-tab' + (tab === 'lod' ? ' active-calc' : '');
+      dom.tabErrBarTable.className = 'seg-tab' + (tab === 'errbar' ? ' active-calc' : '');
       dom.dataTableControls.style.display = tab === 'data' ? '' : 'none';
       dom.statTableControls.style.display = tab === 'stats' ? '' : 'none';
       dom.sigmaTableControls.style.display = tab === 'sigma' ? '' : 'none';
       dom.lodTableControls.style.display = tab === 'lod' ? '' : 'none';
+      dom.errBarTableControls.style.display = tab === 'errbar' ? '' : 'none';
       renderDataTable();
     }
 
@@ -3880,10 +4118,12 @@
       dom.tabStatTable.textContent = `峰统计(${AppState.peakStats.length})`;
       dom.tabSigmaTable.textContent = `σ计算(${AppState.sigmaPoints.length})`;
       dom.tabLodTable.textContent = `LOD(${AppState.lodRows.length})`;
+      dom.tabErrBarTable.textContent = `误差棒(${AppState.errBarRows.length})`;
 
       if (AppState.rightTab === 'stats') { renderStatsTable(); return; }
       if (AppState.rightTab === 'sigma') { renderSigmaTable(); return; }
       if (AppState.rightTab === 'lod') { renderLodTable(); return; }
+      if (AppState.rightTab === 'errbar') { renderErrBarTable(); return; }
 
       const origN = getRowCount(), n = getMaxRowCount(), thead = dom.dataTableHead, tbody = dom.dataTableBody;
       thead.innerHTML = ''; tbody.innerHTML = '';
@@ -4084,6 +4324,14 @@
         copyToClipboard(lines.join('\r\n'), `已复制 LOD 表 ${cols.length} 列。`); return;
       }
 
+      if (AppState.rightTab === 'errbar') {
+        const m = buildErrBarMatrix();
+        const lines = [];
+        if (withHeader) lines.push(cols.map(c => m.headerMatrix[0][c] ?? '').join('\t'));
+        m.strMatrix.forEach(r => lines.push(cols.map(c => r[c] ?? '').join('\t')));
+        copyToClipboard(lines.join('\r\n'), `已复制误差棒表 ${cols.length} 列。`); return;
+      }
+
       const origN = getRowCount(), n = getMaxRowCount(); if (n === 0) return;
       const lines = [];
       if (withHeader) lines.push(cols.map(c => AppState.tableCols[c].label).join('\t'));
@@ -4146,7 +4394,7 @@
       dom.btnUndo.title = hLen > 0 ? `撤销：${AppState.history[hLen - 1].label}` : '撤销 (Ctrl+Z)';
       dom.btnRedo.title = rLen > 0 ? `恢复：${AppState.redoStack[rLen - 1].label}` : '恢复 (Ctrl+Y)';
       dom.btnResetData.disabled = !hasData;
-      dom.btnExportMenu.disabled = !hasData && AppState.lodRows.length === 0 && AppState.savedSigmas.length === 0;
+      dom.btnExportMenu.disabled = !hasData && AppState.lodRows.length === 0 && AppState.savedSigmas.length === 0 && AppState.errBarRows.length === 0;
       updatePeakShiftControls();
       updateMoveControls();
     }
@@ -4159,6 +4407,8 @@
       renderSeriesList();
       renderSigmaPanelAndLibrary();
       renderSavedLodLibrary();
+      renderErrBarLiveCard();
+      if (window.renderSimSourceList) window.renderSimSourceList();
       recomputeLodFit();
       renderPlot();
       renderDataTable();
@@ -4198,20 +4448,25 @@
       dom.panelStatSimOpts.style.display = mode === 'stat_sim' ? '' : 'none';
       dom.panelCalcSigma.style.display = mode === 'calc_sigma' ? '' : 'none';
       dom.panelCalcLod.style.display = mode === 'calc_lod' ? '' : 'none';
+      dom.panelCalcErrBar.style.display = mode === 'calc_errbar' ? '' : 'none';
 
       if (mode === 'baseline') {
         if (Number.isNaN(AppState.blTargetY)) autoFillBaselineMeanY();
         renderBlZoneList();
       } else if (mode === 'stat_sim') {
+        if (window.renderSimSourceList) window.renderSimSourceList();
         renderSimZoneList();
       }
 
       if (mode === 'calc_sigma') switchRightTab('sigma');
       else if (mode === 'calc_lod') { switchRightTab('lod'); recomputeLodFit(); }
+      else if (mode === 'calc_errbar') { switchRightTab('errbar'); renderErrBarLiveCard(); }
 
       dom.canvasSubHint.textContent = mode === 'calc_lod'
         ? '在右侧表格勾选参与拟合的点，或修改浓度 C，散点图与 LOD 自动更新'
-        : '滚轮缩放 · 右键/空格平移视图 · Ctrl+Z 撤销 · Ctrl+Y 恢复';
+        : (mode === 'calc_errbar'
+          ? '右侧「误差棒」表展示全部原始平行值与 Mean ± SD (STDEV.S)，可一键复制 3 列到 Origin 绘图'
+          : '滚轮缩放 · 右键/空格平移视图 · Ctrl+Z 撤销 · Ctrl+Y 恢复');
       updateCanvasCursor(); updateCoordReadout(); renderPlot();
     }
 
@@ -4228,6 +4483,8 @@
       dom.lblExpSigma.textContent = `包含 σ 计算表与保存库（${AppState.sigmaPoints.length} 点 / ${AppState.savedSigmas.length} 已存）`;
       dom.rowExpLod.style.display = AppState.lodRows.length > 0 ? '' : 'none';
       dom.lblExpLod.textContent = `包含 LOD 校准拟合表与结果（${AppState.lodRows.length} 行）`;
+      dom.rowExpErrBar.style.display = AppState.errBarRows.length > 0 ? '' : 'none';
+      dom.lblExpErrBar.textContent = `包含误差棒汇总表（${AppState.errBarRows.length} 组条件 · Origin 格式）`;
       dom.exportModal.classList.add('open');
     }
 
@@ -4350,6 +4607,20 @@
           }
           if (added > 0) { dom.pasteModal.classList.remove('open'); setStatus(`已向 LOD 表粘贴 ${added} 行 (C, Y) 数据。`); refreshAll(); }
           else alert('未解析到有效的两列数值（浓度 C 和 响应值 Y）。');
+        } else if (AppState.pasteTarget === 'errbar') {
+          const lines = dom.pasteTextarea.value.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').map(l => l.trim()).filter(Boolean);
+          let added = 0;
+          for (const line of lines) {
+            const parts = line.split(/\t|,|;|\s+/).filter(Boolean);
+            if (parts.length < 2) continue;
+            const vals = parts.slice(1).map(Number).filter(v => Number.isFinite(v));
+            if (vals.length > 0) {
+              AppState.errBarRows.push({ uid: AppState.errBarUidCounter++, label: parts[0], values: vals, source: '粘贴' });
+              added++;
+            }
+          }
+          if (added > 0) { dom.pasteModal.classList.remove('open'); switchRightTab('errbar'); setStatus(`已粘贴 ${added} 组平行峰值数据并计算 Mean ± SD。`); refreshAll(); }
+          else alert('未解析到有效数据（每行格式：条件名 平行1 平行2 平行3...）。');
         } else {
           const overwrite = dom.chkPasteOverwrite.checked || getRowCount() === 0;
           if (importTextAsDataset(dom.pasteTextarea.value, `粘贴数据_${AppState.datasets.length + (overwrite ? 0 : 1)}.csv`, overwrite)) {
@@ -4370,7 +4641,8 @@
           includeAllDatasets: dom.chkExpAllDatasets.checked,
           includeStats: dom.chkExpStats.checked,
           includeSigma: dom.chkExpSigma.checked,
-          includeLod: dom.chkExpLod.checked
+          includeLod: dom.chkExpLod.checked,
+          includeErrBar: dom.chkExpErrBar.checked
         });
         dom.exportModal.classList.remove('open');
       });
@@ -4617,35 +4889,77 @@
         refreshAll();
       });
 
-      // 误差仿真测试 (v4.5)
+      // 误差仿真测试 (v4.5 / v5.1 支持多曲线同时选择)
+      function renderSimSourceList() {
+        if (!dom.simSourceList) return;
+        const realSeries = AppState.series.filter(ser => !ser.isSimulated);
+        const validIds = new Set(realSeries.map(ser => ser.id));
+        for (const id of Array.from(AppState.simSelectedIds)) if (!validIds.has(id)) AppState.simSelectedIds.delete(id);
+        if (AppState.simSelectedIds.size === 0 && realSeries.length > 0) {
+          const act = getActiveSeries();
+          AppState.simSelectedIds.add((act && !act.isSimulated) ? act.id : realSeries[0].id);
+        }
+        dom.simSourceList.innerHTML = '';
+        if (realSeries.length === 0) {
+          dom.simSourceList.innerHTML = '<div style="font-size:11px;color:#94a3b8;padding:2px;">暂无可选基准曲线</div>';
+          return;
+        }
+        realSeries.forEach(ser => {
+          const checked = AppState.simSelectedIds.has(ser.id);
+          const lbl = document.createElement('label');
+          lbl.style.cssText = 'display:flex;align-items:center;gap:5px;font-size:11.5px;cursor:pointer;padding:1px 2px;';
+          lbl.innerHTML = `<input type="checkbox" ${checked ? 'checked' : ''} data-sim-src="${ser.id}" /><span style="width:8px;height:8px;border-radius:50%;background:${ser.color};flex-shrink:0;"></span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${ser.name}">${ser.name}</span>`;
+          lbl.querySelector('input').addEventListener('change', e => {
+            if (e.target.checked) AppState.simSelectedIds.add(ser.id);
+            else AppState.simSelectedIds.delete(ser.id);
+          });
+          dom.simSourceList.appendChild(lbl);
+        });
+      }
+      window.renderSimSourceList = renderSimSourceList;
+      dom.btnSimSelectAll.addEventListener('click', () => {
+        AppState.series.filter(ser => !ser.isSimulated).forEach(ser => AppState.simSelectedIds.add(ser.id));
+        renderSimSourceList();
+      });
+      dom.btnSimSelectActive.addEventListener('click', () => {
+        AppState.simSelectedIds.clear();
+        const act = getActiveSeries();
+        if (act && !act.isSimulated) AppState.simSelectedIds.add(act.id);
+        renderSimSourceList();
+      });
       dom.numSimCount.addEventListener('change', () => { AppState.simCount = Math.max(1, Math.min(20, Math.round(Number(dom.numSimCount.value) || 3))); dom.numSimCount.value = String(AppState.simCount); });
       dom.numSimPeakRsd.addEventListener('change', () => { AppState.simPeakRsd = Math.max(0.1, Math.min(15, Number(dom.numSimPeakRsd.value) || 2.0)); });
       dom.numSimShiftX.addEventListener('change', () => { AppState.simShiftX = Math.max(0, Number(dom.numSimShiftX.value) || 0); });
       dom.numSimBaseNoise.addEventListener('change', () => { AppState.simBaseNoise = Math.max(0.05, Math.min(5, Number(dom.numSimBaseNoise.value) || 0.35)); });
       dom.btnSimClearZones.addEventListener('click', () => { AppState.simZones = []; renderSimZoneList(); renderPlot(); });
       dom.btnRunSim.addEventListener('click', () => {
-        const baseS = getActiveSeries();
-        if (!baseS || baseS.curX.length < 3) { alert('请先导入数据并选中基准曲线。'); return; }
+        const targets = AppState.series.filter(ser => !ser.isSimulated && AppState.simSelectedIds.has(ser.id));
+        if (targets.length === 0) { alert('请至少勾选 1 条基准曲线进行模拟。'); return; }
         const cnt = Math.max(1, Math.min(20, Math.round(Number(dom.numSimCount.value) || 3)));
         AppState.simCount = cnt; dom.numSimCount.value = String(cnt);
         const peakRsd = Math.max(0.1, Math.min(15, Number(dom.numSimPeakRsd.value) || 2.0));
         const shiftX = Math.max(0, Number(dom.numSimShiftX.value) || 0);
         const baseNoise = Math.max(0.05, Math.min(5, Number(dom.numSimBaseNoise.value) || 0.35));
-        const existingSimCnt = AppState.series.filter(ser => ser.isSimulated).length;
-        for (let k = 1; k <= cnt; k++) {
-          const gen = generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseNoise);
-          const simIdx = existingSimCnt + k;
-          AppState.series.push({
-            id: `sim_${Date.now()}_${k}_${Math.random().toString(36).slice(2, 6)}`,
-            name: `${baseS.name}[模拟_${simIdx}]`,
-            xCol: baseS.xCol, yCol: baseS.yCol,
-            color: PALETTE[(AppState.series.length) % PALETTE.length],
-            visible: true, isSimulated: true,
-            origX: new Float64Array(gen.curX), origY: new Float64Array(gen.curY),
-            curX: gen.curX, curY: gen.curY
-          });
+        let totalAdded = 0;
+        for (const baseS of targets) {
+          if (!baseS.curX || baseS.curX.length < 3) continue;
+          const existingForBase = AppState.series.filter(ser => ser.isSimulated && ser.name.startsWith(`${baseS.name}[模拟_`)).length;
+          for (let k = 1; k <= cnt; k++) {
+            const gen = generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseNoise);
+            const simIdx = existingForBase + k;
+            AppState.series.push({
+              id: `sim_${Date.now()}_${totalAdded}_${Math.random().toString(36).slice(2, 6)}`,
+              name: `${baseS.name}[模拟_${simIdx}]`,
+              xCol: baseS.xCol, yCol: baseS.yCol,
+              color: PALETTE[(AppState.series.length) % PALETTE.length],
+              visible: true, isSimulated: true,
+              origX: new Float64Array(gen.curX), origY: new Float64Array(gen.curY),
+              curX: gen.curX, curY: gen.curY
+            });
+            totalAdded++;
+          }
         }
-        setStatus(`已基于「${baseS.name}」生成 ${cnt} 组带 [模拟] 标识的仿真曲线（框选区波动 ${peakRsd}%，基线微伏 ${baseNoise}%）。`);
+        setStatus(`已基于 ${targets.length} 条基准曲线共生成 ${totalAdded} 条 [模拟] 曲线（每组 ${cnt} 条）。`);
         refreshAll();
       });
       dom.btnClearSimSeries.addEventListener('click', () => {
@@ -4772,7 +5086,98 @@
       dom.btnResetView.addEventListener('click', () => { fitViewToData(); renderPlot(); });
 
       // 右侧 4 标签切换与快捷复制
-      [dom.tabDataTable, dom.tabStatTable, dom.tabSigmaTable, dom.tabLodTable].forEach(t => t.addEventListener('click', () => switchRightTab(t.dataset.rtab)));
+      [dom.tabDataTable, dom.tabStatTable, dom.tabSigmaTable, dom.tabLodTable, dom.tabErrBarTable].forEach(t => t.addEventListener('click', () => switchRightTab(t.dataset.rtab)));
+
+      // 误差棒计算面板与表格事件 (v5.1)
+      dom.btnErrImportByGroup.addEventListener('click', () => {
+        const sorted = getSortedPeakStats();
+        if (sorted.length === 0) { alert('峰统计表为空：请先在「统计模式 → 框选寻峰」中框选各组曲线的峰值。'); return; }
+        const groups = new Map();
+        for (const st of sorted) {
+          const key = st.groupName || `峰${st.groupOrder}`;
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key).push(st.yVal);
+        }
+        let added = 0;
+        for (const [label, vals] of groups.entries()) {
+          AppState.errBarRows.push({ uid: AppState.errBarUidCounter++, label, values: vals, source: '峰统计按组' });
+          added++;
+        }
+        switchRightTab('errbar');
+        setStatus(`已从峰统计按峰组导入 ${added} 组条件至误差棒表，并实时计算 Mean ± SD。`);
+        refreshAll();
+      });
+      dom.btnErrAppendAsRow.addEventListener('click', () => {
+        const sorted = getSortedPeakStats();
+        if (sorted.length === 0) { alert('当前数据集峰统计表为空，请先框选寻峰。'); return; }
+        const curDs = AppState.datasets.find(d => d.id === AppState.activeDatasetId);
+        const defName = (curDs && curDs.name) ? curDs.name : `条件${AppState.errBarRows.length + 1}`;
+        const label = prompt(`将当前 ${sorted.length} 个寻峰结果作为同一条件的平行样本，请输入该条件/浓度名称：`, defName);
+        if (!label || !label.trim()) return;
+        AppState.errBarRows.push({ uid: AppState.errBarUidCounter++, label: label.trim(), values: sorted.map(st => st.yVal), source: '峰统计追加' });
+        switchRightTab('errbar');
+        setStatus(`已将 ${sorted.length} 个平行峰值追加为条件「${label.trim()}」。`);
+        refreshAll();
+      });
+      dom.btnPasteErrBarData.addEventListener('click', () => {
+        AppState.pasteTarget = 'errbar';
+        dom.pasteModalTitle.textContent = '粘贴平行实验峰值数据（每行：条件 平行1 平行2 平行3...）';
+        dom.pasteModalHint.textContent = '支持从 Excel 直接复制宽表粘贴，每行第一列为条件/浓度，后面各列为多次平行峰值。';
+        dom.rowPasteOverwrite.style.display = 'none';
+        dom.pasteTextarea.value = '';
+        dom.pasteModal.classList.add('open');
+        dom.pasteTextarea.focus();
+      });
+      dom.selErrScale.addEventListener('change', () => {
+        AppState.errBarScale = Number(dom.selErrScale.value) || 1;
+        if (AppState.errBarScale === 1e6) { AppState.errBarYUnit = 'μA'; dom.txtErrYUnit.value = 'μA'; }
+        else if (AppState.errBarScale === 1e3) { AppState.errBarYUnit = 'mA'; dom.txtErrYUnit.value = 'mA'; }
+        else { AppState.errBarYUnit = 'A'; dom.txtErrYUnit.value = 'A'; }
+        refreshAll();
+      });
+      dom.txtErrYUnit.addEventListener('input', () => { AppState.errBarYUnit = dom.txtErrYUnit.value.trim() || 'A'; renderErrBarLiveCard(); if (AppState.rightTab === 'errbar') renderErrBarTable(); renderPlot(); });
+      const copyOrigin3Cols = () => {
+        if (AppState.errBarRows.length === 0) { alert('当前没有误差棒数据。'); return; }
+        const m = buildErrBarOriginMatrix();
+        copyToClipboard([...m.headerMatrix.map(r => r.join('\t')), ...m.strMatrix.map(r => r.join('\t'))].join('\r\n'), '已复制 Origin 绘图 3 列（X / Mean / SD），粘入 Origin 设第3列为 Y Error 即可画误差棒。');
+      };
+      dom.btnCopyOriginErrCols.addEventListener('click', copyOrigin3Cols);
+      dom.btnCopyErrOrigin.addEventListener('click', copyOrigin3Cols);
+      dom.btnCopyErrFull.addEventListener('click', () => {
+        if (AppState.errBarRows.length === 0) { alert('当前没有误差棒数据。'); return; }
+        const m = buildErrBarMatrix();
+        copyToClipboard([...m.headerMatrix.map(r => r.join('\t')), ...m.strMatrix.map(r => r.join('\t'))].join('\r\n'), '已复制完整误差棒数据表（含各平行峰值、Mean、SD、RSD%）。');
+      });
+      dom.btnClearErrBarRows.addEventListener('click', () => { AppState.errBarRows = []; refreshAll(); });
+      dom.btnAddErrRow.addEventListener('click', () => {
+        const repCnt = Math.max(3, ...AppState.errBarRows.map(r => (r.values || []).length));
+        AppState.errBarRows.push({ uid: AppState.errBarUidCounter++, label: `条件${AppState.errBarRows.length + 1}`, values: Array(repCnt).fill(NaN), source: '手动' });
+        refreshAll();
+      });
+      dom.dataTableBody.addEventListener('change', e => {
+        if (e.target.dataset.errLabel) {
+          const uid = Number(e.target.dataset.errLabel);
+          const row = AppState.errBarRows.find(r => r.uid === uid);
+          if (row) { row.label = e.target.value; renderErrBarLiveCard(); renderPlot(); }
+        } else if (e.target.dataset.errVal) {
+          const uid = Number(e.target.dataset.errVal), k = Number(e.target.dataset.errK);
+          const row = AppState.errBarRows.find(r => r.uid === uid);
+          if (row) {
+            const v = e.target.value.trim() === '' ? NaN : Number(e.target.value) / (Number(AppState.errBarScale) || 1);
+            while (row.values.length <= k) row.values.push(NaN);
+            row.values[k] = v;
+            renderErrBarLiveCard(); renderErrBarTable(); renderPlot();
+          }
+        }
+      });
+      dom.dataTableBody.addEventListener('click', e => {
+        const delErr = e.target.closest('[data-err-del]');
+        if (delErr) {
+          const uid = Number(delErr.dataset.errDel);
+          AppState.errBarRows = AppState.errBarRows.filter(r => r.uid !== uid);
+          refreshAll();
+        }
+      });
       dom.chkShowOrigCols.addEventListener('change', () => { AppState.showOrigCols = dom.chkShowOrigCols.checked; AppState.selectedTableCols.clear(); renderDataTable(); });
       dom.chkShowEditCols.addEventListener('change', () => { AppState.showEditCols = dom.chkShowEditCols.checked; AppState.selectedTableCols.clear(); renderDataTable(); });
       dom.chkOnlyModified.addEventListener('change', () => { AppState.onlyModifiedRows = dom.chkOnlyModified.checked; renderDataTable(); });
