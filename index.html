@@ -360,7 +360,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v4.7</span>
+        <span class="ver">v5.0</span>
       </div>
 
       <div class="toolbar-group">
@@ -418,6 +418,19 @@
         </div>
 
         <button class="btn" id="btnToggleTable" title="展开/收起右侧实时数据表">收起数据表</button>
+
+        <div class="dropdown" id="ddAccount">
+          <button class="btn" id="btnAccountMenu" data-dd="ddAccount" title="登录 GitHub 私有 Gist 云同步个人习惯参数、σ 库与 LOD 记录">云同步登录</button>
+          <div class="dropdown-menu">
+            <button class="dropdown-item" id="miCloudLogin">登录 / 配置 GitHub 云同步...</button>
+            <button class="dropdown-item" id="miCloudSyncNow" style="display:none;">立即同步（合并云端与本地）</button>
+            <button class="dropdown-item" id="miCloudPush" style="display:none;">强制推送本地到云端</button>
+            <button class="dropdown-item" id="miCloudPull" style="display:none;">强制从云端拉取覆盖偏好</button>
+            <div class="dropdown-sep" id="sepCloudLogout" style="display:none;"></div>
+            <button class="dropdown-item" id="miCloudLogout" style="display:none;color:var(--danger);">退出云同步登录</button>
+          </div>
+        </div>
+
         <button class="btn btn-calc" id="btnInstallPwa" style="display:none;" title="安装为桌面独立应用程序（支持离线使用与自动更新）">安装应用</button>
       </div>
     </header>
@@ -782,9 +795,15 @@
             <div>LOD: <span class="big-val">--</span></div>
             <div>LOQ (10σ/S): --</div>
           </div>
-          <div class="field-row" style="margin-top:8px;">
-            <button class="btn btn-sm btn-primary" id="btnCopyLodSummary" style="width:100%;justify-content:center;">复制拟合方程与 LOD 结论</button>
+          <div class="field-row" style="margin-top:8px;gap:4px;">
+            <button class="btn btn-sm btn-calc" id="btnSaveLod" disabled style="flex:1;justify-content:center;">保存 LOD 记录</button>
+            <button class="btn btn-sm btn-primary" id="btnCopyLodSummary" title="复制拟合方程与 LOD 结论">复制结论</button>
           </div>
+          <div class="panel-title" style="margin-top:10px; margin-bottom:4px; color:var(--calc-color);">
+            <span>已保存 LOD 库</span>
+            <span id="lodSavedCountBadge" style="font-size:11px;color:#64748b;">0 条</span>
+          </div>
+          <div class="series-list" id="savedLodList" style="max-height:130px;"></div>
         </div>
 
         <!-- 3. 视图选项 -->
@@ -939,18 +958,62 @@
     </div>
   </div>
 
+  <!-- GitHub 私有 Gist 云同步登录弹窗 (v5.0) -->
+  <div class="modal-backdrop" id="cloudAuthModal">
+    <div class="modal-card narrow">
+      <h3>GitHub 私有云同步登录</h3>
+      <div style="font-size:12px; color:var(--text-muted); line-height:1.55;">
+        登录后自动将<strong>个人习惯参数、已保存 σ 库、已保存 LOD 记录</strong>加密存至你自己的 <strong>GitHub 私有 Gist</strong>，换电脑登录自动合并恢复。<br/>
+        Token 仅保存在当前浏览器本地，绝不上传至任何第三方服务器。
+      </div>
+      <div id="cloudStatusBox" style="font-size:12px; background:var(--bg-subtle); border:1px solid var(--border); border-radius:6px; padding:8px 10px; color:var(--text-main);">
+        当前状态：未登录
+      </div>
+      <div class="field-row" style="flex-direction:column; align-items:stretch; gap:4px; margin-top:4px;">
+        <label for="txtGitHubToken" style="font-size:12px; font-weight:600;">GitHub Personal Access Token（仅需勾选 <code>gist</code> 权限）</label>
+        <input type="password" id="txtGitHubToken" placeholder="粘贴 ghp_... 或 github_pat_..." autocomplete="off" />
+      </div>
+      <div style="font-size:11.5px; color:var(--text-muted); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+        <a href="https://github.com/settings/tokens/new?scopes=gist&description=WK-DataProc-Sync" target="_blank" rel="noopener noreferrer" style="color:var(--primary); text-decoration:none; font-weight:600;">点此一键前往 GitHub 生成仅 gist 权限 Token ↗</a>
+        <span id="cloudSyncSpinner" style="color:var(--primary); font-weight:600;"></span>
+      </div>
+      <div class="modal-actions" style="margin-top:6px;">
+        <button class="btn" id="btnCancelCloudAuth">关闭</button>
+        <button class="btn btn-primary" id="btnConfirmCloudLogin">验证并同步登录</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     /* =========================================================================
        SECTION 3: STATE & HISTORY (WK-DataProc v4.0 + localStorage 持久化 σ 库)
        ========================================================================= */
     const MAX_HISTORY = 50;
     const SIGMA_STORAGE_KEY = 'WK_DataProc_SavedSigmas_v1';
+    const LOD_STORAGE_KEY = 'WK_DataProc_SavedLods_v1';
+    const PREFS_STORAGE_KEY = 'WK_DataProc_UserPrefs_v1';
+    const CLOUD_AUTH_KEY = 'WK_DataProc_GitHubAuth_v1';
+    const CLOUD_GIST_FILENAME = 'wk-dataproc-cloud-sync.json';
     const AUTODRAFT_STORAGE_KEY = 'WK_DataProc_AutoDraft_v1';
     const AUTOSAVE_PREF_KEY = 'WK_DataProc_AutoSaveMin_v1';
     const PALETTE = [
       '#2563eb', '#dc2626', '#059669', '#9333ea',
       '#d97706', '#0891b2', '#be185d', '#4f46e5',
       '#15803d', '#b45309', '#0f766e', '#7c2d12'
+    ];
+
+    const USER_PREF_KEYS = [
+      'interpMethod', 'anchorSpan', 'keepNoise',
+      'smoothMethod', 'smoothWindow', 'smoothIter', 'smoothDensify',
+      'peakBaseMethod',
+      'moveScope', 'localMoveOp', 'moveCompressScale', 'moveAxis', 'moveFeather', 'moveDensify',
+      'brushRadius', 'brushKernel',
+      'blScope', 'blModel', 'blStrength', 'blProtect', 'blFeather',
+      'statAllVisible', 'showPeakMarkers',
+      'simCount', 'simPeakRsd', 'simShiftX', 'simBaseNoise',
+      'sigmaPickMode', 'sigmaUnit', 'lodFactor', 'lodConcUnit',
+      'showOrig', 'showPoints', 'highlightMod', 'zoomXOnly',
+      'showOrigCols', 'showEditCols', 'onlyModifiedRows', 'autoSaveMinutes'
     ];
 
     function loadSavedSigmasFromStorage() {
@@ -962,6 +1025,38 @@
     }
     function persistSavedSigmas() {
       try { localStorage.setItem(SIGMA_STORAGE_KEY, JSON.stringify(AppState.savedSigmas)); } catch {}
+      scheduleCloudAutoSync();
+    }
+    function loadSavedLodsFromStorage() {
+      try {
+        const raw = localStorage.getItem(LOD_STORAGE_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+      } catch { return []; }
+    }
+    function persistSavedLods() {
+      try { localStorage.setItem(LOD_STORAGE_KEY, JSON.stringify(AppState.savedLods)); } catch {}
+      scheduleCloudAutoSync();
+    }
+    function loadUserPrefsFromStorage() {
+      try {
+        const raw = localStorage.getItem(PREFS_STORAGE_KEY);
+        const obj = raw ? JSON.parse(raw) : null;
+        return (obj && typeof obj === 'object') ? obj : null;
+      } catch { return null; }
+    }
+    function loadCloudAuthFromStorage() {
+      try {
+        const raw = localStorage.getItem(CLOUD_AUTH_KEY);
+        const obj = raw ? JSON.parse(raw) : null;
+        return (obj && obj.token) ? obj : { token: '', user: '', gistId: '', lastSyncAt: '' };
+      } catch { return { token: '', user: '', gistId: '', lastSyncAt: '' }; }
+    }
+    function persistCloudAuth() {
+      try {
+        if (AppState.cloudAuth && AppState.cloudAuth.token) localStorage.setItem(CLOUD_AUTH_KEY, JSON.stringify(AppState.cloudAuth));
+        else localStorage.removeItem(CLOUD_AUTH_KEY);
+      } catch {}
     }
 
     const AppState = {
@@ -1015,6 +1110,11 @@
       lodFactor: 3,
       lodConcUnit: 'μM',
       lodFitResult: null,       // { slope, intercept, r2, n, lod, loq, sigmaUsed }
+      savedLods: loadSavedLodsFromStorage(),
+      prefsUpdatedAt: 0,
+      cloudAuth: loadCloudAuthFromStorage(),
+      cloudSyncTimerId: null,
+      cloudSyncBusy: false,
 
       // 视图与右侧表格状态
       showOrig: true, showPoints: false, highlightMod: true, zoomXOnly: false,
@@ -1388,7 +1488,7 @@
       }
     }
 
-    function setAutoSaveInterval(minutes) {
+    function setAutoSaveInterval(minutes, silentPref = false) {
       AppState.autoSaveMinutes = minutes;
       try { localStorage.setItem(AUTOSAVE_PREF_KEY, String(minutes)); } catch {}
       if (AppState.autoSaveTimerId) { clearInterval(AppState.autoSaveTimerId); AppState.autoSaveTimerId = null; }
@@ -1396,7 +1496,10 @@
         AppState.autoSaveTimerId = setInterval(runAutoSaveTick, minutes * 60 * 1000);
       }
       updateAutoSaveMenuUI();
-      setStatus(minutes > 0 ? `已开启自动保存：每隔 ${minutes} 分钟保存一次。` : '已关闭定时自动保存。');
+      if (!silentPref) {
+        saveUserPreferences(true);
+        setStatus(minutes > 0 ? `已开启自动保存：每隔 ${minutes} 分钟保存一次。` : '已关闭定时自动保存。');
+      }
     }
 
     function updateAutoSaveMenuUI() {
@@ -2133,6 +2236,7 @@
       if (!reg) {
         AppState.lodFitResult = null;
         renderLodLiveCard();
+        if (dom.btnSaveLod) dom.btnSaveLod.disabled = true;
         return;
       }
       const sigmaUsed = AppState.lodManualSigma;
@@ -2141,6 +2245,7 @@
       const loq = (Number.isFinite(sigmaUsed) && sigmaUsed > 0 && S > 1e-24) ? (10 * sigmaUsed / S) : NaN;
       AppState.lodFitResult = { ...reg, sigmaUsed, lod, loq };
       renderLodLiveCard();
+      if (dom.btnSaveLod) dom.btnSaveLod.disabled = false;
     }
 
     function computePeakErase(xArr, yArr, idxStart, idxEnd, method, anchorSpan, keepNoise) {
@@ -3612,7 +3717,9 @@
 
       panelCalcLod: document.getElementById('panelCalcLod'), btnImportFromStats: document.getElementById('btnImportFromStats'), btnPasteLodData: document.getElementById('btnPasteLodData'),
       selLodSigma: document.getElementById('selLodSigma'), numLodManualSigma: document.getElementById('numLodManualSigma'), selLodFactor: document.getElementById('selLodFactor'), txtConcUnit: document.getElementById('txtConcUnit'),
-      lodLiveCard: document.getElementById('lodLiveCard'), btnCopyLodSummary: document.getElementById('btnCopyLodSummary'),
+      lodLiveCard: document.getElementById('lodLiveCard'), btnSaveLod: document.getElementById('btnSaveLod'), btnCopyLodSummary: document.getElementById('btnCopyLodSummary'), lodSavedCountBadge: document.getElementById('lodSavedCountBadge'), savedLodList: document.getElementById('savedLodList'),
+      ddAccount: document.getElementById('ddAccount'), btnAccountMenu: document.getElementById('btnAccountMenu'), miCloudLogin: document.getElementById('miCloudLogin'), miCloudSyncNow: document.getElementById('miCloudSyncNow'), miCloudPush: document.getElementById('miCloudPush'), miCloudPull: document.getElementById('miCloudPull'), sepCloudLogout: document.getElementById('sepCloudLogout'), miCloudLogout: document.getElementById('miCloudLogout'),
+      cloudAuthModal: document.getElementById('cloudAuthModal'), cloudStatusBox: document.getElementById('cloudStatusBox'), txtGitHubToken: document.getElementById('txtGitHubToken'), cloudSyncSpinner: document.getElementById('cloudSyncSpinner'), btnCancelCloudAuth: document.getElementById('btnCancelCloudAuth'), btnConfirmCloudLogin: document.getElementById('btnConfirmCloudLogin'),
 
       chkShowOrig: document.getElementById('chkShowOrig'), chkShowPoints: document.getElementById('chkShowPoints'), chkHighlightMod: document.getElementById('chkHighlightMod'), chkZoomXOnly: document.getElementById('chkZoomXOnly'), btnResetView: document.getElementById('btnResetView'),
       dropZone: document.getElementById('dropZone'), dropOverlay: document.getElementById('dropOverlay'), canvas: document.getElementById('plotCanvas'), coordReadout: document.getElementById('coordReadout'), canvasSubHint: document.getElementById('canvasSubHint'),
@@ -4039,6 +4146,7 @@
       renderDatasetTabs();
       renderSeriesList();
       renderSigmaPanelAndLibrary();
+      renderSavedLodLibrary();
       recomputeLodFit();
       renderPlot();
       renderDataTable();
@@ -4612,6 +4720,32 @@
       });
       dom.selLodFactor.addEventListener('change', () => { AppState.lodFactor = Number(dom.selLodFactor.value) || 3; recomputeLodFit(); renderPlot(); if (AppState.rightTab === 'lod') renderDataTable(); });
       dom.txtConcUnit.addEventListener('input', () => { AppState.lodConcUnit = dom.txtConcUnit.value.trim() || 'μM'; renderLodLiveCard(); renderPlot(); if (AppState.rightTab === 'lod') renderDataTable(); });
+      dom.btnSaveLod.addEventListener('click', () => {
+        const fit = AppState.lodFitResult;
+        if (!fit || AppState.lodRows.length < 2) return;
+        const defaultName = `LOD_${new Date().toISOString().slice(5, 10).replace('-', '')}`;
+        const name = prompt(`请输入该 LOD 校准记录的名称（R²=${fit.r2.toFixed(4)}）：`, defaultName);
+        if (!name || !name.trim()) return;
+        const rec = {
+          id: `lod_${Date.now()}`,
+          name: name.trim(),
+          concUnit: AppState.lodConcUnit,
+          factor: AppState.lodFactor,
+          sigmaUsed: Number.isFinite(fit.sigmaUsed) ? fit.sigmaUsed : null,
+          slope: fit.slope,
+          intercept: fit.intercept,
+          r2: fit.r2,
+          n: fit.n,
+          lod: Number.isFinite(fit.lod) ? fit.lod : null,
+          loq: Number.isFinite(fit.loq) ? fit.loq : null,
+          rows: AppState.lodRows.map(r => ({ enabled: r.enabled, conc: r.conc, yVal: r.yVal, yStr: r.yStr, source: r.source })),
+          createdAt: new Date().toLocaleString()
+        };
+        AppState.savedLods.unshift(rec);
+        persistSavedLods();
+        renderSavedLodLibrary();
+        setStatus(`已保存 LOD 记录「${rec.name}」到本地${AppState.cloudAuth.token ? '并触发云端同步' : ''}。`);
+      });
       dom.btnCopyLodSummary.addEventListener('click', () => {
         const fit = AppState.lodFitResult; if (!fit) { alert('暂无有效拟合结果。'); return; }
         const sign = fit.intercept >= 0 ? '+' : '-';
@@ -4775,16 +4909,316 @@
       });
 
       window.addEventListener('resize', () => renderPlot());
+
+      // 自动记忆所有个人习惯参数（任意控件变更后防抖落盘并触发云同步）
+      let prefSaveTimer = null;
+      const onPrefControlChange = e => {
+        if (!e.target || e.target.id === 'txtGitHubToken' || e.target.id === 'pasteTextarea') return;
+        if (prefSaveTimer) clearTimeout(prefSaveTimer);
+        prefSaveTimer = setTimeout(() => saveUserPreferences(true), 350);
+      };
+      dom.sidebarLeft.addEventListener('change', onPrefControlChange);
+      dom.sidebarRight.addEventListener('change', onPrefControlChange);
+
+      // GitHub 私有 Gist 云同步菜单与弹窗交互 (v5.0)
+      dom.miCloudLogin.addEventListener('click', () => {
+        updateCloudUI();
+        dom.txtGitHubToken.value = AppState.cloudAuth.token || '';
+        dom.cloudSyncSpinner.textContent = '';
+        dom.cloudAuthModal.classList.add('open');
+      });
+      dom.btnCancelCloudAuth.addEventListener('click', () => dom.cloudAuthModal.classList.remove('open'));
+      dom.btnConfirmCloudLogin.addEventListener('click', async () => {
+        const token = dom.txtGitHubToken.value.trim();
+        if (!token) { alert('请粘贴 GitHub Personal Access Token（勾选 gist 权限）。'); return; }
+        await loginWithGitHubToken(token);
+      });
+      dom.miCloudSyncNow.addEventListener('click', () => syncCloudNow('merge', false));
+      dom.miCloudPush.addEventListener('click', () => syncCloudNow('push', false));
+      dom.miCloudPull.addEventListener('click', () => syncCloudNow('pull', false));
+      dom.miCloudLogout.addEventListener('click', () => {
+        if (!confirm('确认退出云同步登录？（本地已保存的 σ、LOD 与个人设置不会删除）')) return;
+        AppState.cloudAuth = { token: '', user: '', gistId: '', lastSyncAt: '' };
+        persistCloudAuth();
+        updateCloudUI();
+        setStatus('已退出云同步登录。');
+      });
     }
 
-    /* 初始化（先建默认数据集再加载示例，并按用户偏好启动自动保存） */
+    /* =========================================================================
+       SECTION 9: USER PREFERENCES, SAVED LOD LIBRARY & GITHUB PRIVATE GIST SYNC (v5.0)
+       ========================================================================= */
+    function renderSavedLodLibrary() {
+      if (!dom.savedLodList) return;
+      dom.lodSavedCountBadge.textContent = `${AppState.savedLods.length} 条`;
+      dom.savedLodList.innerHTML = '';
+      if (AppState.savedLods.length === 0) {
+        dom.savedLodList.innerHTML = '<div style="font-size:11.5px;color:#64748b;padding:6px;text-align:center;">暂无已保存 LOD 记录</div>';
+        return;
+      }
+      AppState.savedLods.forEach(rec => {
+        const item = document.createElement('div');
+        item.className = 'series-item';
+        const lodTxt = (rec.lod !== null && Number.isFinite(rec.lod)) ? `LOD=${formatScientificNice(rec.lod)} ${rec.concUnit}` : `S=${formatScientificNice(rec.slope)}`;
+        item.innerHTML = `<span class="series-name" title="点击加载该 LOD 校准曲线 (${rec.createdAt || ''})">${rec.name}<div style="font-size:10.5px;color:#64748b;">${lodTxt} · R²=${Number(rec.r2 || 0).toFixed(4)}</div></span><button class="btn btn-xs btn-danger" data-del-lod="${rec.id}" title="删除">删</button>`;
+        item.addEventListener('click', e => {
+          if (e.target.closest('[data-del-lod]')) return;
+          AppState.lodRows = (rec.rows || []).map(r => ({ uid: AppState.lodUidCounter++, enabled: r.enabled !== false, conc: Number(r.conc), yVal: Number(r.yVal), yStr: r.yStr || String(r.yVal), source: r.source || rec.name }));
+          AppState.lodConcUnit = rec.concUnit || 'μM';
+          AppState.lodFactor = Number(rec.factor) || 3;
+          AppState.lodManualSigma = (rec.sigmaUsed !== null && rec.sigmaUsed !== undefined) ? Number(rec.sigmaUsed) : NaN;
+          dom.txtConcUnit.value = AppState.lodConcUnit;
+          dom.selLodFactor.value = String(AppState.lodFactor);
+          dom.numLodManualSigma.value = Number.isFinite(AppState.lodManualSigma) ? AppState.lodManualSigma : '';
+          setWorkGroup('calc'); setMode('calc_lod');
+          refreshAll();
+          setStatus(`已加载 LOD 记录「${rec.name}」（共 ${AppState.lodRows.length} 点）。`);
+        });
+        item.querySelector('[data-del-lod]').addEventListener('click', () => {
+          AppState.savedLods = AppState.savedLods.filter(x => x.id !== rec.id);
+          persistSavedLods();
+          renderSavedLodLibrary();
+        });
+        dom.savedLodList.appendChild(item);
+      });
+    }
+
+    function collectUserPreferences() {
+      const data = {};
+      for (const k of USER_PREF_KEYS) data[k] = AppState[k];
+      return { updatedAt: AppState.prefsUpdatedAt || Date.now(), data };
+    }
+
+    function saveUserPreferences(triggerCloud = true) {
+      AppState.prefsUpdatedAt = Date.now();
+      const payload = collectUserPreferences();
+      try { localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(payload)); } catch {}
+      if (triggerCloud) scheduleCloudAutoSync();
+    }
+
+    function applyUserPreferencesToUI(prefObj) {
+      if (!prefObj || typeof prefObj !== 'object') return;
+      const data = prefObj.data && typeof prefObj.data === 'object' ? prefObj.data : prefObj;
+      if (prefObj.updatedAt) AppState.prefsUpdatedAt = Number(prefObj.updatedAt) || 0;
+      for (const k of USER_PREF_KEYS) {
+        if (data[k] !== undefined && data[k] !== null) AppState[k] = data[k];
+      }
+      // 同步回填所有 UI 控件，避免用户每次重调
+      dom.selInterp.value = AppState.interpMethod;
+      dom.numAnchorSpan.value = String(AppState.anchorSpan);
+      dom.chkKeepNoise.checked = Boolean(AppState.keepNoise);
+      dom.selSmoothMethod.value = AppState.smoothMethod;
+      dom.rngSmoothWin.value = String(AppState.smoothWindow); dom.lblSmoothWin.textContent = String(AppState.smoothWindow);
+      dom.numSmoothIter.value = String(AppState.smoothIter);
+      dom.selSmoothDensify.value = String(AppState.smoothDensify);
+      dom.selPeakBase.value = AppState.peakBaseMethod;
+      dom.selMoveScope.value = AppState.moveScope;
+      dom.selLocalMoveOp.value = AppState.localMoveOp;
+      dom.rngCompressScale.value = String(AppState.moveCompressScale); dom.lblCompressScale.textContent = `${AppState.moveCompressScale}%`;
+      dom.selMoveAxis.value = AppState.moveAxis;
+      dom.rngMoveFeather.value = String(AppState.moveFeather); dom.lblMoveFeather.textContent = String(AppState.moveFeather);
+      dom.selMoveDensify.value = String(AppState.moveDensify);
+      dom.rngBrushRadius.value = String(AppState.brushRadius); dom.lblBrushRadius.textContent = String(AppState.brushRadius);
+      dom.selBrushKernel.value = AppState.brushKernel;
+      dom.selBlScope.value = AppState.blScope;
+      dom.selBlModel.value = AppState.blModel;
+      dom.rngBlStrength.value = String(AppState.blStrength); dom.lblBlStrength.textContent = `${AppState.blStrength}%`;
+      dom.selBlProtect.value = AppState.blProtect;
+      dom.blFeatherWrap.style.display = AppState.blProtect === 'lock' ? '' : 'none';
+      dom.rngBlFeather.value = String(AppState.blFeather); dom.lblBlFeather.textContent = String(AppState.blFeather);
+      dom.chkStatAllVisible.checked = Boolean(AppState.statAllVisible);
+      dom.chkShowPeakMarkers.checked = Boolean(AppState.showPeakMarkers);
+      dom.numSimCount.value = String(AppState.simCount);
+      dom.numSimPeakRsd.value = String(AppState.simPeakRsd);
+      dom.numSimShiftX.value = String(AppState.simShiftX);
+      dom.numSimBaseNoise.value = String(AppState.simBaseNoise);
+      dom.selSigmaPickMode.value = AppState.sigmaPickMode;
+      dom.txtSigmaUnit.value = AppState.sigmaUnit;
+      dom.selLodFactor.value = String(AppState.lodFactor);
+      dom.txtConcUnit.value = AppState.lodConcUnit;
+      dom.chkShowOrig.checked = Boolean(AppState.showOrig);
+      dom.chkShowPoints.checked = Boolean(AppState.showPoints);
+      dom.chkHighlightMod.checked = Boolean(AppState.highlightMod);
+      dom.chkZoomXOnly.checked = Boolean(AppState.zoomXOnly);
+      dom.chkShowOrigCols.checked = Boolean(AppState.showOrigCols);
+      dom.chkShowEditCols.checked = Boolean(AppState.showEditCols);
+      dom.chkOnlyModRows.checked = Boolean(AppState.onlyModifiedRows);
+      updateMoveControls();
+      if ([0, 1, 5, 10].includes(AppState.autoSaveMinutes)) setAutoSaveInterval(AppState.autoSaveMinutes, true);
+    }
+
+    /** 合并本地与云端记录（纯函数：σ/LOD 按 id 取并集不丢记录，偏好按时间戳或策略合并） */
+    function mergeCloudPayload(localData, remoteData, strategy = 'merge') {
+      const mergeById = (a = [], b = []) => {
+        const map = new Map();
+        const first = strategy === 'pull' ? b : a;
+        const second = strategy === 'pull' ? a : b;
+        for (const item of [...first, ...second]) {
+          if (item && item.id && !map.has(item.id)) map.set(item.id, item);
+        }
+        return Array.from(map.values());
+      };
+      const localPrefs = localData.preferences || { updatedAt: 0, data: {} };
+      const remotePrefs = remoteData.preferences || { updatedAt: 0, data: {} };
+      let mergedPrefs;
+      if (strategy === 'push') {
+        mergedPrefs = { updatedAt: Math.max(localPrefs.updatedAt || 0, Date.now()), data: { ...localPrefs.data } };
+      } else if (strategy === 'pull') {
+        mergedPrefs = { updatedAt: remotePrefs.updatedAt || Date.now(), data: { ...(localPrefs.data || {}), ...(remotePrefs.data || {}) } };
+      } else {
+        const useRemote = (remotePrefs.updatedAt || 0) > (localPrefs.updatedAt || 0);
+        mergedPrefs = useRemote
+          ? { updatedAt: remotePrefs.updatedAt, data: { ...(localPrefs.data || {}), ...(remotePrefs.data || {}) } }
+          : { updatedAt: localPrefs.updatedAt || Date.now(), data: { ...(remotePrefs.data || {}), ...(localPrefs.data || {}) } };
+      }
+      return {
+        schema: 'wk-dataproc-cloud-v1',
+        syncedAt: new Date().toISOString(),
+        savedSigmas: strategy === 'push' ? [...(localData.savedSigmas || [])] : mergeById(localData.savedSigmas, remoteData.savedSigmas),
+        savedLods: strategy === 'push' ? [...(localData.savedLods || [])] : mergeById(localData.savedLods, remoteData.savedLods),
+        preferences: mergedPrefs
+      };
+    }
+
+    function updateCloudUI() {
+      const auth = AppState.cloudAuth || {};
+      const loggedIn = Boolean(auth.token && auth.user);
+      dom.btnAccountMenu.textContent = loggedIn ? `● ${auth.user} ▾` : '云同步登录';
+      dom.btnAccountMenu.style.color = loggedIn ? '#047857' : '';
+      dom.btnAccountMenu.style.borderColor = loggedIn ? '#6ee7b7' : '';
+      dom.miCloudSyncNow.style.display = loggedIn ? '' : 'none';
+      dom.miCloudPush.style.display = loggedIn ? '' : 'none';
+      dom.miCloudPull.style.display = loggedIn ? '' : 'none';
+      dom.sepCloudLogout.style.display = loggedIn ? '' : 'none';
+      dom.miCloudLogout.style.display = loggedIn ? '' : 'none';
+      if (dom.cloudStatusBox) {
+        dom.cloudStatusBox.innerHTML = loggedIn
+          ? `已登录账号：<strong>${auth.user}</strong><br/>私有 Gist：<code>${auth.gistId ? auth.gistId.slice(0, 12) + '...' : '待创建'}</code> · 已同步 σ(${AppState.savedSigmas.length}) / LOD(${AppState.savedLods.length})<br/>上次同步：${auth.lastSyncAt || '尚未同步'}`
+          : '当前状态：未登录（个人设置、σ 库与 LOD 记录仅保存在本机浏览器）';
+      }
+    }
+
+    async function githubApiFetch(path, token, options = {}) {
+      const res = await fetch(`https://api.github.com${path}`, {
+        ...options,
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Accept': 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28',
+          ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+          ...(options.headers || {})
+        }
+      });
+      if (!res.ok) {
+        const msg = await res.text().catch(() => '');
+        throw new Error(`GitHub API ${res.status}: ${msg.slice(0, 120)}`);
+      }
+      return res.json();
+    }
+
+    async function findSyncGistId(token) {
+      const list = await githubApiFetch('/gists?per_page=100', token);
+      for (const g of list) {
+        if (g && g.files && g.files[CLOUD_GIST_FILENAME]) return g.id;
+      }
+      return '';
+    }
+
+    async function loginWithGitHubToken(token) {
+      dom.cloudSyncSpinner.textContent = '正在验证账号并查找私有云档案...';
+      dom.btnConfirmCloudLogin.disabled = true;
+      try {
+        const user = await githubApiFetch('/user', token);
+        const gistId = await findSyncGistId(token);
+        AppState.cloudAuth = { token, user: user.login || 'GitHub用户', gistId, lastSyncAt: '' };
+        persistCloudAuth();
+        await syncCloudNow('merge', false);
+        updateCloudUI();
+        dom.cloudSyncSpinner.textContent = '登录并同步成功';
+        setTimeout(() => dom.cloudAuthModal.classList.remove('open'), 600);
+      } catch (err) {
+        dom.cloudSyncSpinner.textContent = '';
+        alert(`登录失败，请检查 Token 是否有效且已勾选 gist 权限：\n${err.message}`);
+      } finally {
+        dom.btnConfirmCloudLogin.disabled = false;
+      }
+    }
+
+    async function syncCloudNow(strategy = 'merge', silent = false) {
+      const auth = AppState.cloudAuth;
+      if (!auth || !auth.token || AppState.cloudSyncBusy) return;
+      AppState.cloudSyncBusy = true;
+      if (!silent) setStatus('正在与 GitHub 私有云同步...');
+      try {
+        let gistId = auth.gistId || await findSyncGistId(auth.token);
+        let remoteData = { savedSigmas: [], savedLods: [], preferences: { updatedAt: 0, data: {} } };
+        if (gistId) {
+          const gist = await githubApiFetch(`/gists/${gistId}`, auth.token);
+          const fileObj = gist.files && gist.files[CLOUD_GIST_FILENAME];
+          if (fileObj && fileObj.content) {
+            try { remoteData = JSON.parse(fileObj.content); } catch {}
+          }
+        }
+        const localData = {
+          savedSigmas: AppState.savedSigmas,
+          savedLods: AppState.savedLods,
+          preferences: collectUserPreferences()
+        };
+        const merged = mergeCloudPayload(localData, remoteData, strategy);
+
+        // 回写合并结果到云端私有 Gist
+        const body = JSON.stringify({
+          description: 'WK-DataProc 个人习惯设置、σ 库与 LOD 记录私有云同步档案',
+          public: false,
+          files: { [CLOUD_GIST_FILENAME]: { content: JSON.stringify(merged, null, 2) } }
+        });
+        const savedGist = gistId
+          ? await githubApiFetch(`/gists/${gistId}`, auth.token, { method: 'PATCH', body })
+          : await githubApiFetch('/gists', auth.token, { method: 'POST', body });
+
+        // 更新本地状态与 UI
+        AppState.cloudAuth.gistId = savedGist.id;
+        AppState.cloudAuth.lastSyncAt = new Date().toLocaleTimeString();
+        persistCloudAuth();
+        AppState.savedSigmas = merged.savedSigmas;
+        AppState.savedLods = merged.savedLods;
+        try {
+          localStorage.setItem(SIGMA_STORAGE_KEY, JSON.stringify(AppState.savedSigmas));
+          localStorage.setItem(LOD_STORAGE_KEY, JSON.stringify(AppState.savedLods));
+          localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(merged.preferences));
+        } catch {}
+        applyUserPreferencesToUI(merged.preferences);
+        updateCloudUI();
+        refreshAll();
+        if (!silent) setStatus(`云同步完成（${AppState.cloudAuth.user} · σ ${AppState.savedSigmas.length} 条 / LOD ${AppState.savedLods.length} 条 / 个人习惯已同步）。`);
+      } catch (err) {
+        if (!silent) setStatus(`云同步失败（本地数据安全保留）：${err.message}`);
+      } finally {
+        AppState.cloudSyncBusy = false;
+      }
+    }
+
+    function scheduleCloudAutoSync() {
+      if (!AppState.cloudAuth || !AppState.cloudAuth.token) return;
+      if (AppState.cloudSyncTimerId) clearTimeout(AppState.cloudSyncTimerId);
+      AppState.cloudSyncTimerId = setTimeout(() => syncCloudNow('merge', true), 2500);
+    }
+
+    /* 初始化（先恢复个人习惯设置，再建默认数据集并按需静默云同步） */
     setupCanvasEvents();
     setupPanelResizers();
     bindEvents();
+    const savedPrefs = loadUserPrefsFromStorage();
+    if (savedPrefs) applyUserPreferencesToUI(savedPrefs);
+    updateCloudUI();
+    renderSavedLodLibrary();
     setWorkGroup('edit');
     createAndSwitchDataset('示例_SWV', true);
     loadDemoData();
-    setAutoSaveInterval([0, 1, 5, 10].includes(AppState.autoSaveMinutes) ? AppState.autoSaveMinutes : 5);
+    setAutoSaveInterval([0, 1, 5, 10].includes(AppState.autoSaveMinutes) ? AppState.autoSaveMinutes : 5, true);
+    if (AppState.cloudAuth && AppState.cloudAuth.token) {
+      syncCloudNow('merge', true);
+    }
     if (localStorage.getItem(AUTODRAFT_STORAGE_KEY)) {
       setStatus('检测到上次本地自动草稿：如需继续上次未完成工作，可点顶部「保存 ▾ → 恢复上次本地自动草稿」。');
     }

@@ -32,6 +32,7 @@
 - `series`：`Array<{ id, name, xCol, yCol, color, visible, isSimulated?, origX, origY, curX, curY }>`（v4.4 起支持局部 PCHIP 加密变长，v4.5 起支持带 `isSimulated: true` 的 `[模拟]` 仿真曲线）
 - `workGroup` / `mode`：`'edit' | 'stat' | 'calc'` 及对应子模式（v4.5 新增编辑模式 `baseline` 基线调平、统计模式 `stat_sim` 误差仿真测试及批量多曲线撤销栈 `pushHistoryBatch`）
 - `peakStats`：按 `(groupOrder, seriesIdx)` 排序的多曲线峰统计记录
-- `sigmaPoints` / `savedSigmas`：空白样本点与持久化 σ 库（`localStorage` key: `WK_DataProc_SavedSigmas_v1`）
+- `sigmaPoints` / `savedSigmas` / `savedLods`：空白样本点、持久化 σ 库（`WK_DataProc_SavedSigmas_v1`）与持久化 LOD 库（`WK_DataProc_SavedLods_v1`）
+- `USER_PREF_KEYS` / `cloudAuth`：v5.0 新增 39 项个人习惯参数自动持久化（`WK_DataProc_UserPrefs_v1`）与 GitHub 私有 Gist 云同步（`WK_DataProc_GitHubAuth_v1`，`SECTION 9`）
 - `lodRows` / `lodFitResult`：校准曲线散点表与 OLS 拟合 / LOD / LOQ 结果
 - `rightTab`：`'data' | 'stats' | 'sigma' | 'lod'`
