@@ -360,7 +360,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v5.0.2</span>
+        <span class="ver">v5.0.3</span>
       </div>
 
       <div class="toolbar-group">
@@ -958,15 +958,11 @@
     </div>
   </div>
 
-  <!-- GitHub 私有 Gist 云同步登录弹窗 (v5.0) -->
+  <!-- GitHub 私有 Gist 云同步弹窗 (v5.0.3) -->
   <div class="modal-backdrop" id="cloudAuthModal">
-    <div class="modal-card narrow">
-      <h3>GitHub 私有云同步登录</h3>
-      <div style="font-size:12px; color:var(--text-muted); line-height:1.55;">
-        登录后自动将<strong>个人习惯参数、已保存 σ 库、已保存 LOD 记录</strong>加密存至你自己的 <strong>GitHub 私有 Gist</strong>，换电脑登录自动合并恢复。<br/>
-        Token 仅保存在当前浏览器本地，绝不上传至任何第三方服务器。
-      </div>
-      <div id="cloudStatusBox" style="font-size:12px; background:var(--bg-subtle); border:1px solid var(--border); border-radius:6px; padding:8px 10px; color:var(--text-main);">
+    <div class="modal-card" style="width:min(540px,94vw);max-height:86vh;overflow-y:auto;">
+      <h3>GitHub 私有云同步</h3>
+      <div id="cloudStatusBox" style="font-size:12px; background:var(--bg-subtle); border:1px solid var(--border); border-radius:6px; padding:10px 12px; color:var(--text-main); line-height:1.6;">
         当前状态：未登录
       </div>
       <div class="field-row" style="flex-direction:column; align-items:stretch; gap:4px; margin-top:4px;">
@@ -4931,7 +4927,13 @@
       dom.btnConfirmCloudLogin.addEventListener('click', async () => {
         const token = dom.txtGitHubToken.value.trim();
         if (!token) { alert('请粘贴 GitHub Personal Access Token（勾选 gist 权限）。'); return; }
-        await loginWithGitHubToken(token);
+        if (AppState.cloudAuth && AppState.cloudAuth.token === token && AppState.cloudAuth.user) {
+          dom.cloudSyncSpinner.textContent = '正在同步...';
+          await syncCloudNow('merge', false);
+          dom.cloudSyncSpinner.textContent = '已同步';
+        } else {
+          await loginWithGitHubToken(token);
+        }
       });
       dom.miCloudSyncNow.addEventListener('click', () => syncCloudNow('merge', false));
       dom.miCloudPush.addEventListener('click', () => syncCloudNow('push', false));
@@ -5091,10 +5093,57 @@
       dom.miCloudPull.style.display = loggedIn ? '' : 'none';
       dom.sepCloudLogout.style.display = loggedIn ? '' : 'none';
       dom.miCloudLogout.style.display = loggedIn ? '' : 'none';
+      if (dom.btnConfirmCloudLogin) dom.btnConfirmCloudLogin.textContent = loggedIn ? '立即同步' : '验证并同步登录';
       if (dom.cloudStatusBox) {
-        dom.cloudStatusBox.innerHTML = loggedIn
-          ? `已登录账号：<strong>${auth.user}</strong><br/>私有 Gist：<code>${auth.gistId ? auth.gistId.slice(0, 12) + '...' : '待创建'}</code> · 已同步 σ(${AppState.savedSigmas.length}) / LOD(${AppState.savedLods.length})<br/>上次同步：${auth.lastSyncAt || '尚未同步'}`
-          : '当前状态：未登录（个人设置、σ 库与 LOD 记录仅保存在本机浏览器）';
+        if (!loggedIn) {
+          dom.cloudStatusBox.innerHTML = '当前状态：<strong>未登录</strong>（个人习惯参数、σ 库与 LOD 记录仅保存在本机浏览器）';
+          return;
+        }
+        const gistLink = auth.gistId
+          ? `<a href="https://gist.github.com/${encodeURIComponent(auth.user)}/${encodeURIComponent(auth.gistId)}" target="_blank" rel="noopener noreferrer" style="color:var(--primary);text-decoration:none;"><code>${auth.gistId.slice(0, 12)}...</code> ↗</a>`
+          : '待创建';
+        const sigmaHtml = AppState.savedSigmas.length === 0
+          ? '<div style="color:#94a3b8;padding:2px 0;">暂无</div>'
+          : AppState.savedSigmas.map(sv => `<div style="display:flex;justify-content:space-between;gap:8px;padding:2px 0;border-bottom:1px dashed #e2e8f0;"><span>${sv.name}</span><span style="color:#475569;font-family:Consolas,monospace;">σ=${formatScientificNice(sv.sigma)} ${sv.unit || ''} (N=${sv.n})</span></div>`).join('');
+        const lodHtml = AppState.savedLods.length === 0
+          ? '<div style="color:#94a3b8;padding:2px 0;">暂无</div>'
+          : AppState.savedLods.map(lv => {
+              const lodStr = (lv.lod !== null && Number.isFinite(lv.lod)) ? `${formatScientificNice(lv.lod)} ${lv.concUnit || ''}` : '--';
+              return `<div style="display:flex;justify-content:space-between;gap:8px;padding:2px 0;border-bottom:1px dashed #e2e8f0;"><span>${lv.name}</span><span style="color:#475569;font-family:Consolas,monospace;">LOD=${lodStr} · R²=${Number(lv.r2 || 0).toFixed(4)}</span></div>`;
+            }).join('');
+
+        const labelMap = {
+          hermite: '三次样条', linear: '线性', poly2: '2次多项式', poly3: '3次多项式',
+          gaussian: '高斯', moving: '移动平均', sg: 'Savitzky-Golay', cosine: '余弦',
+          whole: '整体平移', region: '框选局部', compress: 'Y向压平', shift: '随基线落位/平移',
+          lock: '锁定原坐标', active: '当前曲线', visible: '全部可见', smooth: '分段平滑',
+          both: 'XY自由', x: '仅X', y: '仅Y', box_max: '框选最高点', click_x: '定电位', click_pt: '手动点'
+        };
+        const t = v => labelMap[v] || String(v);
+        const onOff = b => b ? '开' : '关';
+
+        dom.cloudStatusBox.innerHTML = `
+          <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;padding-bottom:6px;border-bottom:1px solid var(--border);margin-bottom:6px;">
+            <span>账号：<strong>${auth.user}</strong> · Gist：${gistLink}</span>
+            <span style="color:#64748b;">上次同步：${auth.lastSyncAt || '尚未同步'}</span>
+          </div>
+          <div style="margin-bottom:6px;">
+            <div style="font-weight:600;color:#1e293b;margin-bottom:2px;">① 已保存 σ 库（${AppState.savedSigmas.length} 条）</div>
+            <div style="max-height:92px;overflow-y:auto;padding-left:6px;font-size:11.5px;">${sigmaHtml}</div>
+          </div>
+          <div style="margin-bottom:6px;">
+            <div style="font-weight:600;color:#1e293b;margin-bottom:2px;">② 已保存 LOD 记录（${AppState.savedLods.length} 条）</div>
+            <div style="max-height:92px;overflow-y:auto;padding-left:6px;font-size:11.5px;">${lodHtml}</div>
+          </div>
+          <details style="background:#ffffff;border:1px solid var(--border);border-radius:6px;padding:5px 8px;">
+            <summary style="cursor:pointer;font-weight:600;color:#1e293b;user-select:none;">③ 已同步个人习惯参数（39 项 · 点击展开查看）</summary>
+            <div style="margin-top:6px;font-size:11.5px;color:#334155;line-height:1.65;display:flex;flex-direction:column;gap:4px;">
+              <div><strong>编辑参数：</strong>抹峰(${t(AppState.interpMethod)}/参考${AppState.anchorSpan}点/噪声${onOff(AppState.keepNoise)}) · 平滑(${t(AppState.smoothMethod)}/窗${AppState.smoothWindow}/${AppState.smoothIter}次/加密${AppState.smoothDensify}×) · 平移(${t(AppState.moveScope)}/${t(AppState.localMoveOp)}/${t(AppState.moveAxis)}/羽化${AppState.moveFeather}/压幅${AppState.moveCompressScale}%) · 基线调平(${t(AppState.blScope)}/${t(AppState.blModel)}/强度${AppState.blStrength}%/${t(AppState.blProtect)}) · 笔刷(半径${AppState.brushRadius}/${t(AppState.brushKernel)})</div>
+              <div><strong>统计与计算：</strong>寻峰(全可见${onOff(AppState.statAllVisible)}/标注${onOff(AppState.showPeakMarkers)}) · 仿真(${AppState.simCount}组/波动${AppState.simPeakRsd}%/ΔX${AppState.simShiftX}/微伏${AppState.simBaseNoise}%) · σ(${t(AppState.sigmaPickMode)}/单位${AppState.sigmaUnit}) · LOD(${AppState.lodFactor}σ/单位${AppState.lodConcUnit})</div>
+              <div><strong>视图与保存：</strong>自动保存(${AppState.autoSaveMinutes > 0 ? `每${AppState.autoSaveMinutes}分钟` : '关闭'}) · 原虚线(${onOff(AppState.showOrig)}) · 显示点(${onOff(AppState.showPoints)}) · 改点高亮(${onOff(AppState.highlightMod)}) · 仅缩X(${onOff(AppState.zoomXOnly)}) · 表格(原${onOff(AppState.showOrigCols)}/改${onOff(AppState.showEditCols)}/仅改行${onOff(AppState.onlyModifiedRows)})</div>
+            </div>
+          </details>
+        `;
       }
     }
 
