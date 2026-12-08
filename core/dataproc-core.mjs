@@ -308,9 +308,55 @@ export function densifySegmentPCHIP(xArr, yArr, idxStart, idxEnd, factor = 1) {
   return { curX: Float64Array.from(outX), curY: Float64Array.from(outY), added, newStart: s0, newEnd: s1 + added };
 }
 
+export function densifySegmentMakima(xArr, yArr, idxStart, idxEnd, factor = 4) {
+  const n = xArr.length;
+  const f = Math.max(2, Math.min(8, Math.round(factor || 4)));
+  const s0 = Math.max(0, Math.min(n - 1, idxStart)), s1 = Math.max(s0, Math.min(n - 1, idxEnd));
+  if (s1 <= s0) return { curX: new Float64Array(xArr), curY: new Float64Array(yArr), added: 0, newStart: s0, newEnd: s1 };
+  const ctxL = Math.max(0, s0 - 2), ctxR = Math.min(n - 1, s1 + 2), m = ctxR - ctxL + 1;
+  if (m < 3) return densifySegmentPCHIP(xArr, yArr, s0, s1, f);
+  const h = new Float64Array(m - 1), sl = new Array(m + 3).fill(0);
+  for (let k = 0; k < m - 1; k++) {
+    const dx = xArr[ctxL + k + 1] - xArr[ctxL + k];
+    h[k] = dx; sl[k + 2] = Math.abs(dx) > 1e-15 ? (yArr[ctxL + k + 1] - yArr[ctxL + k]) / dx : 0;
+  }
+  sl[1] = 2 * sl[2] - sl[3]; sl[0] = 2 * sl[1] - sl[2];
+  sl[m + 1] = 2 * sl[m] - sl[m - 1]; sl[m + 2] = 2 * sl[m + 1] - sl[m];
+  const d = new Float64Array(m);
+  for (let k = 0; k < m; k++) {
+    const s_m2 = sl[k], s_m1 = sl[k + 1], s_0 = sl[k + 2], s_p1 = sl[k + 3];
+    const w1 = Math.abs(s_p1 - s_0) + 0.5 * Math.abs(s_p1 + s_0);
+    const w2 = Math.abs(s_m1 - s_m2) + 0.5 * Math.abs(s_m1 + s_m2);
+    d[k] = (w1 + w2 > 1e-18) ? ((w1 * s_m1 + w2 * s_0) / (w1 + w2)) : (0.5 * (s_m1 + s_0));
+  }
+  const outX = [], outY = [];
+  for (let i = 0; i < s0; i++) { outX.push(xArr[i]); outY.push(yArr[i]); }
+  let added = 0;
+  for (let i = s0; i < s1; i++) {
+    outX.push(xArr[i]); outY.push(yArr[i]);
+    const k = i - ctxL, hk = h[k];
+    if (Math.abs(hk) > 1e-15 && !Number.isNaN(yArr[i]) && !Number.isNaN(yArr[i + 1])) {
+      const y0 = yArr[i], y1 = yArr[i + 1], d0 = d[k], d1 = d[k + 1];
+      for (let step = 1; step < f; step++) {
+        const t = step / f, t2 = t * t, t3 = t2 * t;
+        outX.push(xArr[i] + hk * t);
+        outY.push((2 * t3 - 3 * t2 + 1) * y0 + (t3 - 2 * t2 + t) * hk * d0 + (-2 * t3 + 3 * t2) * y1 + (t3 - t2) * hk * d1);
+        added++;
+      }
+    }
+  }
+  for (let i = s1; i < n; i++) { outX.push(xArr[i]); outY.push(yArr[i]); }
+  return { curX: Float64Array.from(outX), curY: Float64Array.from(outY), added, newStart: s0, newEnd: s1 + added };
+}
+
 export function computeSeamlessBoxSmooth(xArr, yArr, idxStart, idxEnd, method = 'gaussian', windowSize = 9, iterations = 3, densifyFactor = 1) {
   const n = yArr.length, s0 = Math.max(0, Math.min(n - 1, idxStart)), s1 = Math.max(s0, Math.min(n - 1, idxEnd)), len = s1 - s0 + 1;
   if (len <= 0) return null;
+  if (method === 'akima') {
+    const f = Math.max(2, Math.min(8, Number(densifyFactor) > 1 ? Number(densifyFactor) : 4));
+    const dens = densifySegmentMakima(xArr, yArr, s0, s1, f);
+    return { curX: dens.curX, curY: dens.curY, added: dens.added, origCount: len, maxDelta: 0 };
+  }
   const half = Math.max(1, Math.floor(windowSize / 2));
   let work = new Float64Array(yArr);
   for (let iter = 0; iter < Math.max(1, iterations); iter++) {
@@ -893,10 +939,17 @@ export class DataProcSession {
         for (let k = 0; k < res.length; k++) s.curY[idxStart + k] = res[k];
         details.push({ series: s.name, modifiedPoints: res.length });
       } else if (action === 'smooth') {
-        const { idxStart, idxEnd } = findIndexRangeByX(s.curX, params.xMin, params.xMax);
+        const { idxStart, idxEnd } = (Number.isFinite(params.xMin) && Number.isFinite(params.xMax))
+          ? findIndexRangeByX(s.curX, params.xMin, params.xMax)
+          : { idxStart: 0, idxEnd: s.curX.length - 1 };
         if (idxStart < 0 || idxEnd < idxStart) continue;
         const res = computeSeamlessBoxSmooth(s.curX, s.curY, idxStart, idxEnd, params.method || 'gaussian', params.windowSize || 9, params.iterations || 3, params.densifyFactor || 1);
         if (res) { s.curX = res.curX; s.curY = res.curY; details.push({ series: s.name, origCount: res.origCount, added: res.added }); }
+      } else if (action === 'upsample') {
+        const f = Math.max(2, Math.min(8, Number(params.densifyFactor) || 4));
+        const res = densifySegmentMakima(s.curX, s.curY, 0, s.curX.length - 1, f);
+        s.curX = res.curX; s.curY = res.curY;
+        details.push({ series: s.name, points: s.curX.length, added: res.added });
       } else if (action === 'peakshift') {
         const { idxStart, idxEnd } = findIndexRangeByX(s.curX, params.xMin, params.xMax);
         if (idxStart < 0 || idxEnd <= idxStart) continue;

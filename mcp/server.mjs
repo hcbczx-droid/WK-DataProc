@@ -8,7 +8,7 @@
 import readline from 'node:readline';
 import { DataProcSession } from '../core/dataproc-core.mjs';
 
-const SERVER_INFO = { name: 'wk-dataproc', version: '5.3.0' };
+const SERVER_INFO = { name: 'wk-dataproc', version: '5.4.0' };
 const PROTOCOL_VERSION = '2024-11-05';
 const session = new DataProcSession();
 
@@ -33,10 +33,10 @@ const TOOLS = [
       type: 'object',
       required: ['action'],
       properties: {
-        action: { type: 'string', enum: ['erase', 'smooth', 'peakshift', 'move', 'baseline', 'undo'] },
+        action: { type: 'string', enum: ['erase', 'smooth', 'upsample', 'peakshift', 'move', 'baseline', 'undo'] },
         series: { description: 'Series name, index, array of names/indices, "all", or "real"' },
         xMin: { type: 'number' }, xMax: { type: 'number' },
-        method: { type: 'string', description: 'erase: hermite|linear|poly2; smooth: gaussian|moving|sg' },
+        method: { type: 'string', description: 'erase: hermite|linear|poly2; smooth: gaussian|moving|sg|akima' },
         windowSize: { type: 'number' }, iterations: { type: 'number' }, densifyFactor: { type: 'number' },
         shiftX: { type: 'number' }, dx: { type: 'number' }, dy: { type: 'number' }, featherPts: { type: 'number' },
         targetY: { type: 'number' }, model: { type: 'string', description: 'baseline: smooth|linear|poly2|poly3' },

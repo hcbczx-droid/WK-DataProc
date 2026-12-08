@@ -360,7 +360,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v5.2</span>
+        <span class="ver">v5.4</span>
       </div>
 
       <div class="toolbar-group">
@@ -521,29 +521,35 @@
         </div>
 
         <div class="panel-section" id="panelSmoothOpts" style="display:none;">
-          <div class="panel-title"><span>框选平滑参数（无缝衔接）</span></div>
+          <div class="panel-title"><span>框选平滑 / 保峰样条加密</span></div>
           <div class="field-row">
-            <label for="selSmoothMethod">平滑算法</label>
+            <label for="selSmoothMethod">处理算法</label>
             <select id="selSmoothMethod">
-              <option value="gaussian">高斯加权（圆润尖角·推荐）</option>
+              <option value="gaussian">高斯加权（圆润毛刺）</option>
               <option value="moving">移动平均（拉顺曲折）</option>
               <option value="sg">Savitzky-Golay（保峰高）</option>
+              <option value="akima">保峰样条加密（不削峰·圆润尖顶）</option>
             </select>
           </div>
-          <div class="range-wrap">
+          <div class="range-wrap" id="smoothWinWrap">
             <div class="range-header"><span>平滑窗口（奇数点）</span><strong id="lblSmoothWin">9</strong></div>
             <input type="range" id="rngSmoothWin" min="3" max="31" step="2" value="9" />
           </div>
-          <div class="field-row"><label for="numSmoothIter">平滑次数</label><input type="number" id="numSmoothIter" min="1" max="10" value="3" /></div>
+          <div class="field-row" id="smoothIterWrap"><label for="numSmoothIter">平滑次数</label><input type="number" id="numSmoothIter" min="1" max="10" value="3" /></div>
           <div class="field-row">
-            <label for="selSmoothDensify">局部加密</label>
+            <label for="selSmoothDensify">加密倍率</label>
             <select id="selSmoothDensify">
               <option value="1" selected>关闭（保持原点数）</option>
-              <option value="2">2× 加密插点 (PCHIP)</option>
-              <option value="3">3× 加密插点 (PCHIP)</option>
-              <option value="4">4× 加密插点 (PCHIP)</option>
-              <option value="5">5× 加密插点 (PCHIP)</option>
+              <option value="2">2× 加密插点</option>
+              <option value="3">3× 加密插点</option>
+              <option value="4">4× 加密插点（欠采样推荐）</option>
+              <option value="5">5× 加密插点</option>
+              <option value="8">8× 加密插点</option>
             </select>
+          </div>
+          <div class="field-row" id="smoothUpsampleBtns" style="margin-top:7px;gap:4px;display:none;">
+            <button class="btn btn-sm btn-primary" id="btnUpsampleActive" style="flex:1;justify-content:center;" title="对当前激活曲线整条执行保峰样条加密，不削峰">加密当前曲线</button>
+            <button class="btn btn-sm" id="btnUpsampleVisible" style="flex:1;justify-content:center;" title="对全部可见曲线一键执行保峰样条加密">加密全部可见</button>
           </div>
         </div>
 
@@ -2462,13 +2468,76 @@
       return { curX: Float64Array.from(outX), curY: Float64Array.from(outY), added, newStart: s0, newEnd: s1 + added };
     }
 
-    /** C1 无缝边界框选平滑（锁定连续区间 + 两侧切线余弦过渡 + 可选 PCHIP 局部加密） */
+    /** Modified Akima (makima) 保峰三次样条加密：严格穿过每一个原始实测点（零削峰），峰顶自然圆拱、基线脚无波浪震荡 */
+    function densifySegmentMakima(xArr, yArr, idxStart, idxEnd, factor = 4) {
+      const n = xArr.length;
+      const f = Math.max(2, Math.min(8, Math.round(factor || 4)));
+      const s0 = Math.max(0, Math.min(n - 1, idxStart)), s1 = Math.max(s0, Math.min(n - 1, idxEnd));
+      if (s1 <= s0) return { curX: new Float64Array(xArr), curY: new Float64Array(yArr), added: 0, newStart: s0, newEnd: s1 };
+
+      const ctxL = Math.max(0, s0 - 2), ctxR = Math.min(n - 1, s1 + 2), m = ctxR - ctxL + 1;
+      if (m < 3) return densifySegmentPCHIP(xArr, yArr, s0, s1, f);
+
+      const h = new Float64Array(m - 1);
+      const sl = new Array(m + 3).fill(0);
+      for (let k = 0; k < m - 1; k++) {
+        const dx = xArr[ctxL + k + 1] - xArr[ctxL + k];
+        h[k] = dx;
+        sl[k + 2] = Math.abs(dx) > 1e-15 ? (yArr[ctxL + k + 1] - yArr[ctxL + k]) / dx : 0;
+      }
+      sl[1] = 2 * sl[2] - sl[3];
+      sl[0] = 2 * sl[1] - sl[2];
+      sl[m + 1] = 2 * sl[m] - sl[m - 1];
+      sl[m + 2] = 2 * sl[m + 1] - sl[m];
+
+      const d = new Float64Array(m);
+      for (let k = 0; k < m; k++) {
+        const s_m2 = sl[k], s_m1 = sl[k + 1], s_0 = sl[k + 2], s_p1 = sl[k + 3];
+        const w1 = Math.abs(s_p1 - s_0) + 0.5 * Math.abs(s_p1 + s_0);
+        const w2 = Math.abs(s_m1 - s_m2) + 0.5 * Math.abs(s_m1 + s_m2);
+        d[k] = (w1 + w2 > 1e-18) ? ((w1 * s_m1 + w2 * s_0) / (w1 + w2)) : (0.5 * (s_m1 + s_0));
+      }
+
+      const outX = [], outY = [];
+      for (let i = 0; i < s0; i++) { outX.push(xArr[i]); outY.push(yArr[i]); }
+      let added = 0;
+      for (let i = s0; i < s1; i++) {
+        outX.push(xArr[i]); outY.push(yArr[i]);
+        const k = i - ctxL, hk = h[k];
+        if (Math.abs(hk) > 1e-15 && !Number.isNaN(yArr[i]) && !Number.isNaN(yArr[i + 1])) {
+          const y0 = yArr[i], y1 = yArr[i + 1], d0 = d[k], d1 = d[k + 1];
+          for (let step = 1; step < f; step++) {
+            const t = step / f, t2 = t * t, t3 = t2 * t;
+            const h00 = 2 * t3 - 3 * t2 + 1, h10 = t3 - 2 * t2 + t;
+            const h01 = -2 * t3 + 3 * t2, h11 = t3 - t2;
+            outX.push(xArr[i] + hk * t);
+            outY.push(h00 * y0 + h10 * hk * d0 + h01 * y1 + h11 * hk * d1);
+            added++;
+          }
+        }
+      }
+      for (let i = s1; i < n; i++) { outX.push(xArr[i]); outY.push(yArr[i]); }
+      return { curX: Float64Array.from(outX), curY: Float64Array.from(outY), added, newStart: s0, newEnd: s1 + added };
+    }
+
+    /** C1 无缝边界框选平滑（支持保峰样条加密 akima：零削峰圆润尖顶；及常规平滑 + 可选 PCHIP 加密） */
     function computeSeamlessBoxSmooth(xArr, yArr, idxStart, idxEnd, method, windowSize, iterations, densifyFactor = 1) {
       const n = yArr.length;
       const s0 = Math.max(0, Math.min(n - 1, idxStart));
       const s1 = Math.max(s0, Math.min(n - 1, idxEnd));
       const len = s1 - s0 + 1;
       if (len <= 0) return null;
+
+      if (method === 'akima') {
+        const f = Math.max(2, Math.min(8, Number(densifyFactor) > 1 ? Number(densifyFactor) : 4));
+        const dens = densifySegmentMakima(xArr, yArr, s0, s1, f);
+        const prevL = Math.max(0, dens.newStart - 1), prevR = Math.min(dens.curX.length - 1, dens.newEnd + 1);
+        return {
+          curX: dens.curX, curY: dens.curY,
+          segX: dens.curX.slice(prevL, prevR + 1), segY: dens.curY.slice(prevL, prevR + 1),
+          added: dens.added, origCount: len, newCount: dens.newEnd - dens.newStart + 1, maxDelta: 0
+        };
+      }
 
       const half = Math.max(1, Math.floor(windowSize / 2));
       let work = new Float64Array(yArr);
@@ -3946,7 +4015,7 @@
       modeBtns: Array.from(document.querySelectorAll('.mode-btn')), modeHint: document.getElementById('modeHint'),
 
       panelEraseOpts: document.getElementById('panelEraseOpts'), selInterp: document.getElementById('selInterp'), numAnchorSpan: document.getElementById('numAnchorSpan'), chkKeepNoise: document.getElementById('chkKeepNoise'),
-      panelSmoothOpts: document.getElementById('panelSmoothOpts'), selSmoothMethod: document.getElementById('selSmoothMethod'), rngSmoothWin: document.getElementById('rngSmoothWin'), lblSmoothWin: document.getElementById('lblSmoothWin'), numSmoothIter: document.getElementById('numSmoothIter'), selSmoothDensify: document.getElementById('selSmoothDensify'),
+      panelSmoothOpts: document.getElementById('panelSmoothOpts'), selSmoothMethod: document.getElementById('selSmoothMethod'), smoothWinWrap: document.getElementById('smoothWinWrap'), smoothIterWrap: document.getElementById('smoothIterWrap'), rngSmoothWin: document.getElementById('rngSmoothWin'), lblSmoothWin: document.getElementById('lblSmoothWin'), numSmoothIter: document.getElementById('numSmoothIter'), selSmoothDensify: document.getElementById('selSmoothDensify'), smoothUpsampleBtns: document.getElementById('smoothUpsampleBtns'), btnUpsampleActive: document.getElementById('btnUpsampleActive'), btnUpsampleVisible: document.getElementById('btnUpsampleVisible'),
       panelPeakShiftOpts: document.getElementById('panelPeakShiftOpts'), selPeakBase: document.getElementById('selPeakBase'), numPeakShiftX: document.getElementById('numPeakShiftX'), btnApplyPeakShift: document.getElementById('btnApplyPeakShift'), btnClearPeakSel: document.getElementById('btnClearPeakSel'),
       panelMoveOpts: document.getElementById('panelMoveOpts'), selMoveScope: document.getElementById('selMoveScope'), rowLocalMoveOp: document.getElementById('rowLocalMoveOp'), selLocalMoveOp: document.getElementById('selLocalMoveOp'), localCompressWrap: document.getElementById('localCompressWrap'), rngCompressScale: document.getElementById('rngCompressScale'), lblCompressScale: document.getElementById('lblCompressScale'), btnApplyCompress: document.getElementById('btnApplyCompress'), selMoveAxis: document.getElementById('selMoveAxis'), localMoveBox: document.getElementById('localMoveBox'), rngMoveFeather: document.getElementById('rngMoveFeather'), lblMoveFeather: document.getElementById('lblMoveFeather'), selMoveDensify: document.getElementById('selMoveDensify'), numTargetBaseY: document.getElementById('numTargetBaseY'), btnPickBaseY: document.getElementById('btnPickBaseY'), btnAlignBaseY: document.getElementById('btnAlignBaseY'), btnFlattenBaseY: document.getElementById('btnFlattenBaseY'), btnClearMoveSel: document.getElementById('btnClearMoveSel'), numMoveDx: document.getElementById('numMoveDx'), numMoveDy: document.getElementById('numMoveDy'), btnApplyMove: document.getElementById('btnApplyMove'),
       panelBrushOpts: document.getElementById('panelBrushOpts'), rngBrushRadius: document.getElementById('rngBrushRadius'), lblBrushRadius: document.getElementById('lblBrushRadius'), selBrushKernel: document.getElementById('selBrushKernel'),
@@ -4741,10 +4810,46 @@
       dom.selInterp.addEventListener('change', () => { AppState.interpMethod = dom.selInterp.value; });
       dom.numAnchorSpan.addEventListener('change', () => { AppState.anchorSpan = Math.max(2, Math.min(50, Number(dom.numAnchorSpan.value) || 6)); });
       dom.chkKeepNoise.addEventListener('change', () => { AppState.keepNoise = dom.chkKeepNoise.checked; });
-      dom.selSmoothMethod.addEventListener('change', () => { AppState.smoothMethod = dom.selSmoothMethod.value; });
+      function updateSmoothMethodUI() {
+        const isAkima = AppState.smoothMethod === 'akima';
+        dom.smoothWinWrap.style.display = isAkima ? 'none' : '';
+        dom.smoothIterWrap.style.display = isAkima ? 'none' : '';
+        dom.smoothUpsampleBtns.style.display = isAkima ? 'flex' : 'none';
+        if (isAkima && AppState.smoothDensify <= 1) {
+          AppState.smoothDensify = 4;
+          dom.selSmoothDensify.value = '4';
+        }
+      }
+      window.updateSmoothMethodUI = updateSmoothMethodUI;
+      dom.selSmoothMethod.addEventListener('change', () => {
+        AppState.smoothMethod = dom.selSmoothMethod.value;
+        updateSmoothMethodUI();
+        if (AppState.smoothMethod === 'akima') setStatus('已切换为「保峰样条加密」：不改变原始实测点与峰强，可框选峰区或点下方按钮一键圆润整条/全部可见曲线。');
+      });
       dom.rngSmoothWin.addEventListener('input', () => { AppState.smoothWindow = Number(dom.rngSmoothWin.value); dom.lblSmoothWin.textContent = String(AppState.smoothWindow); });
       dom.numSmoothIter.addEventListener('change', () => { AppState.smoothIter = Math.max(1, Math.min(10, Number(dom.numSmoothIter.value) || 1)); });
-      dom.selSmoothDensify.addEventListener('change', () => { AppState.smoothDensify = Math.max(1, Math.min(5, Number(dom.selSmoothDensify.value) || 1)); });
+      dom.selSmoothDensify.addEventListener('change', () => { AppState.smoothDensify = Math.max(1, Math.min(8, Number(dom.selSmoothDensify.value) || 1)); });
+      const runBatchUpsample = (allVisible) => {
+        const idxs = allVisible
+          ? AppState.series.map((ser, i) => (ser.visible ? i : -1)).filter(i => i >= 0)
+          : (getActiveSeries() ? [AppState.activeSeriesIdx] : []);
+        if (idxs.length === 0) return;
+        const factor = Math.max(2, Math.min(8, AppState.smoothDensify > 1 ? AppState.smoothDensify : 4));
+        pushHistoryBatch(`保峰样条加密 ${factor}× (${idxs.length}条曲线)`, idxs);
+        let totalAdded = 0;
+        for (const i of idxs) {
+          const ser = AppState.series[i];
+          if (!ser || ser.curX.length < 3) continue;
+          const res = densifySegmentMakima(ser.curX, ser.curY, 0, ser.curX.length - 1, factor);
+          ser.curX = res.curX; ser.curY = res.curY;
+          totalAdded += res.added;
+          remapStatsAfterDensify(i);
+        }
+        setStatus(`已完成 ${idxs.length} 条曲线的 ${factor}× 保峰样条加密（共新增 ${totalAdded} 点，严格穿过原始实测点、零削峰）。`);
+        refreshAll();
+      };
+      dom.btnUpsampleActive.addEventListener('click', () => runBatchUpsample(false));
+      dom.btnUpsampleVisible.addEventListener('click', () => runBatchUpsample(true));
       dom.selPeakBase.addEventListener('change', () => { AppState.peakBaseMethod = dom.selPeakBase.value; });
       dom.btnApplyPeakShift.addEventListener('click', () => {
         const s = getActiveSeries(), ps = AppState.peakSelection; if (!s || !ps || ps.seriesId !== s.id) return;
@@ -5598,6 +5703,7 @@
       dom.chkShowEditCols.checked = Boolean(AppState.showEditCols);
       dom.chkOnlyModified.checked = Boolean(AppState.onlyModifiedRows);
       updateMoveControls();
+      if (window.updateSmoothMethodUI) window.updateSmoothMethodUI();
       if ([0, 1, 5, 10].includes(AppState.autoSaveMinutes)) setAutoSaveInterval(AppState.autoSaveMinutes, true);
     }
 
@@ -5666,7 +5772,7 @@
 
         const labelMap = {
           hermite: '三次样条', linear: '线性', poly2: '2次多项式', poly3: '3次多项式',
-          gaussian: '高斯', moving: '移动平均', sg: 'Savitzky-Golay', cosine: '余弦',
+          gaussian: '高斯', moving: '移动平均', sg: 'Savitzky-Golay', akima: '保峰样条加密', cosine: '余弦',
           whole: '整体平移', region: '框选局部', compress: 'Y向压平', shift: '随基线落位/平移',
           lock: '锁定原坐标', active: '当前曲线', visible: '全部可见', smooth: '分段平滑',
           both: 'XY自由', x: '仅X', y: '仅Y', box_max: '框选最高点', click_x: '定电位', click_pt: '手动点'
