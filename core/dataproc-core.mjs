@@ -1070,7 +1070,7 @@ export class DataProcSession {
     if (!st) throw new Error('No active dataset loaded.');
     const baseIdxs = this.resolveSeriesIndices(params.series || 'real').filter(i => !st.series[i].isSimulated);
     const cnt = Math.max(1, Math.min(20, Math.round(Number(params.count) || 2)));
-    const peakRsd = Number(params.peakRsdPct ?? 2.0), shiftX = Number(params.shiftXMax ?? 0), baseNoise = Number(params.baseNoisePct ?? 0.35);
+    const peakRsd = Math.max(0, Math.min(100, Number(params.peakRsdPct ?? 2.0))), shiftX = Number(params.shiftXMax ?? 0), baseNoise = Number(params.baseNoisePct ?? 0.35);
     const zones = params.zones || [], overwrite = Boolean(params.overwrite);
     let updated = 0, created = 0;
     for (const bIdx of baseIdxs) {

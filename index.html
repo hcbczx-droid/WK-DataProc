@@ -360,7 +360,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v5.4</span>
+        <span class="ver">v5.5</span>
       </div>
 
       <div class="toolbar-group">
@@ -729,7 +729,7 @@
             <div id="simSourceList" style="max-height:90px;overflow-y:auto;display:flex;flex-direction:column;gap:2px;background:#f8fafc;border:1px solid var(--border);border-radius:6px;padding:4px 6px;"></div>
           </div>
           <div class="field-row"><label for="numSimCount">每组生成数 (1~20)</label><input type="number" id="numSimCount" min="1" max="20" value="3" /></div>
-          <div class="field-row"><label for="numSimPeakRsd">框选区波动 (%)</label><input type="number" id="numSimPeakRsd" min="0.1" max="15" step="0.1" value="2.0" /></div>
+          <div class="field-row"><label for="numSimPeakRsd">框选区波动 (0~100%)</label><input type="number" id="numSimPeakRsd" min="0" max="100" step="0.5" value="2.0" /></div>
           <div class="field-row"><label for="numSimShiftX">峰位微漂 (ΔX)</label><input type="number" id="numSimShiftX" min="0" step="any" value="0" /></div>
           <div class="field-row"><label for="numSimBaseNoise">基线微伏 (%)</label><input type="number" id="numSimBaseNoise" min="0.05" max="5" step="0.05" value="0.35" /></div>
           <div style="margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);">
@@ -872,8 +872,15 @@
 
       <!-- 中间画布（曲线视图 / LOD 散点拟合视图自动切换） -->
       <main class="canvas-area" id="dropZone">
-        <div class="canvas-subbar">
-          <div class="coord-readout" id="coordReadout">光标: -- | 最近点: --</div>
+        <div class="canvas-subbar" style="gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
+            <div class="seg-tabs" id="plotViewTabs" style="flex-shrink:0;">
+              <button class="seg-tab active" data-pview="curve" id="btnViewCurve" title="查看原始/编辑曲线图">曲线图</button>
+              <button class="seg-tab" data-pview="lod" id="btnViewLod" title="查看 LOD 校准散点与线性拟合图">LOD拟合图</button>
+              <button class="seg-tab" data-pview="errbar" id="btnViewErrBar" title="查看 Mean ± SD 误差棒图">误差棒图</button>
+            </div>
+            <div class="coord-readout" id="coordReadout" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">光标: -- | 最近点: --</div>
+          </div>
           <div id="canvasSubHint">滚轮缩放 · 右键/空格平移视图 · Ctrl+Z 撤销 · Ctrl+Y 恢复</div>
         </div>
         <div class="canvas-wrap" id="canvasWrap">
@@ -1180,7 +1187,8 @@
 
       // 视图与右侧表格状态
       showOrig: true, showPoints: false, highlightMod: true, zoomXOnly: false,
-      rightTab: 'data',         // 'data' | 'stats' | 'sigma' | 'lod'
+      plotView: 'curve',        // 'curve' | 'lod' | 'errbar' (与右侧功能标签双向联动，可扩展)
+      rightTab: 'data',         // 'data' | 'stats' | 'sigma' | 'lod' | 'errbar'
       showOrigCols: true, showEditCols: true, onlyModifiedRows: false,
 
       tableCols: [],
@@ -2191,7 +2199,7 @@
       octx.drawImage(dom.canvas, 0, 0, off.width, off.height);
       off.toBlob(blob => {
         if (!blob) return;
-        const tag = AppState.mode === 'calc_lod' ? 'LOD_fit' : 'curve';
+        const tag = AppState.plotView === 'lod' ? 'LOD_fit' : (AppState.plotView === 'errbar' ? 'ErrorBar' : 'curve');
         triggerDownload(blob, `${getBaseFileName()}_${tag}.png`, '已导出高清 PNG 图片。');
       }, 'image/png');
     }
@@ -3238,12 +3246,12 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, pr.w, pr.h);
 
-      // 若当前处于 LOD / 误差棒计算模式 -> 绘制专属统计图
-      if (AppState.mode === 'calc_lod') {
+      // 按当前 plotView 渲染对应画布（支持顶部快捷按钮与右侧标签页双向自动联动）
+      if (AppState.plotView === 'lod') {
         renderLodScatterPlot(ctx, pr);
         return;
       }
-      if (AppState.mode === 'calc_errbar') {
+      if (AppState.plotView === 'errbar') {
         renderErrBarPlot(ctx, pr);
         return;
       }
@@ -3526,7 +3534,7 @@
 
       canvas.addEventListener('mousedown', e => {
         const pos = getCanvasMousePos(e);
-        if (AppState.mode === 'calc_lod') {
+        if (AppState.plotView === 'lod') {
           if (e.button !== 0) return;
           for (const hp of AppState.lodScatterHitPoints) {
             if ((hp.x - pos.x) ** 2 + (hp.y - pos.y) ** 2 <= 100) {
@@ -3538,6 +3546,7 @@
           }
           return;
         }
+        if (AppState.plotView !== 'curve') return;
         const s = getActiveSeries(); if (getRowCount() === 0 || !s) return;
 
         if (e.button === 0 && !AppState.spaceDown) {
@@ -3704,7 +3713,7 @@
       });
 
       window.addEventListener('mousemove', e => {
-        if (AppState.mode === 'calc_lod') {
+        if (AppState.plotView === 'lod') {
           const pos = getCanvasMousePos(e);
           let hitUid = null;
           for (const hp of AppState.lodScatterHitPoints) {
@@ -3717,6 +3726,7 @@
           }
           return;
         }
+        if (AppState.plotView !== 'curve') return;
         const s = getActiveSeries(); if (getRowCount() === 0 || !s) return;
         const pr = getPlotRect(), pos = getCanvasMousePos(e);
         const inPlot = pos.x >= pr.x && pos.x <= pr.x + pr.pw && pos.y >= pr.y && pos.y <= pr.y + pr.ph;
@@ -3945,7 +3955,7 @@
       });
 
       canvas.addEventListener('wheel', e => {
-        if (getRowCount() === 0 || AppState.mode === 'calc_lod') return;
+        if (getRowCount() === 0 || AppState.plotView !== 'curve') return;
         e.preventDefault();
         const pr = getPlotRect(), pos = getCanvasMousePos(e), center = pxToData(pos.x, pos.y, pr), factor = e.deltaY < 0 ? 0.82 : 1.22, v = AppState.view;
         AppState.view = { xMin: center.x - (center.x - v.xMin) * factor, xMax: center.x + (v.xMax - center.x) * factor, yMin: AppState.zoomXOnly ? v.yMin : center.y - (center.y - v.yMin) * factor, yMax: AppState.zoomXOnly ? v.yMax : center.y + (v.yMax - center.y) * factor };
@@ -3980,7 +3990,7 @@
     }
 
     function updateCanvasCursor() {
-      if (AppState.mode === 'calc_lod' || AppState.mode === 'calc_errbar') dom.canvas.style.cursor = 'default';
+      if (AppState.plotView !== 'curve') dom.canvas.style.cursor = 'default';
       else if (AppState.spaceDown || AppState.mode === 'pan') dom.canvas.style.cursor = 'grab';
       else if (AppState.mode === 'move') dom.canvas.style.cursor = AppState.moveScope === 'region' ? 'crosshair' : 'move';
       else if (AppState.mode === 'brush') dom.canvas.style.cursor = 'ns-resize';
@@ -4036,6 +4046,7 @@
 
       chkShowOrig: document.getElementById('chkShowOrig'), chkShowPoints: document.getElementById('chkShowPoints'), chkHighlightMod: document.getElementById('chkHighlightMod'), chkZoomXOnly: document.getElementById('chkZoomXOnly'), btnResetView: document.getElementById('btnResetView'),
       dropZone: document.getElementById('dropZone'), dropOverlay: document.getElementById('dropOverlay'), canvas: document.getElementById('plotCanvas'), coordReadout: document.getElementById('coordReadout'), canvasSubHint: document.getElementById('canvasSubHint'),
+      plotViewTabs: document.getElementById('plotViewTabs'), btnViewCurve: document.getElementById('btnViewCurve'), btnViewLod: document.getElementById('btnViewLod'), btnViewErrBar: document.getElementById('btnViewErrBar'),
 
       tabDataTable: document.getElementById('tabDataTable'), tabStatTable: document.getElementById('tabStatTable'), tabSigmaTable: document.getElementById('tabSigmaTable'), tabLodTable: document.getElementById('tabLodTable'), tabErrBarTable: document.getElementById('tabErrBarTable'),
       dataTableControls: document.getElementById('dataTableControls'), statTableControls: document.getElementById('statTableControls'), sigmaTableControls: document.getElementById('sigmaTableControls'), lodTableControls: document.getElementById('lodTableControls'), errBarTableControls: document.getElementById('errBarTableControls'),
@@ -4078,8 +4089,8 @@
       dom.btnClearMoveSel.disabled = !hasSel;
     }
     function updateCoordReadout() {
-      if (AppState.mode === 'calc_lod') { dom.coordReadout.textContent = 'LOD 校准散点与线性拟合视图'; return; }
-      if (AppState.mode === 'calc_errbar') { dom.coordReadout.textContent = '误差棒计算与 Mean ± SD 预览视图'; return; }
+      if (AppState.plotView === 'lod') { dom.coordReadout.textContent = 'LOD 校准散点与线性拟合视图'; return; }
+      if (AppState.plotView === 'errbar') { dom.coordReadout.textContent = '误差棒计算与 Mean ± SD 预览视图'; return; }
       if (!AppState.mouseData) return;
       const md = AppState.mouseData, s = AppState.series[AppState.hoverSeriesIdx >= 0 ? AppState.hoverSeriesIdx : AppState.activeSeriesIdx];
       let txt = `[${s ? s.name : '-'}] 光标: (${formatTick(md.x)}, ${formatTick(md.y)})`;
@@ -4222,7 +4233,43 @@
       tbody.appendChild(frag);
     }
 
-    function switchRightTab(tab) {
+    /** 统一画布视图与右侧功能标签页联动注册表（以后新增功能只需在此登记即可自动联动） */
+    const RIGHT_TAB_PLOT_MAP = {
+      data: 'curve',
+      stats: 'curve',
+      sigma: 'curve',
+      lod: 'lod',
+      errbar: 'errbar'
+    };
+    const PLOT_VIEW_META = {
+      curve:  { label: '曲线图',    defaultTab: 'data',   hint: '滚轮缩放 · 右键/空格平移视图 · Ctrl+Z 撤销 · Ctrl+Y 恢复' },
+      lod:    { label: 'LOD拟合图', defaultTab: 'lod',    hint: '在右侧表格勾选参与拟合的点，或点击散点剔除/恢复，LOD 自动重算' },
+      errbar: { label: '误差棒图',  defaultTab: 'errbar', hint: '右侧「误差棒」表展示全部原始平行值与 Mean ± SD (STDEV.S)，可一键复制 3 列到 Origin 绘图' }
+    };
+
+    function setPlotView(viewKey, syncTab = true) {
+      const target = PLOT_VIEW_META[viewKey] ? viewKey : 'curve';
+      AppState.plotView = target;
+      if (dom.plotViewTabs) {
+        dom.plotViewTabs.querySelectorAll('[data-pview]').forEach(btn => {
+          const isAct = btn.dataset.pview === target;
+          btn.className = 'seg-tab' + (isAct ? (target === 'curve' ? ' active' : ' active-calc') : '');
+        });
+      }
+      if (dom.canvasSubHint) dom.canvasSubHint.textContent = PLOT_VIEW_META[target].hint;
+      if (syncTab) {
+        if (target === 'curve') {
+          if (RIGHT_TAB_PLOT_MAP[AppState.rightTab] && RIGHT_TAB_PLOT_MAP[AppState.rightTab] !== 'curve') switchRightTab('data', false);
+        } else if (PLOT_VIEW_META[target].defaultTab && AppState.rightTab !== PLOT_VIEW_META[target].defaultTab) {
+          switchRightTab(PLOT_VIEW_META[target].defaultTab, false);
+        }
+      }
+      updateCanvasCursor();
+      updateCoordReadout();
+      renderPlot();
+    }
+
+    function switchRightTab(tab, syncPlot = true) {
       AppState.rightTab = tab;
       AppState.selectedTableCols.clear(); AppState.lastClickedTableCol = -1;
       dom.tabDataTable.className = 'seg-tab' + (tab === 'data' ? ' active' : '');
@@ -4236,6 +4283,7 @@
       dom.lodTableControls.style.display = tab === 'lod' ? '' : 'none';
       dom.errBarTableControls.style.display = tab === 'errbar' ? '' : 'none';
       renderDataTable();
+      if (syncPlot) setPlotView(RIGHT_TAB_PLOT_MAP[tab] || 'curve', false);
     }
 
     function renderDataTable() {
@@ -4585,13 +4633,7 @@
       if (mode === 'calc_sigma') switchRightTab('sigma');
       else if (mode === 'calc_lod') { switchRightTab('lod'); recomputeLodFit(); }
       else if (mode === 'calc_errbar') { switchRightTab('errbar'); renderErrBarLiveCard(); }
-
-      dom.canvasSubHint.textContent = mode === 'calc_lod'
-        ? '在右侧表格勾选参与拟合的点，或修改浓度 C，散点图与 LOD 自动更新'
-        : (mode === 'calc_errbar'
-          ? '右侧「误差棒」表展示全部原始平行值与 Mean ± SD (STDEV.S)，可一键复制 3 列到 Origin 绘图'
-          : '滚轮缩放 · 右键/空格平移视图 · Ctrl+Z 撤销 · Ctrl+Y 恢复');
-      updateCanvasCursor(); updateCoordReadout(); renderPlot();
+      else setPlotView('curve', false);
     }
 
     function openExportModal(format) {
@@ -5088,7 +5130,8 @@
         renderSimSourceList();
       });
       dom.numSimCount.addEventListener('change', () => { AppState.simCount = Math.max(1, Math.min(20, Math.round(Number(dom.numSimCount.value) || 3))); dom.numSimCount.value = String(AppState.simCount); });
-      dom.numSimPeakRsd.addEventListener('change', () => { AppState.simPeakRsd = Math.max(0.1, Math.min(15, Number(dom.numSimPeakRsd.value) || 2.0)); });
+      const parseSimPeakRsd = () => { const v = Number(dom.numSimPeakRsd.value); return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 2.0; };
+      dom.numSimPeakRsd.addEventListener('change', () => { AppState.simPeakRsd = parseSimPeakRsd(); dom.numSimPeakRsd.value = String(AppState.simPeakRsd); });
       dom.numSimShiftX.addEventListener('change', () => { AppState.simShiftX = Math.max(0, Number(dom.numSimShiftX.value) || 0); });
       dom.numSimBaseNoise.addEventListener('change', () => { AppState.simBaseNoise = Math.max(0.05, Math.min(5, Number(dom.numSimBaseNoise.value) || 0.35)); });
       dom.btnSimClearZones.addEventListener('click', () => { AppState.simZones = []; renderSimZoneList(); renderPlot(); });
@@ -5097,7 +5140,7 @@
         if (targets.length === 0) { alert('请至少勾选 1 条基准曲线进行模拟。'); return; }
         const cnt = Math.max(1, Math.min(20, Math.round(Number(dom.numSimCount.value) || 3)));
         AppState.simCount = cnt; dom.numSimCount.value = String(cnt);
-        const peakRsd = Math.max(0.1, Math.min(15, Number(dom.numSimPeakRsd.value) || 2.0));
+        const peakRsd = parseSimPeakRsd();
         const shiftX = Math.max(0, Number(dom.numSimShiftX.value) || 0);
         const baseNoise = Math.max(0.05, Math.min(5, Number(dom.numSimBaseNoise.value) || 0.35));
         let totalAdded = 0;
@@ -5136,7 +5179,7 @@
         if (!simS || !simS.isSimulated) return;
         const baseS = findBaseSeriesForSim(simS);
         if (!baseS) { alert(`未找到「${simS.name}」对应的原始基准曲线。`); return; }
-        const peakRsd = Math.max(0.1, Math.min(15, Number(dom.numSimPeakRsd.value) || 2.0));
+        const peakRsd = parseSimPeakRsd();
         const shiftX = Math.max(0, Number(dom.numSimShiftX.value) || 0);
         const baseNoise = Math.max(0.05, Math.min(5, Number(dom.numSimBaseNoise.value) || 0.35));
         pushHistory(`原地重算 ${simS.name}`, seriesIdx);
@@ -5150,7 +5193,7 @@
         const targets = AppState.series.filter(ser => !ser.isSimulated && AppState.simSelectedIds.has(ser.id));
         if (targets.length === 0) { alert('请至少勾选 1 条需要重新模拟的基准曲线。'); return; }
         const cnt = Math.max(1, Math.min(20, Math.round(Number(dom.numSimCount.value) || 3)));
-        const peakRsd = Math.max(0.1, Math.min(15, Number(dom.numSimPeakRsd.value) || 2.0));
+        const peakRsd = parseSimPeakRsd();
         const shiftX = Math.max(0, Number(dom.numSimShiftX.value) || 0);
         const baseNoise = Math.max(0.05, Math.min(5, Number(dom.numSimBaseNoise.value) || 0.35));
 
@@ -5318,6 +5361,9 @@
 
       // 右侧 4 标签切换与快捷复制
       [dom.tabDataTable, dom.tabStatTable, dom.tabSigmaTable, dom.tabLodTable, dom.tabErrBarTable].forEach(t => t.addEventListener('click', () => switchRightTab(t.dataset.rtab)));
+      if (dom.plotViewTabs) {
+        dom.plotViewTabs.querySelectorAll('[data-pview]').forEach(btn => btn.addEventListener('click', () => setPlotView(btn.dataset.pview, true)));
+      }
 
       // 误差棒计算面板与表格事件 (v5.1.1 自动按曲线条件名归类平行组)
       dom.btnErrImportByGroup.addEventListener('click', () => {
