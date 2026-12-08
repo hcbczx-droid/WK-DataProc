@@ -360,7 +360,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v5.0</span>
+        <span class="ver">v5.0.1</span>
       </div>
 
       <div class="toolbar-group">
@@ -5042,7 +5042,7 @@
       dom.chkZoomXOnly.checked = Boolean(AppState.zoomXOnly);
       dom.chkShowOrigCols.checked = Boolean(AppState.showOrigCols);
       dom.chkShowEditCols.checked = Boolean(AppState.showEditCols);
-      dom.chkOnlyModRows.checked = Boolean(AppState.onlyModifiedRows);
+      dom.chkOnlyModified.checked = Boolean(AppState.onlyModifiedRows);
       updateMoveControls();
       if ([0, 1, 5, 10].includes(AppState.autoSaveMinutes)) setAutoSaveInterval(AppState.autoSaveMinutes, true);
     }
