@@ -360,7 +360,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v5.0.3</span>
+        <span class="ver">v5.0.4</span>
       </div>
 
       <div class="toolbar-group">
@@ -1868,29 +1868,41 @@
       }
 
       if (scope === 'both') {
-        const gRow = [], subRow = [];
-        AppState.series.forEach(s => { gRow.push(s.name, '', '', ''); subRow.push('原X', '原Y', '改X', '改Y'); });
+        const gRow = [], subRow = [], colOffsets = [];
+        let colCursor = 0;
+        AppState.series.forEach(s => {
+          colOffsets.push({ start: colCursor, span: s.isSimulated ? 2 : 4 });
+          if (s.isSimulated) { gRow.push(s.name, ''); subRow.push('模拟X', '模拟Y'); colCursor += 2; }
+          else { gRow.push(s.name, '', '', ''); subRow.push('原X', '原Y', '改X', '改Y'); colCursor += 4; }
+        });
         const strMatrix = [], numMatrix = [];
         for (let r = 0; r < maxN; r++) {
           const sRow = [], nRow = [];
           for (const s of AppState.series) {
-            const hasO = r < s.origX.length && r < origN;
             const hasC = r < s.curX.length;
-            sRow.push(
-              hasO ? getFormattedOrigVal(s, r, 'x') : '',
-              hasO ? getFormattedOrigVal(s, r, 'y') : '',
-              hasC ? getFormattedSeriesVal(s, r, 'x') : '',
-              hasC ? getFormattedSeriesVal(s, r, 'y') : ''
-            );
-            nRow.push(hasO ? s.origX[r] : NaN, hasO ? s.origY[r] : NaN, hasC ? s.curX[r] : NaN, hasC ? s.curY[r] : NaN);
+            if (s.isSimulated) {
+              sRow.push(hasC ? getFormattedSeriesVal(s, r, 'x') : '', hasC ? getFormattedSeriesVal(s, r, 'y') : '');
+              nRow.push(hasC ? s.curX[r] : NaN, hasC ? s.curY[r] : NaN);
+            } else {
+              const hasO = r < s.origX.length && r < origN;
+              sRow.push(
+                hasO ? getFormattedOrigVal(s, r, 'x') : '',
+                hasO ? getFormattedOrigVal(s, r, 'y') : '',
+                hasC ? getFormattedSeriesVal(s, r, 'x') : '',
+                hasC ? getFormattedSeriesVal(s, r, 'y') : ''
+              );
+              nRow.push(hasO ? s.origX[r] : NaN, hasO ? s.origY[r] : NaN, hasC ? s.curX[r] : NaN, hasC ? s.curY[r] : NaN);
+            }
           }
           strMatrix.push(sRow); numMatrix.push(nRow);
         }
         for (const p of AppState.sigmaPoints) {
-          for (let k = 0; k < 4; k++) markCell(p.rowIdx, p.seriesIdx * 4 + k, 2);
+          const off = colOffsets[p.seriesIdx]; if (!off) continue;
+          for (let k = 0; k < off.span; k++) markCell(p.rowIdx, off.start + k, 2);
         }
         for (const st of AppState.peakStats) {
-          for (let k = 0; k < 4; k++) markCell(st.rowIdx, st.seriesIdx * 4 + k, 1);
+          const off = colOffsets[st.seriesIdx]; if (!off) continue;
+          for (let k = 0; k < off.span; k++) markCell(st.rowIdx, off.start + k, 1);
         }
         return { headerMatrix: [gRow, subRow], strMatrix, numMatrix, styleMap };
       }
@@ -3885,19 +3897,23 @@
       }
 
       const tCols = [], gCells = ['<th class="th-idx" rowspan="2" data-tcol="all" title="点击全选/取消全选">#</th>'], subCells = [];
-      const spanPerSeries = (showOrig ? 2 : 0) + (showEdit ? 2 : 0);
 
       AppState.series.forEach((s, sIdx) => {
         const isAct = sIdx === AppState.activeSeriesIdx, sepG = sIdx > 0 ? ' sep-group-left' : '';
-        gCells.push(`<th colspan="${spanPerSeries}" data-gidx="${sIdx}" class="${isAct ? 'th-group-active' : ''}${sepG}" title="点分组头选中该组全部可见列">${s.name}${isAct ? ' ★' : ''}</th>`);
         const kinds = [];
-        if (showOrig) kinds.push({ kind: 'origX', sub: '原 X', isOrig: true }, { kind: 'origY', sub: '原 Y', isOrig: true });
-        if (showEdit) kinds.push({ kind: 'editX', sub: '改 X', isOrig: false }, { kind: 'editY', sub: '改 Y', isOrig: false });
+        if (s.isSimulated) {
+          // 模拟曲线无原始采集列，仅展示 模拟 X / 模拟 Y（2 列）
+          kinds.push({ kind: 'editX', sub: '模拟 X', isOrig: false }, { kind: 'editY', sub: '模拟 Y', isOrig: false });
+        } else {
+          if (showOrig) kinds.push({ kind: 'origX', sub: '原 X', isOrig: true }, { kind: 'origY', sub: '原 Y', isOrig: true });
+          if (showEdit) kinds.push({ kind: 'editX', sub: '改 X', isOrig: false }, { kind: 'editY', sub: '改 Y', isOrig: false });
+        }
+        gCells.push(`<th colspan="${kinds.length}" data-gidx="${sIdx}" class="${isAct ? 'th-group-active' : ''}${sepG}" title="点分组头选中该组全部可见列">${s.name}${isAct ? ' ★' : ''}</th>`);
         kinds.forEach((item, localIdx) => {
           const ci = tCols.length;
-          tCols.push({ sIdx, kind: item.kind, label: `${s.name}_${item.sub.replace(' ', '')}`, sub: item.sub, isOrig: item.isOrig });
+          const sepCls = (localIdx === 0 && sIdx > 0) ? ' sep-group-left' : (!s.isSimulated && showOrig && showEdit && localIdx === 2 ? ' sep-orig-edit' : '');
+          tCols.push({ sIdx, kind: item.kind, label: `${s.name}_${item.sub.replace(' ', '')}`, sub: item.sub, isOrig: item.isOrig, sepCls });
           const isSel = AppState.selectedTableCols.has(ci);
-          const sepCls = (localIdx === 0 && sIdx > 0) ? ' sep-group-left' : (showOrig && showEdit && localIdx === 2 ? ' sep-orig-edit' : '');
           subCells.push(`<th class="${item.isOrig ? 'th-orig' : 'th-edit'}${isSel ? ' col-selected' : ''}${sepCls}" data-tcol="${ci}">${item.sub}</th>`);
         });
       });
@@ -3932,8 +3948,8 @@
           else if (tc.kind === 'origY') text = hasOrig ? getFormattedOrigVal(s, r, 'y') : '';
           else if (tc.kind === 'editX') { text = hasCur ? getFormattedSeriesVal(s, r, 'x') : ''; isMod = hasCur && (r >= s.origX.length || isValModified(s.origX[r], s.curX[r])); }
           else { text = hasCur ? getFormattedSeriesVal(s, r, 'y') : ''; isMod = hasCur && (r >= s.origY.length || isValModified(s.origY[r], s.curY[r])); }
-          const isSel = AppState.selectedTableCols.has(ci), localIdx = ci % spanPerSeries;
-          const sepCls = (localIdx === 0 && tc.sIdx > 0) ? ' sep-group-left' : (showOrig && showEdit && localIdx === 2 ? ' sep-orig-edit' : '');
+          const isSel = AppState.selectedTableCols.has(ci);
+          const sepCls = tc.sepCls || '';
           const cellKey = `${tc.sIdx},${r}`;
           const peakGroup = peakCellMap.get(cellKey);
           const isSigma = sigmaCellSet.has(cellKey);
