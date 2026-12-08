@@ -2,6 +2,11 @@
 
 All notable changes to **WK-DataProc** are documented in this file.
 
+## [v5.3] - 2026-12-08
+- **新增无头核心引擎与零依赖 MCP Server（路线 A）**：
+  - 新增 [core/dataproc-core.mjs](core/dataproc-core.mjs)：纯 ES Module 无头引擎，完整实现 UTF-8/GBK 解码、格式保真、抹峰、C1 无缝平滑+PCHIP 加密、单峰挪位、局部平移、基线调平、寻峰、$\sigma$、LOD、误差棒、定向重算仿真、底层级联同步、`.wkdp` 工程读写与原生带标亮多 Sheet `.xlsx` 导出；
+  - 新增 [mcp/server.mjs](mcp/server.mjs)：零 npm 依赖的标准 JSON-RPC 2.0 stdio MCP Server，精简暴露 6 个复合工具（`wkdp_load` / `wkdp_edit` / `wkdp_analyze` / `wkdp_simulate` / `wkdp_export` / `wkdp_inspect`），可直接接入 Antigravity / Claude / Cursor 等支持 MCP 的 AI Agent，实现自然语言操控数据处理并直出 `.xlsx` 或 `.wkdp` 工程。
+
 ## [v5.2] - 2026-12-08
 - **误差仿真测试支持定向覆盖重算（不动其他曲线）**：
   - 新增「覆盖重算所选」按钮，仅针对当前勾选的基准曲线原地重新生成其 `[模拟_k]` 曲线（保持原索引、名称、颜色不变，其他已满意曲线完全不受影响，且支持 `Ctrl+Z` 批量撤销）；

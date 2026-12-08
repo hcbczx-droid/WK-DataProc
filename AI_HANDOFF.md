@@ -22,6 +22,8 @@
 - `manifest.json`：PWA 清单（`display: standalone`，相对路径 `./` 适配 GitHub Pages 子路径）。
 - `sw.js`：Service Worker，采用 **Network-First** 策略实现联网自动更新与断网离线回退。
 - `icons/icon.svg`：应用矢量图标。
+- `core/dataproc-core.mjs`：v5.3 新增零依赖无头核心算法与 `.wkdp`/`.xlsx` 引擎。
+- `mcp/server.mjs`：v5.3 新增零依赖标准 stdio MCP Server（暴露 6 个复合工具供 AI Agent 操控）。
 - `.github/workflows/deploy-pages.yml`：push 到 `main` 自动部署 GitHub Pages。
 
 ---
