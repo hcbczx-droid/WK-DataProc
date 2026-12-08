@@ -402,7 +402,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v5.5.3</span>
+        <span class="ver">v5.5.4</span>
       </div>
 
       <div class="toolbar-group">
@@ -772,7 +772,8 @@
           <div class="field-row"><label for="numSimCount">每组生成数 (1~20)</label><input type="number" id="numSimCount" min="1" max="20" value="3" /></div>
           <div class="field-row"><label for="numSimPeakRsd">框选区波动 (0~100%)</label><input type="number" id="numSimPeakRsd" min="0" max="100" step="0.5" value="2.0" /></div>
           <div class="field-row"><label for="numSimShiftX">峰位微漂 (ΔX)</label><input type="number" id="numSimShiftX" min="0" step="any" value="0" /></div>
-          <div class="field-row"><label for="numSimBaseNoise">基线微伏 (%)</label><input type="number" id="numSimBaseNoise" min="0.05" max="5" step="0.05" value="0.35" /></div>
+          <div class="field-row"><label for="numSimPeakShape" title="控制框选峰区内的微幅展宽/收窄、左右轻度不对称与两翼弧度差异，消除等比缩放克隆感">峰形微变 (%)</label><input type="number" id="numSimPeakShape" min="0" max="15" step="0.5" value="3.0" /></div>
+          <div class="field-row"><label for="numSimBaseNoise" title="控制框选区外基线的有界分散带宽与低频线型差异，允许自然偶发贴合但不超界">基线分离度 (%)</label><input type="number" id="numSimBaseNoise" min="0" max="5" step="0.05" value="0.8" /></div>
           <div style="margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);">
             <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:#475569;margin-bottom:4px;">
               <span>重点微扰峰区（图上拖选可多选）</span>
@@ -1124,7 +1125,7 @@
       'brushRadius', 'brushKernel',
       'blScope', 'blModel', 'blStrength', 'blProtect', 'blFeather',
       'statAllVisible', 'showPeakMarkers',
-      'simCount', 'simPeakRsd', 'simShiftX', 'simBaseNoise',
+      'simCount', 'simPeakRsd', 'simShiftX', 'simPeakShape', 'simBaseNoise',
       'sigmaPickMode', 'sigmaUnit', 'lodFactor', 'lodConcUnit',
       'showOrig', 'showPoints', 'highlightMod', 'zoomXOnly',
       'showOrigCols', 'showEditCols', 'onlyModifiedRows', 'autoSaveMinutes'
@@ -1199,7 +1200,7 @@
       blScope: 'active', blTargetY: NaN, blModel: 'smooth', blStrength: 85,
       blProtect: 'shift', blFeather: 10, blZones: [], blZoneUidCounter: 1, blPickingY: false,
       // 误差仿真测试参数 (v4.5 / v5.1 支持多曲线选择)
-      simCount: 3, simPeakRsd: 2.0, simShiftX: 0, simBaseNoise: 0.35, simZones: [], simZoneUidCounter: 1, simSelectedIds: new Set(),
+      simCount: 3, simPeakRsd: 2.0, simShiftX: 0, simPeakShape: 3.0, simBaseNoise: 0.8, simZones: [], simZoneUidCounter: 1, simSelectedIds: new Set(),
       // 误差棒计算状态 (v5.1)
       errBarRows: [],           // Array<{ uid, label, values: number[], source }>
       errBarUidCounter: 1,
@@ -2890,8 +2891,8 @@
       return outY;
     }
 
-    /** 误差仿真测试曲线生成器（仅用于算法抗噪验证与误差敏感性分析，强制 [模拟] 标识） */
-    function generateSyntheticCurveData(xArr, yArr, zones, peakRsdPct = 2.0, shiftXMax = 0, baseNoisePct = 0.35) {
+    /** 误差仿真测试曲线生成器（v5.5.4：框选区内平滑峰形微变 + 框选区外有界低频基线分离，强制 [模拟] 标识） */
+    function generateSyntheticCurveData(xArr, yArr, zones, peakRsdPct = 2.0, shiftXMax = 0, baseNoisePct = 0.8, opts = {}) {
       const n = yArr.length;
       const outX = new Float64Array(xArr);
       let outY = new Float64Array(yArr);
@@ -2904,27 +2905,89 @@
         return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
       };
       const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      const smooth3 = t => { const c = clamp(t, 0, 1); return c * c * (3 - 2 * c); };
 
       let yMin = Infinity, yMax = -Infinity;
       for (let i = 0; i < n; i++) if (!Number.isNaN(yArr[i])) { if (yArr[i] < yMin) yMin = yArr[i]; if (yArr[i] > yMax) yMax = yArr[i]; }
       const ySpan = Math.max(yMax - yMin, 1e-12);
-      const smooth3 = t => { const c = clamp(t, 0, 1); return c * c * (3 - 2 * c); };
-
-      // 1) 框选峰区：按高斯/平滑包络施加可控峰高微扰 + 可选极小电位漂移
+      const peakShapePct = Math.max(0, Math.min(15, Number(opts?.peakShapePct ?? 3.0)));
+      const shapeAmt = peakShapePct / 100;
       const zList = Array.isArray(zones) ? zones : [];
+      const zoneRanges = [];
+
+      // 1) 框选峰区：平滑峰形微变（微展宽/收窄 + 左右轻微不对称 + 两翼曲率微调）+ 峰高波动 + 可选峰位微漂
       for (const z of zList) {
         const { idxStart, idxEnd } = findIndexRangeByX(outX, z.xMin, z.xMax);
         if (idxStart < 0 || idxEnd <= idxStart + 1) continue;
+        zoneRanges.push({ idxStart, idxEnd });
         const len = idxEnd - idxStart + 1;
         const y0 = outY[idxStart], y1 = outY[idxEnd], x0 = outX[idxStart], dxSpan = (outX[idxEnd] - x0) || 1;
+        const tGrid = new Float64Array(len);
+        const rel = new Float64Array(len);
+        let kPeak = Math.floor(len / 2), peakAbs = -1;
+        for (let k = 0; k < len; k++) {
+          const i = idxStart + k;
+          const t = clamp((outX[i] - x0) / dxSpan, 0, 1);
+          tGrid[k] = t;
+          const r = Number.isNaN(outY[i]) ? 0 : (outY[i] - (y0 + (y1 - y0) * t));
+          rel[k] = r;
+          if (Math.abs(r) > peakAbs) { peakAbs = Math.abs(r); kPeak = k; }
+        }
+        const tPeak = clamp(tGrid[kPeak], 0.12, 0.88);
+        let warpedRel = rel;
+
+        // 1a) 峰形微变（两端 C1 锚定不动，主峰顶高度不额外漂移）
+        if (shapeAmt > 0 && len >= 5 && peakAbs > 1e-15) {
+          const wStretch = clamp(randn(), -1.8, 1.8) * shapeAmt * 1.45;
+          const skew = clamp(randn(), -1.8, 1.8) * shapeAmt * 1.15;
+          const cLeft = clamp(randn(), -1.6, 1.6) * shapeAmt * 0.95;
+          const cRight = clamp(randn(), -1.6, 1.6) * shapeAmt * 0.95;
+          const cHarm = clamp(randn(), -1.6, 1.6) * shapeAmt * 0.45;
+          const phPeak = Math.random() * Math.PI * 2;
+          const tSrc = new Float64Array(len);
+          for (let k = 0; k < len; k++) {
+            const t = tGrid[k];
+            const win = Math.sin(Math.PI * t);
+            const win2 = win * win;
+            const sideWave = t < tPeak
+              ? -Math.sin(Math.PI * (t / tPeak))
+              : Math.sin(Math.PI * ((t - tPeak) / (1 - tPeak)));
+            const dt = -wStretch * (t - tPeak) * win2 + skew * sideWave * 0.22 * win;
+            tSrc[k] = clamp(t + dt, 0, 1);
+          }
+          tSrc[0] = 0; tSrc[len - 1] = 1;
+          for (let k = 1; k < len - 1; k++) {
+            if (tSrc[k] < tSrc[k - 1]) tSrc[k] = tSrc[k - 1];
+          }
+          warpedRel = new Float64Array(len);
+          let j = 0;
+          for (let k = 0; k < len; k++) {
+            const ts = tSrc[k];
+            while (j < len - 2 && tGrid[j + 1] < ts) j++;
+            const denom = tGrid[j + 1] - tGrid[j];
+            const frac = denom > 1e-12 ? clamp((ts - tGrid[j]) / denom, 0, 1) : 0;
+            let v = rel[j] + (rel[j + 1] - rel[j]) * frac;
+            const t = tGrid[k];
+            const flankRaw = t < tPeak
+              ? Math.sin(Math.PI * (t / tPeak))
+              : Math.sin(Math.PI * ((t - tPeak) / (1 - tPeak)));
+            const flankEnv = Math.pow(Math.max(0, flankRaw), 1.5);
+            const curveMod = ((t < tPeak ? cLeft : cRight) + cHarm * Math.sin(Math.PI * 2 * t + phPeak)) * flankEnv;
+            warpedRel[k] = v * (1 + curveMod);
+          }
+          warpedRel[0] = rel[0];
+          warpedRel[len - 1] = rel[len - 1];
+        }
+
+        // 1b) 峰高幅值波动
         const ampFactor = clamp(randn(), -2.2, 2.2) * (Math.max(0, peakRsdPct) / 100);
         const edge = Math.min(4, Math.max(1, Math.floor(len * 0.15)));
-        for (let i = idxStart; i <= idxEnd; i++) {
-          const t = (outX[i] - x0) / dxSpan;
-          const base = y0 + (y1 - y0) * t;
-          const k = i - idxStart;
+        for (let k = 0; k < len; k++) {
+          const i = idxStart + k;
+          if (Number.isNaN(outY[i])) continue;
+          const base = y0 + (y1 - y0) * tGrid[k];
           const env = Math.min(k < edge ? smooth3(k / edge) : 1, (len - 1 - k) < edge ? smooth3((len - 1 - k) / edge) : 1);
-          outY[i] += (outY[i] - base) * ampFactor * env;
+          outY[i] = base + warpedRel[k] * (1 + ampFactor * env);
         }
         if (shiftXMax > 0) {
           const shiftX = (Math.random() * 2 - 1) * shiftXMax;
@@ -2932,19 +2995,46 @@
         }
       }
 
-      // 2) 全局低频基线微漂 + AR(1) 相关仪器微噪（自然微伏、绝不完全重合）
-      const noiseScale = ySpan * (Math.max(0, baseNoisePct) / 100);
-      const driftAmp = noiseScale * 0.55;
-      const ph1 = Math.random() * Math.PI * 2, ph2 = Math.random() * Math.PI * 2, ph3 = Math.random() * Math.PI * 2;
-      const dcOff = clamp(randn(), -1.8, 1.8) * noiseScale * 0.35;
-      const arSigma = noiseScale * 0.42;
-      let ar = 0;
-      for (let i = 0; i < n; i++) {
-        if (Number.isNaN(outY[i])) continue;
-        const u = i / Math.max(1, n - 1);
-        const lowDrift = dcOff + driftAmp * (0.5 * Math.sin(u * Math.PI * 2 + ph1) + 0.3 * Math.sin(u * Math.PI * 4.5 + ph2) + 0.2 * Math.cos(u * Math.PI * 7.2 + ph3));
-        ar = 0.65 * ar + 0.76 * randn() * arSigma;
-        outY[i] += lowDrift + ar;
+      // 2) 框选区外：有界低频基线分离（平滑线型微变 + 宽松分层，允许自然偶发贴合但不超界）
+      const sepPct = Math.max(0, Math.min(5, Number(baseNoisePct) || 0));
+      if (sepPct > 0) {
+        const outMask = new Float64Array(n);
+        outMask.fill(1);
+        if (zoneRanges.length > 0) {
+          const pad = Math.max(3, Math.min(18, Math.round(n * 0.03)));
+          for (const { idxStart, idxEnd } of zoneRanges) {
+            for (let i = idxStart; i <= idxEnd; i++) outMask[i] = 0;
+            for (let d = 1; d <= pad; d++) {
+              const w = smooth3(d / pad);
+              if (idxStart - d >= 0) outMask[idxStart - d] = Math.min(outMask[idxStart - d], w);
+              if (idxEnd + d < n) outMask[idxEnd + d] = Math.min(outMask[idxEnd + d], w);
+            }
+          }
+        }
+        const refSpan = (Number.isFinite(opts?.refSpan) && opts.refSpan > 1e-12) ? opts.refSpan : ySpan;
+        const maxBand = refSpan * (sepPct / 100);
+        const slotCount = Number(opts?.slotCount) || 0;
+        const slotIndex = Number(opts?.slotIndex);
+        let dcOff;
+        if (slotCount > 1 && Number.isInteger(slotIndex) && slotIndex >= 0 && slotIndex < slotCount) {
+          const slotCenter = -0.65 + ((slotIndex + 0.5) / slotCount) * 1.3;
+          dcOff = slotCenter + (Math.random() * 2 - 1) * (0.55 / slotCount);
+        } else {
+          dcOff = clamp(randn(), -1.5, 1.5) * 0.45;
+        }
+        const slope = clamp(randn(), -1.8, 1.8) * 0.42;
+        const bend1 = clamp(randn(), -1.6, 1.6) * 0.32;
+        const bend2 = clamp(randn(), -1.6, 1.6) * 0.18;
+        const f1 = 1.1 + Math.random() * 0.45, f2 = 2.1 + Math.random() * 0.65;
+        const ph1 = Math.random() * Math.PI * 2, ph2 = Math.random() * Math.PI * 2;
+        for (let i = 0; i < n; i++) {
+          if (Number.isNaN(outY[i]) || outMask[i] <= 1e-6) continue;
+          const u = i / Math.max(1, n - 1);
+          const rawOff = dcOff + slope * (u - 0.5)
+            + bend1 * Math.sin(Math.PI * f1 * u + ph1)
+            + bend2 * Math.cos(Math.PI * f2 * u + ph2);
+          outY[i] += maxBand * Math.tanh(rawOff) * outMask[i];
+        }
       }
       return { curX: outX, curY: outY };
     }
@@ -4091,7 +4181,7 @@
       panelBrushOpts: document.getElementById('panelBrushOpts'), rngBrushRadius: document.getElementById('rngBrushRadius'), lblBrushRadius: document.getElementById('lblBrushRadius'), selBrushKernel: document.getElementById('selBrushKernel'),
       panelBaselineOpts: document.getElementById('panelBaselineOpts'), selBlScope: document.getElementById('selBlScope'), numBlTargetY: document.getElementById('numBlTargetY'), btnBlPickY: document.getElementById('btnBlPickY'), btnBlAutoMean: document.getElementById('btnBlAutoMean'), btnBlSetZero: document.getElementById('btnBlSetZero'), selBlModel: document.getElementById('selBlModel'), rngBlStrength: document.getElementById('rngBlStrength'), lblBlStrength: document.getElementById('lblBlStrength'), selBlProtect: document.getElementById('selBlProtect'), blFeatherWrap: document.getElementById('blFeatherWrap'), rngBlFeather: document.getElementById('rngBlFeather'), lblBlFeather: document.getElementById('lblBlFeather'), btnBlClearZones: document.getElementById('btnBlClearZones'), blZoneList: document.getElementById('blZoneList'), btnApplyBaseline: document.getElementById('btnApplyBaseline'),
       panelStatOpts: document.getElementById('panelStatOpts'), txtPeakGroupName: document.getElementById('txtPeakGroupName'), chkStatAllVisible: document.getElementById('chkStatAllVisible'), chkShowPeakMarkers: document.getElementById('chkShowPeakMarkers'), btnClearAllStats: document.getElementById('btnClearAllStats'),
-      panelStatSimOpts: document.getElementById('panelStatSimOpts'), btnSimSelectAll: document.getElementById('btnSimSelectAll'), btnSimSelectActive: document.getElementById('btnSimSelectActive'), simSourceList: document.getElementById('simSourceList'), numSimCount: document.getElementById('numSimCount'), numSimPeakRsd: document.getElementById('numSimPeakRsd'), numSimShiftX: document.getElementById('numSimShiftX'), numSimBaseNoise: document.getElementById('numSimBaseNoise'), btnSimClearZones: document.getElementById('btnSimClearZones'), simZoneList: document.getElementById('simZoneList'), btnRunSim: document.getElementById('btnRunSim'), btnResimSelected: document.getElementById('btnResimSelected'), btnClearSimSeries: document.getElementById('btnClearSimSeries'),
+      panelStatSimOpts: document.getElementById('panelStatSimOpts'), btnSimSelectAll: document.getElementById('btnSimSelectAll'), btnSimSelectActive: document.getElementById('btnSimSelectActive'), simSourceList: document.getElementById('simSourceList'), numSimCount: document.getElementById('numSimCount'), numSimPeakRsd: document.getElementById('numSimPeakRsd'), numSimShiftX: document.getElementById('numSimShiftX'), numSimPeakShape: document.getElementById('numSimPeakShape'), numSimBaseNoise: document.getElementById('numSimBaseNoise'), btnSimClearZones: document.getElementById('btnSimClearZones'), simZoneList: document.getElementById('simZoneList'), btnRunSim: document.getElementById('btnRunSim'), btnResimSelected: document.getElementById('btnResimSelected'), btnClearSimSeries: document.getElementById('btnClearSimSeries'),
 
       panelCalcSigma: document.getElementById('panelCalcSigma'), selSigmaPickMode: document.getElementById('selSigmaPickMode'), txtSigmaUnit: document.getElementById('txtSigmaUnit'),
       sigmaLiveCard: document.getElementById('sigmaLiveCard'), btnSaveSigma: document.getElementById('btnSaveSigma'), btnClearSigmaPts: document.getElementById('btnClearSigmaPts'),
@@ -5271,9 +5361,25 @@
       });
       dom.numSimCount.addEventListener('change', () => { AppState.simCount = Math.max(1, Math.min(20, Math.round(Number(dom.numSimCount.value) || 3))); dom.numSimCount.value = String(AppState.simCount); });
       const parseSimPeakRsd = () => { const v = Number(dom.numSimPeakRsd.value); return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 2.0; };
+      const parseSimPeakShape = () => { const v = Number(dom.numSimPeakShape.value); return Number.isFinite(v) ? Math.max(0, Math.min(15, v)) : 3.0; };
+      const parseSimBaseSep = () => { const v = Number(dom.numSimBaseNoise.value); return Number.isFinite(v) ? Math.max(0, Math.min(5, v)) : 0.8; };
+      const makeShuffledSlots = n => { const a = Array.from({ length: n }, (_, i) => i); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+      const computeMedianRefSpan = list => {
+        const spans = [];
+        for (const s of list) {
+          if (!s?.curY || s.curY.length < 3) continue;
+          let mn = Infinity, mx = -Infinity;
+          for (let i = 0; i < s.curY.length; i++) { const y = s.curY[i]; if (!Number.isNaN(y)) { if (y < mn) mn = y; if (y > mx) mx = y; } }
+          if (mx > mn) spans.push(mx - mn);
+        }
+        if (spans.length === 0) return undefined;
+        spans.sort((a, b) => a - b);
+        return spans[Math.floor(spans.length / 2)];
+      };
       dom.numSimPeakRsd.addEventListener('change', () => { AppState.simPeakRsd = parseSimPeakRsd(); dom.numSimPeakRsd.value = String(AppState.simPeakRsd); });
       dom.numSimShiftX.addEventListener('change', () => { AppState.simShiftX = Math.max(0, Number(dom.numSimShiftX.value) || 0); });
-      dom.numSimBaseNoise.addEventListener('change', () => { AppState.simBaseNoise = Math.max(0.05, Math.min(5, Number(dom.numSimBaseNoise.value) || 0.35)); });
+      dom.numSimPeakShape.addEventListener('change', () => { AppState.simPeakShape = parseSimPeakShape(); dom.numSimPeakShape.value = String(AppState.simPeakShape); });
+      dom.numSimBaseNoise.addEventListener('change', () => { AppState.simBaseNoise = parseSimBaseSep(); dom.numSimBaseNoise.value = String(AppState.simBaseNoise); });
       dom.btnSimClearZones.addEventListener('click', () => { AppState.simZones = []; renderSimZoneList(); renderPlot(); });
       dom.btnRunSim.addEventListener('click', () => {
         const targets = AppState.series.filter(ser => !ser.isSimulated && AppState.simSelectedIds.has(ser.id));
@@ -5282,13 +5388,16 @@
         AppState.simCount = cnt; dom.numSimCount.value = String(cnt);
         const peakRsd = parseSimPeakRsd();
         const shiftX = Math.max(0, Number(dom.numSimShiftX.value) || 0);
-        const baseNoise = Math.max(0.05, Math.min(5, Number(dom.numSimBaseNoise.value) || 0.35));
+        const peakShape = parseSimPeakShape();
+        const baseSep = parseSimBaseSep();
+        const refSpan = computeMedianRefSpan(targets);
         let totalAdded = 0;
         for (const baseS of targets) {
           if (!baseS.curX || baseS.curX.length < 3) continue;
           const existingForBase = AppState.series.filter(ser => ser.isSimulated && ser.name.startsWith(`${baseS.name}[模拟_`)).length;
+          const slots = makeShuffledSlots(cnt);
           for (let k = 1; k <= cnt; k++) {
-            const gen = generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseNoise);
+            const gen = generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseSep, { peakShapePct: peakShape, slotIndex: slots[k - 1], slotCount: cnt, refSpan });
             const simIdx = existingForBase + k;
             AppState.series.push({
               id: `sim_${Date.now()}_${totalAdded}_${Math.random().toString(36).slice(2, 6)}`,
@@ -5321,9 +5430,11 @@
         if (!baseS) { alert(`未找到「${simS.name}」对应的原始基准曲线。`); return; }
         const peakRsd = parseSimPeakRsd();
         const shiftX = Math.max(0, Number(dom.numSimShiftX.value) || 0);
-        const baseNoise = Math.max(0.05, Math.min(5, Number(dom.numSimBaseNoise.value) || 0.35));
+        const peakShape = parseSimPeakShape();
+        const baseSep = parseSimBaseSep();
+        const refSpan = computeMedianRefSpan(AppState.series.filter(ser => !ser.isSimulated));
         pushHistory(`原地重算 ${simS.name}`, seriesIdx);
-        const gen = generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseNoise);
+        const gen = generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseSep, { peakShapePct: peakShape, refSpan });
         simS.curX = gen.curX; simS.curY = gen.curY;
         setStatus(`已原地重算「${simS.name}」，并自动级联更新峰统计、σ、LOD 与误差棒。`);
         refreshAll();
@@ -5335,7 +5446,9 @@
         const cnt = Math.max(1, Math.min(20, Math.round(Number(dom.numSimCount.value) || 3)));
         const peakRsd = parseSimPeakRsd();
         const shiftX = Math.max(0, Number(dom.numSimShiftX.value) || 0);
-        const baseNoise = Math.max(0.05, Math.min(5, Number(dom.numSimBaseNoise.value) || 0.35));
+        const peakShape = parseSimPeakShape();
+        const baseSep = parseSimBaseSep();
+        const refSpan = computeMedianRefSpan(targets);
 
         const replaceIdxs = [];
         for (const baseS of targets) {
@@ -5352,14 +5465,16 @@
             if (ser.isSimulated && (ser.simBaseId === baseS.id || ser.name.startsWith(`${baseS.name}[模拟_`))) matched.push(i);
           });
           if (matched.length > 0) {
-            for (const idx of matched) {
-              const gen = generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseNoise);
+            const slots = makeShuffledSlots(matched.length);
+            matched.forEach((idx, j) => {
+              const gen = generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseSep, { peakShapePct: peakShape, slotIndex: slots[j], slotCount: matched.length, refSpan });
               AppState.series[idx].curX = gen.curX; AppState.series[idx].curY = gen.curY; AppState.series[idx].simBaseId = baseS.id;
               updatedCnt++;
-            }
+            });
           } else {
+            const slots = makeShuffledSlots(cnt);
             for (let k = 1; k <= cnt; k++) {
-              const gen = generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseNoise);
+              const gen = generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseSep, { peakShapePct: peakShape, slotIndex: slots[k - 1], slotCount: cnt, refSpan });
               AppState.series.push({
                 id: `sim_${Date.now()}_${createdCnt}_${Math.random().toString(36).slice(2, 6)}`,
                 name: `${baseS.name}[模拟_${k}]`,
@@ -5889,6 +6004,7 @@
       dom.numSimCount.value = String(AppState.simCount);
       dom.numSimPeakRsd.value = String(AppState.simPeakRsd);
       dom.numSimShiftX.value = String(AppState.simShiftX);
+      dom.numSimPeakShape.value = String(AppState.simPeakShape);
       dom.numSimBaseNoise.value = String(AppState.simBaseNoise);
       dom.selSigmaPickMode.value = AppState.sigmaPickMode;
       dom.txtSigmaUnit.value = AppState.sigmaUnit;
@@ -5993,10 +6109,10 @@
             <div style="max-height:92px;overflow-y:auto;padding-left:6px;font-size:11.5px;">${lodHtml}</div>
           </div>
           <details style="background:#ffffff;border:1px solid var(--border);border-radius:6px;padding:5px 8px;">
-            <summary style="cursor:pointer;font-weight:600;color:#1e293b;user-select:none;">③ 已同步个人习惯参数（39 项 · 点击展开查看）</summary>
+            <summary style="cursor:pointer;font-weight:600;color:#1e293b;user-select:none;">③ 已同步个人习惯参数（40 项 · 点击展开查看）</summary>
             <div style="margin-top:6px;font-size:11.5px;color:#334155;line-height:1.65;display:flex;flex-direction:column;gap:4px;">
               <div><strong>编辑参数：</strong>抹峰(${t(AppState.interpMethod)}/参考${AppState.anchorSpan}点/噪声${onOff(AppState.keepNoise)}) · 平滑(${t(AppState.smoothMethod)}/窗${AppState.smoothWindow}/${AppState.smoothIter}次/加密${AppState.smoothDensify}×) · 平移(${t(AppState.moveScope)}/${t(AppState.localMoveOp)}/${t(AppState.moveAxis)}/羽化${AppState.moveFeather}/压幅${AppState.moveCompressScale}%) · 基线调平(${t(AppState.blScope)}/${t(AppState.blModel)}/强度${AppState.blStrength}%/${t(AppState.blProtect)}) · 笔刷(半径${AppState.brushRadius}/${t(AppState.brushKernel)})</div>
-              <div><strong>统计与计算：</strong>寻峰(全可见${onOff(AppState.statAllVisible)}/标注${onOff(AppState.showPeakMarkers)}) · 仿真(${AppState.simCount}组/波动${AppState.simPeakRsd}%/ΔX${AppState.simShiftX}/微伏${AppState.simBaseNoise}%) · σ(${t(AppState.sigmaPickMode)}/单位${AppState.sigmaUnit}) · LOD(${AppState.lodFactor}σ/单位${AppState.lodConcUnit})</div>
+              <div><strong>统计与计算：</strong>寻峰(全可见${onOff(AppState.statAllVisible)}/标注${onOff(AppState.showPeakMarkers)}) · 仿真(${AppState.simCount}组/波动${AppState.simPeakRsd}%/ΔX${AppState.simShiftX}/峰形${AppState.simPeakShape}%/分离${AppState.simBaseNoise}%) · σ(${t(AppState.sigmaPickMode)}/单位${AppState.sigmaUnit}) · LOD(${AppState.lodFactor}σ/单位${AppState.lodConcUnit})</div>
               <div><strong>视图与保存：</strong>自动保存(${AppState.autoSaveMinutes > 0 ? `每${AppState.autoSaveMinutes}分钟` : '关闭'}) · 原虚线(${onOff(AppState.showOrig)}) · 显示点(${onOff(AppState.showPoints)}) · 改点高亮(${onOff(AppState.highlightMod)}) · 仅缩X(${onOff(AppState.zoomXOnly)}) · 表格(原${onOff(AppState.showOrigCols)}/改${onOff(AppState.showEditCols)}/仅改行${onOff(AppState.onlyModifiedRows)})</div>
             </div>
           </details>

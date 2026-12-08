@@ -519,41 +519,110 @@ export function computeBaselineLeveling(xArr, yArr, excludeZones, targetY, model
   return outY;
 }
 
-export function generateSyntheticCurveData(xArr, yArr, zones = [], peakRsdPct = 2.0, shiftXMax = 0, baseNoisePct = 0.35) {
+export function generateSyntheticCurveData(xArr, yArr, zones = [], peakRsdPct = 2.0, shiftXMax = 0, baseNoisePct = 0.8, opts = {}) {
   const n = yArr.length, outX = new Float64Array(xArr); let outY = new Float64Array(yArr);
   if (n < 3) return { curX: outX, curY: outY };
   const randn = () => { let u = 0, v = 0; while (u === 0) u = Math.random(); while (v === 0) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const smooth3 = t => { const c = clamp(t, 0, 1); return c * c * (3 - 2 * c); };
   let yMin = Infinity, yMax = -Infinity;
   for (let i = 0; i < n; i++) if (!Number.isNaN(yArr[i])) { if (yArr[i] < yMin) yMin = yArr[i]; if (yArr[i] > yMax) yMax = yArr[i]; }
   const ySpan = Math.max(yMax - yMin, 1e-12);
-  const smooth3 = t => { const c = clamp(t, 0, 1); return c * c * (3 - 2 * c); };
-  for (const z of zones) {
+  const shapeAmt = Math.max(0, Math.min(15, Number(opts?.peakShapePct ?? 3.0))) / 100;
+  const zList = Array.isArray(zones) ? zones : [];
+  const zoneRanges = [];
+
+  for (const z of zList) {
     const { idxStart, idxEnd } = findIndexRangeByX(outX, z.xMin, z.xMax);
     if (idxStart < 0 || idxEnd <= idxStart + 1) continue;
+    zoneRanges.push({ idxStart, idxEnd });
     const len = idxEnd - idxStart + 1, y0 = outY[idxStart], y1 = outY[idxEnd], x0 = outX[idxStart], dxSpan = (outX[idxEnd] - x0) || 1;
+    const tGrid = new Float64Array(len), rel = new Float64Array(len);
+    let kPeak = Math.floor(len / 2), peakAbs = -1;
+    for (let k = 0; k < len; k++) {
+      const i = idxStart + k, t = clamp((outX[i] - x0) / dxSpan, 0, 1);
+      tGrid[k] = t;
+      const r = Number.isNaN(outY[i]) ? 0 : (outY[i] - (y0 + (y1 - y0) * t));
+      rel[k] = r;
+      if (Math.abs(r) > peakAbs) { peakAbs = Math.abs(r); kPeak = k; }
+    }
+    const tPeak = clamp(tGrid[kPeak], 0.12, 0.88);
+    let warpedRel = rel;
+    if (shapeAmt > 0 && len >= 5 && peakAbs > 1e-15) {
+      const wStretch = clamp(randn(), -1.8, 1.8) * shapeAmt * 1.45;
+      const skew = clamp(randn(), -1.8, 1.8) * shapeAmt * 1.15;
+      const cLeft = clamp(randn(), -1.6, 1.6) * shapeAmt * 0.95;
+      const cRight = clamp(randn(), -1.6, 1.6) * shapeAmt * 0.95;
+      const cHarm = clamp(randn(), -1.6, 1.6) * shapeAmt * 0.45;
+      const phPeak = Math.random() * Math.PI * 2;
+      const tSrc = new Float64Array(len);
+      for (let k = 0; k < len; k++) {
+        const t = tGrid[k], win = Math.sin(Math.PI * t), win2 = win * win;
+        const sideWave = t < tPeak ? -Math.sin(Math.PI * (t / tPeak)) : Math.sin(Math.PI * ((t - tPeak) / (1 - tPeak)));
+        tSrc[k] = clamp(t - wStretch * (t - tPeak) * win2 + skew * sideWave * 0.22 * win, 0, 1);
+      }
+      tSrc[0] = 0; tSrc[len - 1] = 1;
+      for (let k = 1; k < len - 1; k++) if (tSrc[k] < tSrc[k - 1]) tSrc[k] = tSrc[k - 1];
+      warpedRel = new Float64Array(len);
+      let j = 0;
+      for (let k = 0; k < len; k++) {
+        const ts = tSrc[k];
+        while (j < len - 2 && tGrid[j + 1] < ts) j++;
+        const denom = tGrid[j + 1] - tGrid[j];
+        const frac = denom > 1e-12 ? clamp((ts - tGrid[j]) / denom, 0, 1) : 0;
+        const v = rel[j] + (rel[j + 1] - rel[j]) * frac;
+        const t = tGrid[k];
+        const flankRaw = t < tPeak ? Math.sin(Math.PI * (t / tPeak)) : Math.sin(Math.PI * ((t - tPeak) / (1 - tPeak)));
+        const flankEnv = Math.pow(Math.max(0, flankRaw), 1.5);
+        warpedRel[k] = v * (1 + ((t < tPeak ? cLeft : cRight) + cHarm * Math.sin(Math.PI * 2 * t + phPeak)) * flankEnv);
+      }
+      warpedRel[0] = rel[0]; warpedRel[len - 1] = rel[len - 1];
+    }
     const ampFactor = clamp(randn(), -2.2, 2.2) * (Math.max(0, peakRsdPct) / 100);
     const edge = Math.min(4, Math.max(1, Math.floor(len * 0.15)));
-    for (let i = idxStart; i <= idxEnd; i++) {
-      const base = y0 + (y1 - y0) * ((outX[i] - x0) / dxSpan), k = i - idxStart;
+    for (let k = 0; k < len; k++) {
+      const i = idxStart + k;
+      if (Number.isNaN(outY[i])) continue;
+      const base = y0 + (y1 - y0) * tGrid[k];
       const env = Math.min(k < edge ? smooth3(k / edge) : 1, (len - 1 - k) < edge ? smooth3((len - 1 - k) / edge) : 1);
-      outY[i] += (outY[i] - base) * ampFactor * env;
+      outY[i] = base + warpedRel[k] * (1 + ampFactor * env);
     }
     if (shiftXMax > 0) {
       const shiftX = (Math.random() * 2 - 1) * shiftXMax;
       if (Math.abs(shiftX) > 1e-15) outY = computeLocalPeakShift(outX, outY, idxStart, idxEnd, shiftX, 'linear');
     }
   }
-  const noiseScale = ySpan * (Math.max(0, baseNoisePct) / 100), driftAmp = noiseScale * 0.55;
-  const ph1 = Math.random() * Math.PI * 2, ph2 = Math.random() * Math.PI * 2, ph3 = Math.random() * Math.PI * 2;
-  const dcOff = clamp(randn(), -1.8, 1.8) * noiseScale * 0.35, arSigma = noiseScale * 0.42;
-  let ar = 0;
-  for (let i = 0; i < n; i++) {
-    if (Number.isNaN(outY[i])) continue;
-    const u = i / Math.max(1, n - 1);
-    const lowDrift = dcOff + driftAmp * (0.5 * Math.sin(u * Math.PI * 2 + ph1) + 0.3 * Math.sin(u * Math.PI * 4.5 + ph2) + 0.2 * Math.cos(u * Math.PI * 7.2 + ph3));
-    ar = 0.65 * ar + 0.76 * randn() * arSigma;
-    outY[i] += lowDrift + ar;
+
+  const sepPct = Math.max(0, Math.min(5, Number(baseNoisePct) || 0));
+  if (sepPct > 0) {
+    const outMask = new Float64Array(n); outMask.fill(1);
+    if (zoneRanges.length > 0) {
+      const pad = Math.max(3, Math.min(18, Math.round(n * 0.03)));
+      for (const { idxStart, idxEnd } of zoneRanges) {
+        for (let i = idxStart; i <= idxEnd; i++) outMask[i] = 0;
+        for (let d = 1; d <= pad; d++) {
+          const w = smooth3(d / pad);
+          if (idxStart - d >= 0) outMask[idxStart - d] = Math.min(outMask[idxStart - d], w);
+          if (idxEnd + d < n) outMask[idxEnd + d] = Math.min(outMask[idxEnd + d], w);
+        }
+      }
+    }
+    const refSpan = (Number.isFinite(opts?.refSpan) && opts.refSpan > 1e-12) ? opts.refSpan : ySpan;
+    const maxBand = refSpan * (sepPct / 100);
+    const slotCount = Number(opts?.slotCount) || 0, slotIndex = Number(opts?.slotIndex);
+    const dcOff = (slotCount > 1 && Number.isInteger(slotIndex) && slotIndex >= 0 && slotIndex < slotCount)
+      ? (-0.65 + ((slotIndex + 0.5) / slotCount) * 1.3 + (Math.random() * 2 - 1) * (0.55 / slotCount))
+      : clamp(randn(), -1.5, 1.5) * 0.45;
+    const slope = clamp(randn(), -1.8, 1.8) * 0.42;
+    const bend1 = clamp(randn(), -1.6, 1.6) * 0.32, bend2 = clamp(randn(), -1.6, 1.6) * 0.18;
+    const f1 = 1.1 + Math.random() * 0.45, f2 = 2.1 + Math.random() * 0.65;
+    const ph1 = Math.random() * Math.PI * 2, ph2 = Math.random() * Math.PI * 2;
+    for (let i = 0; i < n; i++) {
+      if (Number.isNaN(outY[i]) || outMask[i] <= 1e-6) continue;
+      const u = i / Math.max(1, n - 1);
+      const rawOff = dcOff + slope * (u - 0.5) + bend1 * Math.sin(Math.PI * f1 * u + ph1) + bend2 * Math.cos(Math.PI * f2 * u + ph2);
+      outY[i] += maxBand * Math.tanh(rawOff) * outMask[i];
+    }
   }
   return { curX: outX, curY: outY };
 }
@@ -1070,21 +1139,28 @@ export class DataProcSession {
     if (!st) throw new Error('No active dataset loaded.');
     const baseIdxs = this.resolveSeriesIndices(params.series || 'real').filter(i => !st.series[i].isSimulated);
     const cnt = Math.max(1, Math.min(20, Math.round(Number(params.count) || 2)));
-    const peakRsd = Math.max(0, Math.min(100, Number(params.peakRsdPct ?? 2.0))), shiftX = Number(params.shiftXMax ?? 0), baseNoise = Number(params.baseNoisePct ?? 0.35);
+    const peakRsd = Math.max(0, Math.min(100, Number(params.peakRsdPct ?? 2.0))), shiftX = Number(params.shiftXMax ?? 0);
+    const peakShape = Math.max(0, Math.min(15, Number(params.peakShapePct ?? 3.0)));
+    const baseSep = Math.max(0, Math.min(5, Number(params.baseSepPct ?? params.baseNoisePct ?? 0.8)));
     const zones = params.zones || [], overwrite = Boolean(params.overwrite);
+    const makeSlots = m => { const a = Array.from({ length: m }, (_, i) => i); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    const spans = baseIdxs.map(i => { let mn = Infinity, mx = -Infinity; for (const y of st.series[i].curY) if (!Number.isNaN(y)) { if (y < mn) mn = y; if (y > mx) mx = y; } return mx > mn ? mx - mn : 0; }).filter(v => v > 0).sort((a, b) => a - b);
+    const refSpan = spans.length ? spans[Math.floor(spans.length / 2)] : undefined;
     let updated = 0, created = 0;
     for (const bIdx of baseIdxs) {
       const baseS = st.series[bIdx];
       const matched = [];
       st.series.forEach((s, i) => { if (s.isSimulated && (s.simBaseId === baseS.id || s.name.startsWith(`${baseS.name}[模拟_`))) matched.push(i); });
       if (overwrite && matched.length > 0) {
-        for (const i of matched) {
-          const g = generateSyntheticCurveData(baseS.curX, baseS.curY, zones, peakRsd, shiftX, baseNoise);
+        const slots = makeSlots(matched.length);
+        matched.forEach((i, j) => {
+          const g = generateSyntheticCurveData(baseS.curX, baseS.curY, zones, peakRsd, shiftX, baseSep, { peakShapePct: peakShape, slotIndex: slots[j], slotCount: matched.length, refSpan });
           st.series[i].curX = g.curX; st.series[i].curY = g.curY; st.series[i].simBaseId = baseS.id; updated++;
-        }
+        });
       } else {
+        const slots = makeSlots(cnt);
         for (let k = 1; k <= cnt; k++) {
-          const g = generateSyntheticCurveData(baseS.curX, baseS.curY, zones, peakRsd, shiftX, baseNoise);
+          const g = generateSyntheticCurveData(baseS.curX, baseS.curY, zones, peakRsd, shiftX, baseSep, { peakShapePct: peakShape, slotIndex: slots[k - 1], slotCount: cnt, refSpan });
           const simIdx = matched.length + k;
           st.series.push({
             id: `sim_${Date.now()}_${created}_${Math.random().toString(36).slice(2, 6)}`,
