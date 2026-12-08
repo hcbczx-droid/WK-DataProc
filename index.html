@@ -213,6 +213,20 @@
       padding: 5px 12px; background: var(--bg-subtle); border-bottom: 1px solid var(--border);
       font-size: 12px; color: var(--text-muted); gap: 8px; flex-wrap: nowrap;
     }
+    .canvas-subbar-right { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .canvas-nav-tools {
+      display: inline-flex; align-items: center; gap: 2px;
+      background: #fff; border: 1px solid var(--border-strong); border-radius: 6px; padding: 1px;
+    }
+    .canvas-tool-btn {
+      height: 22px; padding: 0 7px; border: none; border-radius: 4px; background: transparent;
+      color: var(--text-main); font-size: 11.5px; font-weight: 500; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; line-height: 1;
+      transition: background 0.14s ease, color 0.14s ease; white-space: nowrap;
+    }
+    .canvas-tool-btn:hover { background: var(--bg-subtle); color: var(--primary); }
+    .canvas-tool-btn.active { background: var(--primary); color: #fff; font-weight: 600; }
+    .canvas-tool-btn.canvas-tool-icon { width: 22px; padding: 0; font-size: 14px; font-weight: 600; }
     .canvas-help-wrap { position: relative; flex-shrink: 0; display: inline-flex; align-items: center; }
     .canvas-help-btn {
       width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border-strong);
@@ -388,7 +402,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v5.5.1</span>
+        <span class="ver">v5.5.2</span>
       </div>
 
       <div class="toolbar-group">
@@ -515,7 +529,6 @@
             <button class="btn mode-btn" data-mode="brush">局部推拉</button>
             <button class="btn mode-btn" data-mode="point">单点拖拽</button>
             <button class="btn mode-btn" data-mode="baseline">基线调平</button>
-            <button class="btn mode-btn" data-mode="pan">平移视图</button>
           </div>
 
           <div id="statModesGrid" class="mode-grid" style="display:none;">
@@ -906,9 +919,17 @@
             <button class="seg-tab" data-pview="lod" id="btnViewLod" title="查看 LOD 校准散点与线性拟合图">LOD拟合图</button>
             <button class="seg-tab" data-pview="errbar" id="btnViewErrBar" title="查看 Mean ± SD 误差棒图">误差棒图</button>
           </div>
-          <div class="canvas-help-wrap">
-            <button type="button" class="canvas-help-btn" id="btnCanvasHelp" aria-label="视图操作提示">?</button>
-            <div class="canvas-help-popover" id="canvasSubHint">滚轮缩放 · 右键/空格平移视图 · Ctrl+Z 撤销 · Ctrl+Y 恢复</div>
+          <div class="canvas-subbar-right">
+            <div class="canvas-nav-tools" id="canvasNavTools">
+              <button type="button" class="canvas-tool-btn" id="btnQuickPan" title="平移视图（再次点击自动切回原工具；也可右键或按住空格拖动）">平移</button>
+              <button type="button" class="canvas-tool-btn canvas-tool-icon" id="btnZoomIn" title="放大视图">+</button>
+              <button type="button" class="canvas-tool-btn canvas-tool-icon" id="btnZoomOut" title="缩小视图">−</button>
+              <button type="button" class="canvas-tool-btn" id="btnQuickResetView" title="重置视图 / 适应窗口">复位</button>
+            </div>
+            <div class="canvas-help-wrap">
+              <button type="button" class="canvas-help-btn" id="btnCanvasHelp" aria-label="视图操作提示">?</button>
+              <div class="canvas-help-popover" id="canvasSubHint">滚轮缩放 · 右键/空格平移视图 · Ctrl+Z 撤销 · Ctrl+Y 恢复</div>
+            </div>
           </div>
         </div>
         <div class="canvas-wrap" id="canvasWrap">
@@ -4086,6 +4107,7 @@
       chkShowOrig: document.getElementById('chkShowOrig'), chkShowPoints: document.getElementById('chkShowPoints'), chkHighlightMod: document.getElementById('chkHighlightMod'), chkZoomXOnly: document.getElementById('chkZoomXOnly'), btnResetView: document.getElementById('btnResetView'),
       dropZone: document.getElementById('dropZone'), dropOverlay: document.getElementById('dropOverlay'), canvas: document.getElementById('plotCanvas'), canvasCoordTooltip: document.getElementById('canvasCoordTooltip'), btnCanvasHelp: document.getElementById('btnCanvasHelp'), canvasSubHint: document.getElementById('canvasSubHint'),
       plotViewTabs: document.getElementById('plotViewTabs'), btnViewCurve: document.getElementById('btnViewCurve'), btnViewLod: document.getElementById('btnViewLod'), btnViewErrBar: document.getElementById('btnViewErrBar'),
+      canvasNavTools: document.getElementById('canvasNavTools'), btnQuickPan: document.getElementById('btnQuickPan'), btnZoomIn: document.getElementById('btnZoomIn'), btnZoomOut: document.getElementById('btnZoomOut'), btnQuickResetView: document.getElementById('btnQuickResetView'),
 
       tabDataTable: document.getElementById('tabDataTable'), tabStatTable: document.getElementById('tabStatTable'), tabSigmaTable: document.getElementById('tabSigmaTable'), tabLodTable: document.getElementById('tabLodTable'), tabErrBarTable: document.getElementById('tabErrBarTable'),
       dataTableControls: document.getElementById('dataTableControls'), statTableControls: document.getElementById('statTableControls'), sigmaTableControls: document.getElementById('sigmaTableControls'), lodTableControls: document.getElementById('lodTableControls'), errBarTableControls: document.getElementById('errBarTableControls'),
@@ -4349,6 +4371,7 @@
         });
       }
       if (dom.canvasSubHint) dom.canvasSubHint.textContent = PLOT_VIEW_META[target].hint;
+      if (dom.canvasNavTools) dom.canvasNavTools.style.display = target === 'curve' ? '' : 'none';
       hideCoordTooltip();
       if (syncTab) {
         if (target === 'curve') {
@@ -4695,13 +4718,29 @@
       else { AppState.editingStatUid = null; setMode((AppState.mode.startsWith('stat_') || AppState.mode.startsWith('calc_')) ? 'erase' : AppState.mode); }
     }
 
+    let _prevModeBeforePan = 'erase';
+    function zoomViewByCenter(factor) {
+      if (getRowCount() === 0 || AppState.plotView !== 'curve') return;
+      const v = AppState.view;
+      const cx = (v.xMin + v.xMax) / 2, cy = (v.yMin + v.yMax) / 2;
+      AppState.view = {
+        xMin: cx - (cx - v.xMin) * factor,
+        xMax: cx + (v.xMax - cx) * factor,
+        yMin: AppState.zoomXOnly ? v.yMin : cy - (cy - v.yMin) * factor,
+        yMax: AppState.zoomXOnly ? v.yMax : cy + (v.yMax - cy) * factor
+      };
+      hideCoordTooltip();
+      renderPlot();
+    }
     function setMode(mode) {
+      if (mode !== 'pan') _prevModeBeforePan = mode;
       AppState.mode = mode;
       const isStat = mode.startsWith('stat_'), isCalc = mode.startsWith('calc_');
       dom.modeBtns.forEach(b => {
         b.classList.remove('btn-active', 'btn-stat-active', 'btn-calc-active');
         if (b.dataset.mode === mode) b.classList.add(isCalc ? 'btn-calc-active' : (isStat ? 'btn-stat-active' : 'btn-active'));
       });
+      if (dom.btnQuickPan) dom.btnQuickPan.classList.toggle('active', mode === 'pan');
       dom.modeHint.textContent = MODE_HINTS[mode] || '';
       dom.panelEraseOpts.style.display = mode === 'erase' ? '' : 'none';
       dom.panelSmoothOpts.style.display = mode === 'smooth' ? '' : 'none';
@@ -5451,6 +5490,19 @@
       dom.chkHighlightMod.addEventListener('change', () => { AppState.highlightMod = dom.chkHighlightMod.checked; renderPlot(); });
       dom.chkZoomXOnly.addEventListener('change', () => { AppState.zoomXOnly = dom.chkZoomXOnly.checked; });
       dom.btnResetView.addEventListener('click', () => { fitViewToData(); renderPlot(); });
+      if (dom.btnQuickPan) {
+        dom.btnQuickPan.addEventListener('click', () => {
+          if (AppState.mode === 'pan') {
+            setMode(_prevModeBeforePan || 'erase');
+          } else {
+            _prevModeBeforePan = AppState.mode;
+            setMode('pan');
+          }
+        });
+      }
+      if (dom.btnZoomIn) dom.btnZoomIn.addEventListener('click', () => zoomViewByCenter(0.78));
+      if (dom.btnZoomOut) dom.btnZoomOut.addEventListener('click', () => zoomViewByCenter(1.28));
+      if (dom.btnQuickResetView) dom.btnQuickResetView.addEventListener('click', () => { fitViewToData(); renderPlot(); });
 
       // 右侧 4 标签切换与快捷复制
       [dom.tabDataTable, dom.tabStatTable, dom.tabSigmaTable, dom.tabLodTable, dom.tabErrBarTable].forEach(t => t.addEventListener('click', () => switchRightTab(t.dataset.rtab)));
