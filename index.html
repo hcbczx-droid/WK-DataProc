@@ -402,7 +402,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v5.5.2</span>
+        <span class="ver">v5.5.3</span>
       </div>
 
       <div class="toolbar-group">
@@ -4151,6 +4151,14 @@
     }
     let _coordHoverTimer = null;
     let _coordHoverAnchor = null;
+    function escapeHtml(str) {
+      return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
     function hideCoordTooltip() {
       if (_coordHoverTimer) { clearTimeout(_coordHoverTimer); _coordHoverTimer = null; }
       _coordHoverAnchor = null;
