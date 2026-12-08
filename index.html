@@ -211,9 +211,37 @@
     .canvas-subbar {
       display: flex; align-items: center; justify-content: space-between;
       padding: 5px 12px; background: var(--bg-subtle); border-bottom: 1px solid var(--border);
-      font-size: 12px; color: var(--text-muted); gap: 8px; flex-wrap: wrap;
+      font-size: 12px; color: var(--text-muted); gap: 8px; flex-wrap: nowrap;
     }
-    .coord-readout { font-family: var(--font-mono); color: var(--text-main); font-size: 12px; }
+    .canvas-help-wrap { position: relative; flex-shrink: 0; display: inline-flex; align-items: center; }
+    .canvas-help-btn {
+      width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border-strong);
+      background: #fff; color: var(--text-muted); font-size: 12px; font-weight: 700;
+      display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+      padding: 0; line-height: 1; transition: all 0.15s ease;
+    }
+    .canvas-help-btn:hover, .canvas-help-btn:focus {
+      border-color: var(--primary); color: var(--primary); background: var(--primary-soft); outline: none;
+    }
+    .canvas-help-popover {
+      position: absolute; right: 0; top: calc(100% + 6px); z-index: 40;
+      width: max-content; max-width: 340px; padding: 8px 10px; border-radius: 8px;
+      background: rgba(15, 23, 42, 0.94); color: #f8fafc; font-size: 11.5px; line-height: 1.5;
+      box-shadow: 0 8px 22px rgba(15, 23, 42, 0.22); pointer-events: none;
+      opacity: 0; transform: translateY(-3px); transition: opacity 0.15s ease, transform 0.15s ease;
+      white-space: normal;
+    }
+    .canvas-help-wrap:hover .canvas-help-popover,
+    .canvas-help-wrap:focus-within .canvas-help-popover { opacity: 1; transform: translateY(0); }
+    .canvas-coord-tooltip {
+      position: absolute; left: 0; top: 0; z-index: 25; pointer-events: none; display: none;
+      padding: 6px 9px; border-radius: 7px; border: 1px solid rgba(148, 163, 184, 0.45);
+      background: rgba(255, 255, 255, 0.95); color: var(--text-main);
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14); backdrop-filter: blur(4px);
+      font-family: var(--font-mono); font-size: 11.5px; line-height: 1.48; white-space: nowrap;
+    }
+    .canvas-coord-tooltip .tt-title { font-family: var(--font-sans); font-weight: 600; color: var(--primary); margin-bottom: 2px; }
+    .canvas-coord-tooltip .tt-sub { color: var(--text-muted); }
     .canvas-wrap { flex: 1; position: relative; min-height: 0; overflow: hidden; }
     #plotCanvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
     .drop-overlay {
@@ -360,7 +388,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v5.5</span>
+        <span class="ver">v5.5.1</span>
       </div>
 
       <div class="toolbar-group">
@@ -872,19 +900,20 @@
 
       <!-- 中间画布（曲线视图 / LOD 散点拟合视图自动切换） -->
       <main class="canvas-area" id="dropZone">
-        <div class="canvas-subbar" style="gap:8px;flex-wrap:wrap;">
-          <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
-            <div class="seg-tabs" id="plotViewTabs" style="flex-shrink:0;">
-              <button class="seg-tab active" data-pview="curve" id="btnViewCurve" title="查看原始/编辑曲线图">曲线图</button>
-              <button class="seg-tab" data-pview="lod" id="btnViewLod" title="查看 LOD 校准散点与线性拟合图">LOD拟合图</button>
-              <button class="seg-tab" data-pview="errbar" id="btnViewErrBar" title="查看 Mean ± SD 误差棒图">误差棒图</button>
-            </div>
-            <div class="coord-readout" id="coordReadout" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">光标: -- | 最近点: --</div>
+        <div class="canvas-subbar">
+          <div class="seg-tabs" id="plotViewTabs" style="flex-shrink:0;">
+            <button class="seg-tab active" data-pview="curve" id="btnViewCurve" title="查看原始/编辑曲线图">曲线图</button>
+            <button class="seg-tab" data-pview="lod" id="btnViewLod" title="查看 LOD 校准散点与线性拟合图">LOD拟合图</button>
+            <button class="seg-tab" data-pview="errbar" id="btnViewErrBar" title="查看 Mean ± SD 误差棒图">误差棒图</button>
           </div>
-          <div id="canvasSubHint">滚轮缩放 · 右键/空格平移视图 · Ctrl+Z 撤销 · Ctrl+Y 恢复</div>
+          <div class="canvas-help-wrap">
+            <button type="button" class="canvas-help-btn" id="btnCanvasHelp" aria-label="视图操作提示">?</button>
+            <div class="canvas-help-popover" id="canvasSubHint">滚轮缩放 · 右键/空格平移视图 · Ctrl+Z 撤销 · Ctrl+Y 恢复</div>
+          </div>
         </div>
         <div class="canvas-wrap" id="canvasWrap">
           <canvas id="plotCanvas"></canvas>
+          <div class="canvas-coord-tooltip" id="canvasCoordTooltip"></div>
           <div class="drop-overlay" id="dropOverlay">释放文件以导入曲线数据</div>
         </div>
       </main>
@@ -3533,6 +3562,7 @@
       canvas.addEventListener('contextmenu', e => e.preventDefault());
 
       canvas.addEventListener('mousedown', e => {
+        hideCoordTooltip();
         const pos = getCanvasMousePos(e);
         if (AppState.plotView === 'lod') {
           if (e.button !== 0) return;
@@ -3715,6 +3745,7 @@
       window.addEventListener('mousemove', e => {
         if (AppState.plotView === 'lod') {
           const pos = getCanvasMousePos(e);
+          const inCanvas = pos.x >= 0 && pos.x <= dom.canvas.clientWidth && pos.y >= 0 && pos.y <= dom.canvas.clientHeight;
           let hitUid = null;
           for (const hp of AppState.lodScatterHitPoints) {
             if ((hp.x - pos.x) ** 2 + (hp.y - pos.y) ** 2 <= 100) { hitUid = hp.uid; break; }
@@ -3724,10 +3755,12 @@
             dom.canvas.style.cursor = hitUid !== null ? 'pointer' : 'default';
             renderPlot();
           }
+          if (inCanvas && hitUid !== null) scheduleCoordTooltip(pos);
+          else hideCoordTooltip();
           return;
         }
-        if (AppState.plotView !== 'curve') return;
-        const s = getActiveSeries(); if (getRowCount() === 0 || !s) return;
+        if (AppState.plotView !== 'curve') { hideCoordTooltip(); return; }
+        const s = getActiveSeries(); if (getRowCount() === 0 || !s) { hideCoordTooltip(); return; }
         const pr = getPlotRect(), pos = getCanvasMousePos(e);
         const inPlot = pos.x >= pr.x && pos.x <= pr.x + pr.pw && pos.y >= pr.y && pos.y <= pr.y + pr.ph;
 
@@ -3745,9 +3778,13 @@
                 dom.canvas.style.cursor = AppState.moveAxis === 'y' ? 'ns-resize' : (AppState.moveAxis === 'x' ? 'ew-resize' : 'move');
               } else dom.canvas.style.cursor = 'crosshair';
             }
+            if (inPlot) scheduleCoordTooltip(pos);
+            else hideCoordTooltip();
+          } else {
+            hideCoordTooltip();
           }
           updateCoordReadout();
-        } else { AppState.mousePx = null; AppState.hoverIndex = -1; }
+        } else { AppState.mousePx = null; AppState.hoverIndex = -1; hideCoordTooltip(); }
 
         const ds = AppState.dragState; if (!ds) { renderPlot(); return; }
 
@@ -3955,6 +3992,7 @@
       });
 
       canvas.addEventListener('wheel', e => {
+        hideCoordTooltip();
         if (getRowCount() === 0 || AppState.plotView !== 'curve') return;
         e.preventDefault();
         const pr = getPlotRect(), pos = getCanvasMousePos(e), center = pxToData(pos.x, pos.y, pr), factor = e.deltaY < 0 ? 0.82 : 1.22, v = AppState.view;
@@ -3962,6 +4000,7 @@
         renderPlot();
       }, { passive: false });
 
+      canvas.addEventListener('mouseleave', () => { hideCoordTooltip(); });
       canvas.addEventListener('dblclick', () => { if (AppState.mode === 'pan') { fitViewToData(); renderPlot(); } });
       window.addEventListener('keydown', e => {
         if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
@@ -4045,7 +4084,7 @@
       cloudAuthModal: document.getElementById('cloudAuthModal'), cloudStatusBox: document.getElementById('cloudStatusBox'), txtGitHubToken: document.getElementById('txtGitHubToken'), cloudSyncSpinner: document.getElementById('cloudSyncSpinner'), btnCancelCloudAuth: document.getElementById('btnCancelCloudAuth'), btnConfirmCloudLogin: document.getElementById('btnConfirmCloudLogin'),
 
       chkShowOrig: document.getElementById('chkShowOrig'), chkShowPoints: document.getElementById('chkShowPoints'), chkHighlightMod: document.getElementById('chkHighlightMod'), chkZoomXOnly: document.getElementById('chkZoomXOnly'), btnResetView: document.getElementById('btnResetView'),
-      dropZone: document.getElementById('dropZone'), dropOverlay: document.getElementById('dropOverlay'), canvas: document.getElementById('plotCanvas'), coordReadout: document.getElementById('coordReadout'), canvasSubHint: document.getElementById('canvasSubHint'),
+      dropZone: document.getElementById('dropZone'), dropOverlay: document.getElementById('dropOverlay'), canvas: document.getElementById('plotCanvas'), canvasCoordTooltip: document.getElementById('canvasCoordTooltip'), btnCanvasHelp: document.getElementById('btnCanvasHelp'), canvasSubHint: document.getElementById('canvasSubHint'),
       plotViewTabs: document.getElementById('plotViewTabs'), btnViewCurve: document.getElementById('btnViewCurve'), btnViewLod: document.getElementById('btnViewLod'), btnViewErrBar: document.getElementById('btnViewErrBar'),
 
       tabDataTable: document.getElementById('tabDataTable'), tabStatTable: document.getElementById('tabStatTable'), tabSigmaTable: document.getElementById('tabSigmaTable'), tabLodTable: document.getElementById('tabLodTable'), tabErrBarTable: document.getElementById('tabErrBarTable'),
@@ -4088,14 +4127,67 @@
       dom.btnFlattenBaseY.disabled = !(hasSel && hasTargetY);
       dom.btnClearMoveSel.disabled = !hasSel;
     }
+    let _coordHoverTimer = null;
+    let _coordHoverAnchor = null;
+    function hideCoordTooltip() {
+      if (_coordHoverTimer) { clearTimeout(_coordHoverTimer); _coordHoverTimer = null; }
+      _coordHoverAnchor = null;
+      if (dom.canvasCoordTooltip) dom.canvasCoordTooltip.style.display = 'none';
+    }
+    function buildCoordTooltipHtml() {
+      if (AppState.plotView === 'lod') {
+        const hp = AppState.lodScatterHitPoints.find(p => p.uid === AppState.lodHoverUid);
+        if (!hp || !hp.row) return '';
+        const st = hp.row.enabled ? '参与拟合' : '已剔除';
+        return `<div class="tt-title">LOD 散点 (${st})</div><div>浓度 C: ${escapeHtml(String(hp.row.conc))}</div><div>响应 Y: ${escapeHtml(String(hp.row.y))}</div>`;
+      }
+      if (AppState.plotView !== 'curve' || !AppState.mouseData) return '';
+      const md = AppState.mouseData;
+      const s = AppState.series[AppState.hoverSeriesIdx >= 0 ? AppState.hoverSeriesIdx : AppState.activeSeriesIdx];
+      let html = `<div class="tt-title">${escapeHtml(s ? s.name : '-')}</div>`;
+      html += `<div>光标: (${escapeHtml(formatTick(md.x))}, ${escapeHtml(formatTick(md.y))})</div>`;
+      if (AppState.hoverIndex >= 0 && s) {
+        html += `<div class="tt-sub">#${AppState.hoverIndex + 1}: (${escapeHtml(getFormattedSeriesVal(s, AppState.hoverIndex, 'x'))}, ${escapeHtml(getFormattedSeriesVal(s, AppState.hoverIndex, 'y'))})</div>`;
+      }
+      return html;
+    }
+    function showCoordTooltipAt(pos) {
+      const el = dom.canvasCoordTooltip;
+      if (!el || !dom.canvasWrap) return;
+      const html = buildCoordTooltipHtml();
+      if (!html) { el.style.display = 'none'; return; }
+      el.innerHTML = html;
+      el.style.display = 'block';
+      const wrapW = dom.canvasWrap.clientWidth || 400;
+      const wrapH = dom.canvasWrap.clientHeight || 300;
+      const tipW = el.offsetWidth || 160;
+      const tipH = el.offsetHeight || 50;
+      let left = pos.x + 14;
+      let top = pos.y + 14;
+      if (left + tipW + 8 > wrapW) left = Math.max(8, pos.x - tipW - 14);
+      if (top + tipH + 8 > wrapH) top = Math.max(8, pos.y - tipH - 14);
+      el.style.left = `${Math.round(left)}px`;
+      el.style.top = `${Math.round(top)}px`;
+    }
+    function scheduleCoordTooltip(pos) {
+      if (!pos) { hideCoordTooltip(); return; }
+      if (_coordHoverAnchor) {
+        const dx = pos.x - _coordHoverAnchor.x, dy = pos.y - _coordHoverAnchor.y;
+        if (dx * dx + dy * dy <= 9) return; // 3px 内微抖不重置 1s 计时
+      }
+      hideCoordTooltip();
+      _coordHoverAnchor = { x: pos.x, y: pos.y };
+      _coordHoverTimer = setTimeout(() => {
+        _coordHoverTimer = null;
+        if (!_coordHoverAnchor || AppState.dragState) return;
+        showCoordTooltipAt(_coordHoverAnchor);
+      }, 1000);
+    }
     function updateCoordReadout() {
-      if (AppState.plotView === 'lod') { dom.coordReadout.textContent = 'LOD 校准散点与线性拟合视图'; return; }
-      if (AppState.plotView === 'errbar') { dom.coordReadout.textContent = '误差棒计算与 Mean ± SD 预览视图'; return; }
-      if (!AppState.mouseData) return;
-      const md = AppState.mouseData, s = AppState.series[AppState.hoverSeriesIdx >= 0 ? AppState.hoverSeriesIdx : AppState.activeSeriesIdx];
-      let txt = `[${s ? s.name : '-'}] 光标: (${formatTick(md.x)}, ${formatTick(md.y)})`;
-      if (AppState.hoverIndex >= 0 && s) txt += ` | #${AppState.hoverIndex + 1}: (${getFormattedSeriesVal(s, AppState.hoverIndex, 'x')}, ${getFormattedSeriesVal(s, AppState.hoverIndex, 'y')})`;
-      dom.coordReadout.textContent = txt;
+      // 上方常驻光标栏已取消，改为鼠标停留 >1s 后在鼠标旁浮层显示
+      if (dom.canvasCoordTooltip && dom.canvasCoordTooltip.style.display === 'block' && _coordHoverAnchor) {
+        showCoordTooltipAt(_coordHoverAnchor);
+      }
     }
     function populateManualColumnSelectors() {
       dom.selXCol.innerHTML = '<option value="-1">[行号索引 0..N]</option>'; dom.selYCol.innerHTML = '';
@@ -4257,6 +4349,7 @@
         });
       }
       if (dom.canvasSubHint) dom.canvasSubHint.textContent = PLOT_VIEW_META[target].hint;
+      hideCoordTooltip();
       if (syncTab) {
         if (target === 'curve') {
           if (RIGHT_TAB_PLOT_MAP[AppState.rightTab] && RIGHT_TAB_PLOT_MAP[AppState.rightTab] !== 'curve') switchRightTab('data', false);
