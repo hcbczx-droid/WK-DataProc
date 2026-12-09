@@ -402,7 +402,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v5.7.0</span>
+        <span class="ver">v5.7.1</span>
       </div>
 
       <div class="toolbar-group">
@@ -754,20 +754,20 @@
               <option value="visible">全部可见曲线（批量调平）</option>
             </select>
           </div>
-          <div class="field-row">
-            <label for="numBlTargetY">目标基线 Y</label>
-            <input type="number" id="numBlTargetY" step="any" placeholder="输入或吸取" />
-          </div>
-          <div class="field-row" style="gap:4px;margin-top:4px;">
-            <button class="btn btn-sm" id="btnBlPickY" style="flex:1;justify-content:center;">图上吸取 Y</button>
-            <button class="btn btn-sm" id="btnBlAutoMean" title="设为当前非峰区基线均值">基线均值</button>
-            <button class="btn btn-sm" id="btnBlSetZero" title="设为 0">归零</button>
-          </div>
-          <div class="range-wrap">
-            <div class="range-header"><span>贴合强度（保留原微起伏）</span><strong id="lblBlStrength">85%</strong></div>
-            <input type="range" id="rngBlStrength" min="10" max="100" step="5" value="85" />
-          </div>
           <div id="blWholeWrap">
+            <div class="field-row">
+              <label for="numBlTargetY">目标基线 Y</label>
+              <input type="number" id="numBlTargetY" step="any" placeholder="输入或吸取" />
+            </div>
+            <div class="field-row" style="gap:4px;margin-top:4px;">
+              <button class="btn btn-sm" id="btnBlPickY" style="flex:1;justify-content:center;">图上吸取 Y</button>
+              <button class="btn btn-sm" id="btnBlAutoMean" title="设为当前非峰区基线均值">基线均值</button>
+              <button class="btn btn-sm" id="btnBlSetZero" title="设为 0">归零</button>
+            </div>
+            <div class="range-wrap">
+              <div class="range-header"><span>贴合强度（保留原微起伏）</span><strong id="lblBlStrength">85%</strong></div>
+              <input type="range" id="rngBlStrength" min="10" max="100" step="5" value="85" />
+            </div>
             <div class="field-row" style="margin-top:6px;">
               <label for="selBlModel">背景拟合</label>
               <select id="selBlModel">
@@ -801,8 +801,12 @@
           </div>
           <div id="blRegionWrap" style="display:none;margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);">
             <div class="range-wrap">
-              <div class="range-header"><span>两端羽化过渡（点数）</span><strong id="lblBlRegionFeather">10</strong></div>
-              <input type="range" id="rngBlRegionFeather" min="2" max="40" step="1" value="10" />
+              <div class="range-header"><span>微起伏幅度（不压成死直线）</span><strong id="lblBlRegionRipple">0.30%</strong></div>
+              <input type="range" id="rngBlRegionRipple" min="0.05" max="2.0" step="0.05" value="0.30" />
+            </div>
+            <div class="range-wrap">
+              <div class="range-header"><span>边界羽化过渡（点数）</span><strong id="lblBlRegionFeather">5</strong></div>
+              <input type="range" id="rngBlRegionFeather" min="0" max="20" step="1" value="5" />
             </div>
             <div class="field-row">
               <label for="selBlRegionDensify">加密插点</label>
@@ -815,7 +819,7 @@
               </select>
             </div>
             <div style="font-size:11px;color:var(--text-muted);margin-top:6px;line-height:1.45;">
-              在图上横向框选待调平区间，松手直接使该区域与目标基线基本持平，区外曲线保持不变并平滑衔接。
+              横向框选区域，松手自动将区内数据强制抹平至区外曲线处 Y 高度，连成平滑横线（纵坐标略有微差，不完全相同）。
             </div>
           </div>
         </div>
@@ -1197,7 +1201,7 @@
       'peakBaseMethod',
       'moveScope', 'localMoveOp', 'moveCompressScale', 'moveAxis', 'moveFeather', 'moveDensify',
       'brushMode', 'brushRadius', 'brushKernel', 'globalBrushScope', 'globalBrushSteep', 'globalBrushOuter', 'globalBrushDensify',
-      'blMode', 'blScope', 'blModel', 'blStrength', 'blProtect', 'blFeather', 'blRegionFeather', 'blRegionDensify',
+      'blMode', 'blScope', 'blModel', 'blStrength', 'blProtect', 'blFeather', 'blRegionRipple', 'blRegionFeather', 'blRegionDensify',
       'statAllVisible', 'showPeakMarkers',
       'simCount', 'simPeakRsd', 'simShiftX', 'simPeakShape', 'simBaseNoise',
       'sigmaPickMode', 'sigmaUnit', 'lodFactor', 'lodConcUnit',
@@ -1272,7 +1276,7 @@
       moveSelection: null, movePickingRefY: false, moveTargetY: NaN,
       // 基线调平参数 (v4.5 / v5.7 支持框选区调平)
       blMode: 'whole', blScope: 'active', blTargetY: NaN, blModel: 'smooth', blStrength: 85,
-      blProtect: 'shift', blFeather: 10, blRegionFeather: 10, blRegionDensify: 1, blZones: [], blZoneUidCounter: 1, blPickingY: false,
+      blProtect: 'shift', blFeather: 10, blRegionRipple: 0.30, blRegionFeather: 5, blRegionDensify: 1, blZones: [], blZoneUidCounter: 1, blPickingY: false,
       // 误差仿真测试参数 (v4.5 / v5.1 支持多曲线选择)
       simCount: 3, simPeakRsd: 2.0, simShiftX: 0, simPeakShape: 3.0, simBaseNoise: 0.8, simZones: [], simZoneUidCounter: 1, simSelectedIds: new Set(),
       // 误差棒计算状态 (v5.1)
@@ -2922,17 +2926,17 @@
       return { curX: workX, curY: outY, added, baseY };
     }
 
-    /** 框选区局部基线调平（v5.7）：仅使框选区间与目标基线基本持平，区外曲线完全不变且边界 C1 平滑衔接，支持可选 PCHIP 加密 */
-    function computeBoxBaselineLeveling(xArr, yArr, idxStart, idxEnd, targetY, strengthPct = 90, featherPts = 10, densifyFactor = 1) {
+    /** 框选区抹平对齐（v5.7.1）：将框选区内所有数据强制抹平至框选区外曲线处的 Y 高度，连成平滑横线且纵坐标略有微差（不完全相同），支持可选 PCHIP 加密 */
+    function computeBoxBaselineLeveling(xArr, yArr, idxStart, idxEnd, ripplePct = 0.3, featherPts = 5, densifyFactor = 1) {
       let workX = new Float64Array(xArr), workY = new Float64Array(yArr);
       let s0 = Math.max(0, Math.min(workY.length - 1, idxStart));
       let s1 = Math.max(s0, Math.min(workY.length - 1, idxEnd));
-      const baseFeather = Math.max(0, Math.min(40, Math.round(featherPts || 0)));
+      const baseFeather = Math.max(0, Math.min(20, Math.round(featherPts || 0)));
       let added = 0;
       const df = Math.max(1, Math.min(5, Math.round(densifyFactor || 1)));
       if (df > 1 && workX.length >= 3 && s1 >= s0) {
-        const dStart = Math.max(0, s0 - baseFeather);
-        const dEnd = Math.min(workX.length - 1, s1 + baseFeather);
+        const dStart = Math.max(0, s0 - Math.max(2, baseFeather));
+        const dEnd = Math.min(workX.length - 1, s1 + Math.max(2, baseFeather));
         const s0Off = s0 - dStart, s1Off = s1 - dStart;
         const dens = densifySegmentPCHIP(workX, workY, dStart, dEnd, df);
         workX = dens.curX; workY = dens.curY; added = dens.added;
@@ -2941,38 +2945,73 @@
       }
       const n = workY.length;
       const outY = new Float64Array(workY);
-      if (n < 3 || !Number.isFinite(targetY) || s1 < s0) return { curX: workX, curY: outY, added };
+      if (n < 3 || s1 < s0) return { curX: workX, curY: outY, added };
 
       const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
       const smooth3 = t => { const c = clamp(t, 0, 1); return c * c * (3 - 2 * c); };
-      const effFeather = baseFeather * df;
-      const alpha = clamp(Number(strengthPct) || 90, 0, 100) / 100;
 
-      const affStart = Math.max(0, s0 - effFeather);
-      const affEnd = Math.min(n - 1, s1 + effFeather);
-      const winR = Math.max(2, Math.min(12, Math.round((s1 - s0 + 1) * 0.18)));
-      const trend = new Float64Array(n);
-      for (let i = affStart; i <= affEnd; i++) {
-        let sum = 0, cnt = 0;
-        for (let j = Math.max(affStart, i - winR); j <= Math.min(affEnd, i + winR); j++) {
-          if (Number.isFinite(workY[j])) { sum += workY[j]; cnt++; }
-        }
-        trend[i] = cnt > 0 ? sum / cnt : workY[i];
+      // 计算有效 Y 跨度用于微起伏尺度
+      let yMin = Infinity, yMax = -Infinity;
+      for (let i = 0; i < n; i++) if (Number.isFinite(workY[i])) { if (workY[i] < yMin) yMin = workY[i]; if (workY[i] > yMax) yMax = workY[i]; }
+      const ySpan = Math.max(yMax - yMin, 1e-12);
+      const rippleAmp = ySpan * (clamp(Number(ripplePct) || 0.3, 0.05, 2.0) / 100);
+
+      // 自动读取框选区外紧邻曲线的 Y 高度（框到左端取右外侧，框到右端取左外侧，中间段平滑桥接两侧）
+      const hasLeft = s0 > 0 && Number.isFinite(workY[s0 - 1]);
+      const hasRight = s1 < n - 1 && Number.isFinite(workY[s1 + 1]);
+      let yL, yR;
+      if (hasLeft && hasRight) {
+        yL = workY[s0 - 1];
+        yR = workY[s1 + 1];
+      } else if (hasRight) {
+        yL = workY[s1 + 1];
+        yR = workY[s1 + 1];
+      } else if (hasLeft) {
+        yL = workY[s0 - 1];
+        yR = workY[s0 - 1];
+      } else {
+        yL = yR = (workY[0] + workY[n - 1]) * 0.5;
       }
 
-      for (let i = affStart; i <= affEnd; i++) {
+      const len = s1 - s0 + 1;
+      const seed = ((s0 * 1.37 + s1 * 0.73) % (Math.PI * 2));
+      const edgeFade = Math.max(2, Math.min(10, Math.round(len * 0.14)));
+
+      for (let i = s0; i <= s1; i++) {
         if (!Number.isFinite(workY[i])) continue;
-        let w = 1;
-        if (i < s0) {
-          w = (s0 === 0 || effFeather <= 0) ? 1 : smooth3((i - (s0 - effFeather)) / effFeather);
-        } else if (i > s1) {
-          w = (s1 === n - 1 || effFeather <= 0) ? 1 : smooth3(((s1 + effFeather) - i) / effFeather);
-        }
-        const detail = workY[i] - trend[i];
-        const leveled = targetY + (trend[i] - targetY) * (1 - alpha) + detail * (1 - alpha * 0.5);
-        outY[i] = workY[i] * (1 - w) + leveled * w;
+        const t = len > 1 ? (i - s0) / (len - 1) : 0.5;
+        const baseLine = yL + (yR - yL) * smooth3(t);
+        const envL = hasLeft ? smooth3((i - s0 + 1) / (edgeFade + 1)) : 1;
+        const envR = hasRight ? smooth3((s1 - i + 1) / (edgeFade + 1)) : 1;
+        const env = Math.min(envL, envR);
+        // 平滑确定性低频微起伏 + 极微量局部差异，肉眼平直但纵坐标不完全相同
+        const wave = 0.55 * Math.sin(t * Math.PI * 3.1 + seed)
+          + 0.30 * Math.cos(t * Math.PI * 6.7 + seed * 1.7)
+          + 0.15 * Math.sin(t * Math.PI * 11.3 + seed * 2.3);
+        outY[i] = baseLine + rippleAmp * wave * env;
       }
-      return { curX: workX, curY: outY, added };
+
+      // 边界外侧轻微羽化润顺（保证接缝处一阶导数平滑过渡，羽化带外 100% 不动）
+      const effFeather = baseFeather * df;
+      if (effFeather >= 2) {
+        if (hasLeft) {
+          const fStart = Math.max(0, s0 - effFeather);
+          for (let i = fStart; i < s0; i++) {
+            if (!Number.isFinite(workY[i])) continue;
+            const w = smooth3((i - fStart) / Math.max(1, s0 - fStart)) * 0.65;
+            outY[i] = workY[i] * (1 - w) + yL * w;
+          }
+        }
+        if (hasRight) {
+          const fEnd = Math.min(n - 1, s1 + effFeather);
+          for (let i = s1 + 1; i <= fEnd; i++) {
+            if (!Number.isFinite(workY[i])) continue;
+            const w = smooth3((fEnd - i) / Math.max(1, fEnd - s1)) * 0.65;
+            outY[i] = workY[i] * (1 - w) + yR * w;
+          }
+        }
+      }
+      return { curX: workX, curY: outY, added, yL, yR };
     }
 
     /** 基线调平（排除指定保护峰区 + 保留每条曲线自身微起伏残差 + 按贴合强度拉向目标基线 Y） */
@@ -3672,7 +3711,7 @@
             ctx.fillText(`保护区${zi + 1}`, l + w / 2, pr.y + 4);
           });
         }
-        if (!Number.isNaN(AppState.blTargetY)) {
+        if (AppState.blMode === 'whole' && !Number.isNaN(AppState.blTargetY)) {
           const pyT = dataToPx(0, AppState.blTargetY, pr).y;
           ctx.strokeStyle = '#059669'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
           ctx.beginPath(); ctx.moveTo(pr.x, pyT); ctx.lineTo(pr.x + pr.pw, pyT); ctx.stroke(); ctx.setLineDash([]);
@@ -4195,13 +4234,12 @@
           const idxs = AppState.blScope === 'visible'
             ? AppState.series.map((ser, i) => (ser.visible ? i : -1)).filter(i => i >= 0)
             : (s ? [AppState.activeSeriesIdx] : []);
-          const targetY = Number.isFinite(AppState.blTargetY) ? AppState.blTargetY : (s ? s.curY[Math.max(0, Math.min(s.curY.length - 1, findIndexRangeByX(s.curX, xMin, xMax).idxStart))] : 0);
           const previews = [];
           for (const i of idxs) {
             const ser = AppState.series[i];
             const { idxStart, idxEnd } = findIndexRangeByX(ser.curX, xMin, xMax);
             if (idxStart >= 0 && idxEnd >= idxStart) {
-              const r = computeBoxBaselineLeveling(ser.curX, ser.curY, idxStart, idxEnd, targetY, AppState.blStrength, AppState.blRegionFeather, 1);
+              const r = computeBoxBaselineLeveling(ser.curX, ser.curY, idxStart, idxEnd, AppState.blRegionRipple, AppState.blRegionFeather, 1);
               previews.push({ seriesIdx: i, isActive: i === AppState.activeSeriesIdx, curX: r.curX, curY: r.curY });
             }
           }
@@ -4391,8 +4429,6 @@
           const pr = getPlotRect(), xEndData = pxToData(ds.xPxEnd, pr.y, pr).x;
           if (Math.abs(ds.xPxEnd - ds.xPxStart) < 4) { renderPlot(); return; }
           const xMin = Math.min(ds.xDataStart, xEndData), xMax = Math.max(ds.xDataStart, xEndData);
-          if (Number.isNaN(AppState.blTargetY)) autoFillBaselineMeanY();
-          if (Number.isNaN(AppState.blTargetY)) { setStatus('请先输入或吸取目标基线 Y 值。'); renderPlot(); return; }
           const idxs = AppState.blScope === 'visible'
             ? AppState.series.map((ser, i) => (ser.visible ? i : -1)).filter(i => i >= 0)
             : (s ? [AppState.activeSeriesIdx] : []);
@@ -4401,16 +4437,16 @@
             return r.idxStart >= 0 && r.idxEnd >= r.idxStart;
           });
           if (matched.length === 0) { renderPlot(); return; }
-          pushHistoryBatch(`框选区基线调平 (${matched.length}条曲线)`, matched);
+          pushHistoryBatch(`框选区抹平对齐 (${matched.length}条曲线)`, matched);
           let totalAdded = 0;
           for (const i of matched) {
             const ser = AppState.series[i];
             const { idxStart, idxEnd } = findIndexRangeByX(ser.curX, xMin, xMax);
-            const res = computeBoxBaselineLeveling(ser.curX, ser.curY, idxStart, idxEnd, AppState.blTargetY, AppState.blStrength, AppState.blRegionFeather, AppState.blRegionDensify);
+            const res = computeBoxBaselineLeveling(ser.curX, ser.curY, idxStart, idxEnd, AppState.blRegionRipple, AppState.blRegionFeather, AppState.blRegionDensify);
             ser.curX = res.curX; ser.curY = res.curY;
             if (res.added > 0) { totalAdded += res.added; remapStatsAfterDensify(i); }
           }
-          setStatus(`已完成 ${matched.length} 条曲线的框选区调平（目标 Y=${formatScientificNice(AppState.blTargetY)}，羽化 ${AppState.blRegionFeather} 点${totalAdded > 0 ? `，加密 +${totalAdded} 点` : ''}，Ctrl+Z 可撤销）。`);
+          setStatus(`已完成 ${matched.length} 条曲线的框选区抹平对齐（微起伏 ${AppState.blRegionRipple}%，羽化 ${AppState.blRegionFeather} 点${totalAdded > 0 ? `，加密 +${totalAdded} 点` : ''}，Ctrl+Z 可撤销）。`);
           refreshAll();
         } else if (ds.type === 'bl_zone') {
           const pr = getPlotRect(), xEndData = pxToData(ds.xPxEnd, pr.y, pr).x;
@@ -4510,7 +4546,7 @@
       panelPeakShiftOpts: document.getElementById('panelPeakShiftOpts'), selPeakBase: document.getElementById('selPeakBase'), numPeakShiftX: document.getElementById('numPeakShiftX'), btnApplyPeakShift: document.getElementById('btnApplyPeakShift'), btnClearPeakSel: document.getElementById('btnClearPeakSel'),
       panelMoveOpts: document.getElementById('panelMoveOpts'), selMoveScope: document.getElementById('selMoveScope'), rowLocalMoveOp: document.getElementById('rowLocalMoveOp'), selLocalMoveOp: document.getElementById('selLocalMoveOp'), localCompressWrap: document.getElementById('localCompressWrap'), rngCompressScale: document.getElementById('rngCompressScale'), lblCompressScale: document.getElementById('lblCompressScale'), btnApplyCompress: document.getElementById('btnApplyCompress'), selMoveAxis: document.getElementById('selMoveAxis'), localMoveBox: document.getElementById('localMoveBox'), rngMoveFeather: document.getElementById('rngMoveFeather'), lblMoveFeather: document.getElementById('lblMoveFeather'), selMoveDensify: document.getElementById('selMoveDensify'), numTargetBaseY: document.getElementById('numTargetBaseY'), btnPickBaseY: document.getElementById('btnPickBaseY'), btnAlignBaseY: document.getElementById('btnAlignBaseY'), btnFlattenBaseY: document.getElementById('btnFlattenBaseY'), btnClearMoveSel: document.getElementById('btnClearMoveSel'), numMoveDx: document.getElementById('numMoveDx'), numMoveDy: document.getElementById('numMoveDy'), btnApplyMove: document.getElementById('btnApplyMove'),
       panelBrushOpts: document.getElementById('panelBrushOpts'), selBrushMode: document.getElementById('selBrushMode'), localBrushWrap: document.getElementById('localBrushWrap'), globalBrushWrap: document.getElementById('globalBrushWrap'), rngBrushRadius: document.getElementById('rngBrushRadius'), lblBrushRadius: document.getElementById('lblBrushRadius'), selBrushKernel: document.getElementById('selBrushKernel'), selGlobalBrushScope: document.getElementById('selGlobalBrushScope'), numGlobalBrushBaseY: document.getElementById('numGlobalBrushBaseY'), btnGlobalBrushPickY: document.getElementById('btnGlobalBrushPickY'), btnGlobalBrushAutoY: document.getElementById('btnGlobalBrushAutoY'), rngGlobalBrushSteep: document.getElementById('rngGlobalBrushSteep'), lblGlobalBrushSteep: document.getElementById('lblGlobalBrushSteep'), rngGlobalBrushOuter: document.getElementById('rngGlobalBrushOuter'), lblGlobalBrushOuter: document.getElementById('lblGlobalBrushOuter'), selGlobalBrushDensify: document.getElementById('selGlobalBrushDensify'),
-      panelBaselineOpts: document.getElementById('panelBaselineOpts'), selBlMode: document.getElementById('selBlMode'), blWholeWrap: document.getElementById('blWholeWrap'), blRegionWrap: document.getElementById('blRegionWrap'), selBlScope: document.getElementById('selBlScope'), numBlTargetY: document.getElementById('numBlTargetY'), btnBlPickY: document.getElementById('btnBlPickY'), btnBlAutoMean: document.getElementById('btnBlAutoMean'), btnBlSetZero: document.getElementById('btnBlSetZero'), selBlModel: document.getElementById('selBlModel'), rngBlStrength: document.getElementById('rngBlStrength'), lblBlStrength: document.getElementById('lblBlStrength'), selBlProtect: document.getElementById('selBlProtect'), blFeatherWrap: document.getElementById('blFeatherWrap'), rngBlFeather: document.getElementById('rngBlFeather'), lblBlFeather: document.getElementById('lblBlFeather'), rngBlRegionFeather: document.getElementById('rngBlRegionFeather'), lblBlRegionFeather: document.getElementById('lblBlRegionFeather'), selBlRegionDensify: document.getElementById('selBlRegionDensify'), btnBlClearZones: document.getElementById('btnBlClearZones'), blZoneList: document.getElementById('blZoneList'), btnApplyBaseline: document.getElementById('btnApplyBaseline'),
+      panelBaselineOpts: document.getElementById('panelBaselineOpts'), selBlMode: document.getElementById('selBlMode'), blWholeWrap: document.getElementById('blWholeWrap'), blRegionWrap: document.getElementById('blRegionWrap'), selBlScope: document.getElementById('selBlScope'), numBlTargetY: document.getElementById('numBlTargetY'), btnBlPickY: document.getElementById('btnBlPickY'), btnBlAutoMean: document.getElementById('btnBlAutoMean'), btnBlSetZero: document.getElementById('btnBlSetZero'), selBlModel: document.getElementById('selBlModel'), rngBlStrength: document.getElementById('rngBlStrength'), lblBlStrength: document.getElementById('lblBlStrength'), selBlProtect: document.getElementById('selBlProtect'), blFeatherWrap: document.getElementById('blFeatherWrap'), rngBlFeather: document.getElementById('rngBlFeather'), lblBlFeather: document.getElementById('lblBlFeather'), rngBlRegionRipple: document.getElementById('rngBlRegionRipple'), lblBlRegionRipple: document.getElementById('lblBlRegionRipple'), rngBlRegionFeather: document.getElementById('rngBlRegionFeather'), lblBlRegionFeather: document.getElementById('lblBlRegionFeather'), selBlRegionDensify: document.getElementById('selBlRegionDensify'), btnBlClearZones: document.getElementById('btnBlClearZones'), blZoneList: document.getElementById('blZoneList'), btnApplyBaseline: document.getElementById('btnApplyBaseline'),
       panelStatOpts: document.getElementById('panelStatOpts'), txtPeakGroupName: document.getElementById('txtPeakGroupName'), chkStatAllVisible: document.getElementById('chkStatAllVisible'), chkShowPeakMarkers: document.getElementById('chkShowPeakMarkers'), btnClearAllStats: document.getElementById('btnClearAllStats'),
       panelStatSimOpts: document.getElementById('panelStatSimOpts'), btnSimSelectAll: document.getElementById('btnSimSelectAll'), btnSimSelectActive: document.getElementById('btnSimSelectActive'), simSourceList: document.getElementById('simSourceList'), numSimCount: document.getElementById('numSimCount'), numSimPeakRsd: document.getElementById('numSimPeakRsd'), numSimShiftX: document.getElementById('numSimShiftX'), numSimPeakShape: document.getElementById('numSimPeakShape'), numSimBaseNoise: document.getElementById('numSimBaseNoise'), btnSimClearZones: document.getElementById('btnSimClearZones'), simZoneList: document.getElementById('simZoneList'), btnRunSim: document.getElementById('btnRunSim'), btnResimSelected: document.getElementById('btnResimSelected'), btnClearSimSeries: document.getElementById('btnClearSimSeries'),
 
@@ -5673,7 +5709,8 @@
       dom.rngBlStrength.addEventListener('input', () => { AppState.blStrength = Number(dom.rngBlStrength.value) || 85; dom.lblBlStrength.textContent = `${AppState.blStrength}%`; renderPlot(); });
       dom.selBlProtect.addEventListener('change', () => { AppState.blProtect = dom.selBlProtect.value; dom.blFeatherWrap.style.display = AppState.blProtect === 'lock' ? '' : 'none'; renderPlot(); });
       dom.rngBlFeather.addEventListener('input', () => { AppState.blFeather = Number(dom.rngBlFeather.value) || 10; dom.lblBlFeather.textContent = String(AppState.blFeather); renderPlot(); });
-      dom.rngBlRegionFeather.addEventListener('input', () => { AppState.blRegionFeather = Number(dom.rngBlRegionFeather.value) || 10; dom.lblBlRegionFeather.textContent = String(AppState.blRegionFeather); });
+      dom.rngBlRegionRipple.addEventListener('input', () => { AppState.blRegionRipple = Number(dom.rngBlRegionRipple.value) || 0.30; dom.lblBlRegionRipple.textContent = `${AppState.blRegionRipple.toFixed(2)}%`; });
+      dom.rngBlRegionFeather.addEventListener('input', () => { AppState.blRegionFeather = Number(dom.rngBlRegionFeather.value) || 0; dom.lblBlRegionFeather.textContent = String(AppState.blRegionFeather); });
       dom.selBlRegionDensify.addEventListener('change', () => { AppState.blRegionDensify = Number(dom.selBlRegionDensify.value) || 1; });
       dom.btnBlClearZones.addEventListener('click', () => { AppState.blZones = []; renderBlZoneList(); renderPlot(); });
       dom.btnApplyBaseline.addEventListener('click', () => {
@@ -6375,6 +6412,7 @@
       dom.selBlProtect.value = AppState.blProtect;
       dom.blFeatherWrap.style.display = AppState.blProtect === 'lock' ? '' : 'none';
       dom.rngBlFeather.value = String(AppState.blFeather); dom.lblBlFeather.textContent = String(AppState.blFeather);
+      dom.rngBlRegionRipple.value = String(AppState.blRegionRipple); dom.lblBlRegionRipple.textContent = `${Number(AppState.blRegionRipple).toFixed(2)}%`;
       dom.rngBlRegionFeather.value = String(AppState.blRegionFeather); dom.lblBlRegionFeather.textContent = String(AppState.blRegionFeather);
       dom.selBlRegionDensify.value = String(AppState.blRegionDensify);
       if (window.updateBrushModeUI) window.updateBrushModeUI();
