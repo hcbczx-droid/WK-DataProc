@@ -2,6 +2,11 @@
 
 All notable changes to **WK-DataProc** are documented in this file.
 
+## [v6.0.1] - 2026-12-09
+- **修复覆盖重算后误差棒与 LOD 偶发断链不联动的问题**：
+  - `syncStatsWithCurves()` 新增「UID 优先 + 条件名/浓度自动重连」双重匹配机制，解决重新导入误差棒、重寻峰或打开旧工程后 `statUids`/`errBarUid` 失效的问题；
+  - 误差棒表手动修改单元格后同步级联刷新 LOD 校准表与带误差棒拟合图。
+
 ## [v6.0.0] - 2026-12-09
 - **LOD 计算与误差棒（Mean ± SD）深度双向联动 + 带误差棒线性拟合图**：
   - **双向一键直达**：LOD 面板新增「从误差棒导入 (Mean ± SD)」与「Origin 3列」复制；误差棒面板新增「送入 LOD 拟合」按钮；「从峰统计导入」检测到同名平行曲线时自动归并算 Mean ± SD 并同步写入误差棒表与 LOD 表；粘贴支持 2 列 `(C, Y)` 或 3 列 `(C, Mean, SD)`。

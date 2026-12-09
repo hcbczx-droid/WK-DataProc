@@ -411,7 +411,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.0.0</span>
+        <span class="ver">v6.0.1</span>
       </div>
 
       <div class="toolbar-group">
@@ -1533,22 +1533,53 @@
         p.xStr = getFormattedSeriesVal(s, p.rowIdx, 'x');
         p.yStr = getFormattedSeriesVal(s, p.rowIdx, 'y');
       }
-      // 级联更新误差棒汇总表（凡由峰统计导入的平行格自动同步最新峰高）
+      // 按条件名建立当前峰统计实时索引（兜底重连，防止重寻峰/旧工程/新增模拟曲线后 uid 断链）
+      const statsByCond = new Map();
+      for (const st of AppState.peakStats) {
+        const s = AppState.series[st.seriesIdx];
+        const cond = s ? extractConditionNameFromSeries(s.name) : (st.groupName || `峰${st.groupOrder}`);
+        if (!statsByCond.has(cond)) statsByCond.set(cond, []);
+        statsByCond.get(cond).push(st);
+      }
+
+      // 级联更新误差棒汇总表（优先按 statUids 同步，断链或同条件新增模拟曲线时自动按条件名重拉）
       const errByUid = new Map();
+      const errByConc = new Map();
       const errScale = Number(AppState.errBarScale) || 1;
       for (const row of AppState.errBarRows) {
-        if (Array.isArray(row.statUids)) {
+        let updatedByUid = false;
+        if (Array.isArray(row.statUids) && row.statUids.length > 0) {
           for (let k = 0; k < row.statUids.length; k++) {
             const uid = row.statUids[k];
-            if (uid && statByUid.has(uid)) row.values[k] = statByUid.get(uid).yVal;
+            if (uid && statByUid.has(uid)) {
+              row.values[k] = statByUid.get(uid).yVal;
+              updatedByUid = true;
+            }
           }
         }
+        // 若来源为峰统计但 uid 未命中（如重寻峰或旧工程），按条件名自动重连最新峰值
+        const isFromStats = !row.source || String(row.source).includes('峰统计');
+        if (isFromStats && !updatedByUid && statsByCond.has(row.label)) {
+          const matchedStats = statsByCond.get(row.label);
+          row.values = matchedStats.map(st => st.yVal);
+          row.statUids = matchedStats.map(st => st.uid);
+        }
         errByUid.set(row.uid, row);
+        const mConc = String(row.label || '').match(/([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/);
+        if (mConc) {
+          const cNum = Number(mConc[1]);
+          if (Number.isFinite(cNum) && !errByConc.has(cNum)) errByConc.set(cNum, row);
+        }
       }
-      // 级联更新 LOD 校准表（优先同步绑定的误差棒 Mean ± SD，其次同步单条峰统计）
+
+      // 级联更新 LOD 校准表（优先同步绑定的误差棒 Mean ± SD；uid 断链时按浓度自动重连误差棒；无误差棒时回退单条峰统计）
       for (const row of AppState.lodRows) {
-        if (row.errBarUid && errByUid.has(row.errBarUid)) {
-          const er = errByUid.get(row.errBarUid);
+        let er = (row.errBarUid && errByUid.has(row.errBarUid)) ? errByUid.get(row.errBarUid) : null;
+        if (!er && Number.isFinite(row.conc) && errByConc.has(row.conc) && (!row.source || !String(row.source).includes('粘贴'))) {
+          er = errByConc.get(row.conc);
+          row.errBarUid = er.uid;
+        }
+        if (er) {
           const stObj = computeSampleStats(er.values.map(v => v * errScale));
           if (stObj && stObj.n > 0) {
             row.yVal = stObj.mean;
@@ -6724,6 +6755,7 @@
             while (row.values.length <= k) row.values.push(NaN);
             row.values[k] = v;
             if (Array.isArray(row.statUids)) row.statUids[k] = null;
+            syncStatsWithCurves(); recomputeLodFit();
             renderErrBarLiveCard(); renderErrBarTable(); renderPlot();
           }
         }
