@@ -411,7 +411,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v5.9.0</span>
+        <span class="ver">v5.9.1</span>
       </div>
 
       <div class="toolbar-group">
@@ -516,7 +516,10 @@
           <div id="seriesListBox">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-top:7px;">
               <span style="font-size:11px; color:var(--text-muted);">点选切换目标，勾选控制显隐</span>
-              <button class="btn btn-sm" id="btnShowAllSeries">全显</button>
+              <span style="display:flex;gap:3px;">
+                <button class="btn btn-sm" id="btnShowAllSeries">全显</button>
+                <button class="btn btn-sm" id="btnHideAllSeries">全不选</button>
+              </span>
             </div>
             <div class="series-list" id="seriesList"></div>
           </div>
@@ -877,7 +880,7 @@
               <span>选择基准曲线（可多选）</span>
               <span style="display:flex;gap:3px;">
                 <button class="btn btn-xs" id="btnSimSelectAll">全选</button>
-                <button class="btn btn-xs" id="btnSimSelectActive">仅当前</button>
+                <button class="btn btn-xs" id="btnSimSelectActive">全不选</button>
               </span>
             </div>
             <div id="simSourceList" style="max-height:90px;overflow-y:auto;display:flex;flex-direction:column;gap:2px;background:#f8fafc;border:1px solid var(--border);border-radius:6px;padding:4px 6px;"></div>
@@ -4875,7 +4878,7 @@
       sidebarLeft: document.getElementById('sidebarLeft'), sidebarRight: document.getElementById('sidebarRight'), resizerLeft: document.getElementById('resizerLeft'), resizerRight: document.getElementById('resizerRight'), canvasWrap: document.getElementById('canvasWrap'),
 
       selLayoutMode: document.getElementById('selLayoutMode'), manualColBox: document.getElementById('manualColBox'), selXCol: document.getElementById('selXCol'), selYCol: document.getElementById('selYCol'),
-      seriesListBox: document.getElementById('seriesListBox'), seriesList: document.getElementById('seriesList'), seriesCountBadge: document.getElementById('seriesCountBadge'), btnShowAllSeries: document.getElementById('btnShowAllSeries'),
+      seriesListBox: document.getElementById('seriesListBox'), seriesList: document.getElementById('seriesList'), seriesCountBadge: document.getElementById('seriesCountBadge'), btnShowAllSeries: document.getElementById('btnShowAllSeries'), btnHideAllSeries: document.getElementById('btnHideAllSeries'),
 
       panelWorkMode: document.getElementById('panelWorkMode'),
       tabEditGroup: document.getElementById('tabEditGroup'), tabStatGroup: document.getElementById('tabStatGroup'), tabCalcGroup: document.getElementById('tabCalcGroup'),
@@ -5867,6 +5870,7 @@
       dom.selXCol.addEventListener('change', () => { AppState.manualXCol = Number(dom.selXCol.value); rebuildSeriesList(); fitViewToData(); refreshAll(); });
       dom.selYCol.addEventListener('change', () => { AppState.manualYCol = Number(dom.selYCol.value); rebuildSeriesList(); fitViewToData(); refreshAll(); });
       dom.btnShowAllSeries.addEventListener('click', () => { AppState.series.forEach(s => { s.visible = true; }); fitViewToData(); refreshAll(); });
+      dom.btnHideAllSeries.addEventListener('click', () => { AppState.series.forEach(s => { s.visible = false; }); refreshAll(); });
 
       // 3 大模式切换
       dom.tabEditGroup.addEventListener('click', () => setWorkGroup('edit'));
@@ -6218,13 +6222,13 @@
         refreshAll();
       });
 
-      // 误差仿真测试 (v4.5 / v5.1 支持多曲线同时选择)
-      function renderSimSourceList() {
+      // 误差仿真测试 (v4.5 / v5.1 支持多曲线同时选择 / v5.9.1 支持全不选与单击仅选当前)
+      function renderSimSourceList(allowEmpty = false) {
         if (!dom.simSourceList) return;
         const realSeries = AppState.series.filter(ser => !ser.isSimulated);
         const validIds = new Set(realSeries.map(ser => ser.id));
         for (const id of Array.from(AppState.simSelectedIds)) if (!validIds.has(id)) AppState.simSelectedIds.delete(id);
-        if (AppState.simSelectedIds.size === 0 && realSeries.length > 0) {
+        if (!allowEmpty && !AppState.simUserCleared && AppState.simSelectedIds.size === 0 && realSeries.length > 0) {
           const act = getActiveSeries();
           AppState.simSelectedIds.add((act && !act.isSimulated) ? act.id : realSeries[0].id);
         }
@@ -6235,26 +6239,33 @@
         }
         realSeries.forEach(ser => {
           const checked = AppState.simSelectedIds.has(ser.id);
-          const lbl = document.createElement('label');
-          lbl.style.cssText = 'display:flex;align-items:center;gap:5px;font-size:11.5px;cursor:pointer;padding:1px 2px;';
-          lbl.innerHTML = `<input type="checkbox" ${checked ? 'checked' : ''} data-sim-src="${ser.id}" /><span style="width:8px;height:8px;border-radius:50%;background:${ser.color};flex-shrink:0;"></span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${ser.name}">${ser.name}</span>`;
-          lbl.querySelector('input').addEventListener('change', e => {
+          const row = document.createElement('div');
+          row.style.cssText = 'display:flex;align-items:center;gap:5px;font-size:11.5px;cursor:pointer;padding:1px 2px;border-radius:4px;';
+          row.innerHTML = `<input type="checkbox" ${checked ? 'checked' : ''} data-sim-src="${ser.id}" style="cursor:pointer;" /><span style="width:8px;height:8px;border-radius:50%;background:${ser.color};flex-shrink:0;"></span><span data-sim-solo="${ser.id}" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="单击仅选「${ser.name}」，勾选框可多选">${ser.name}</span>`;
+          row.querySelector('input').addEventListener('change', e => {
+            AppState.simUserCleared = false;
             if (e.target.checked) AppState.simSelectedIds.add(ser.id);
-            else AppState.simSelectedIds.delete(ser.id);
+            else { AppState.simSelectedIds.delete(ser.id); if (AppState.simSelectedIds.size === 0) AppState.simUserCleared = true; }
           });
-          dom.simSourceList.appendChild(lbl);
+          row.querySelector('[data-sim-solo]').addEventListener('click', () => {
+            AppState.simUserCleared = false;
+            AppState.simSelectedIds.clear();
+            AppState.simSelectedIds.add(ser.id);
+            renderSimSourceList(true);
+          });
+          dom.simSourceList.appendChild(row);
         });
       }
       window.renderSimSourceList = renderSimSourceList;
       dom.btnSimSelectAll.addEventListener('click', () => {
+        AppState.simUserCleared = false;
         AppState.series.filter(ser => !ser.isSimulated).forEach(ser => AppState.simSelectedIds.add(ser.id));
-        renderSimSourceList();
+        renderSimSourceList(true);
       });
       dom.btnSimSelectActive.addEventListener('click', () => {
+        AppState.simUserCleared = true;
         AppState.simSelectedIds.clear();
-        const act = getActiveSeries();
-        if (act && !act.isSimulated) AppState.simSelectedIds.add(act.id);
-        renderSimSourceList();
+        renderSimSourceList(true);
       });
       dom.numSimCount.addEventListener('change', () => { AppState.simCount = Math.max(1, Math.min(20, Math.round(Number(dom.numSimCount.value) || 3))); dom.numSimCount.value = String(AppState.simCount); });
       const parseSimPeakRsd = () => { const v = Number(dom.numSimPeakRsd.value); return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 2.0; };
