@@ -411,7 +411,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.1.0</span>
+        <span class="ver">v6.2.0</span>
       </div>
 
       <div class="toolbar-group">
@@ -437,7 +437,6 @@
           <div class="dropdown-menu left-align" style="min-width:215px;">
             <button class="dropdown-item" id="miSaveProject">保存工程 <span style="font-size:11px;color:var(--text-muted);">Ctrl+S</span></button>
             <button class="dropdown-item" id="miSaveProjectAs">另存为工程文件 (.wkdp)...</button>
-            <button class="dropdown-item" id="miOpenProject2">打开工程文件 (.wkdp)</button>
             <div class="dropdown-sep"></div>
             <div style="padding:4px 12px;font-size:11px;color:var(--text-muted);font-weight:600;">自动保存间隔</div>
             <button class="dropdown-item" data-autosave="0" id="miAutoSave0">关闭自动保存</button>
@@ -533,13 +532,10 @@
             <button class="workmode-tab" id="tabCalcGroup">计算模式</button>
           </div>
 
-          <div id="editModesGrid" class="mode-grid">
+          <div id="editModesGrid" class="mode-grid" style="grid-template-columns:repeat(3,1fr);">
             <button class="btn mode-btn btn-active" data-mode="peak_tools">峰型调整</button>
             <button class="btn mode-btn" data-mode="baseline">基线调平</button>
-            <button class="btn mode-btn" data-mode="move">框选平移</button>
-            <button class="btn mode-btn" data-mode="smooth">框选平滑</button>
-            <button class="btn mode-btn" data-mode="brush">局部推拉</button>
-            <button class="btn mode-btn" data-mode="point">单点拖拽</button>
+            <button class="btn mode-btn" data-mode="adjust_tools">整体/局部调整</button>
           </div>
 
           <div id="statModesGrid" class="mode-grid" style="display:none;">
@@ -563,8 +559,18 @@
           <div class="submode-grid" style="margin-bottom:0;">
             <button class="submode-btn active" data-peak-sub="peak_reshape">峰型重塑</button>
             <button class="submode-btn" data-peak-sub="peak_tilt">峰位倾斜</button>
+            <button class="submode-btn" data-peak-sub="brush">峰型推拉</button>
             <button class="submode-btn" data-peak-sub="erase">框选抹峰</button>
             <button class="submode-btn" data-peak-sub="peakshift">单峰挪位</button>
+          </div>
+        </div>
+
+        <div class="panel-section" id="panelAdjustToolsNav" style="display:none;padding-bottom:8px;">
+          <div class="panel-title"><span>整体/局部调整（点击切换子功能）</span></div>
+          <div class="submode-grid cols-3" style="margin-bottom:0;">
+            <button class="submode-btn active" data-adjust-sub="move">整体平移</button>
+            <button class="submode-btn" data-adjust-sub="smooth">局部平滑</button>
+            <button class="submode-btn" data-adjust-sub="point">单点拖拽</button>
           </div>
         </div>
 
@@ -647,21 +653,18 @@
         </div>
 
         <div class="panel-section" id="panelEraseOpts" style="display:none;">
-          <div class="panel-title"><span>抹峰参数</span></div>
-          <div class="field-row">
-            <label for="selInterp">插值方式</label>
-            <select id="selInterp">
-              <option value="hermite">三次样条（平滑过渡）</option>
-              <option value="linear">线性连接（稳健直线）</option>
-              <option value="poly2">局部二次基线拟合</option>
-            </select>
+          <div class="panel-title"><span>抹峰参数（插值方式）</span></div>
+          <div class="submode-grid cols-3">
+            <button class="submode-btn active" data-interp-method="hermite">三次样条</button>
+            <button class="submode-btn" data-interp-method="linear">线性连接</button>
+            <button class="submode-btn" data-interp-method="poly2">二次拟合</button>
           </div>
           <div class="field-row"><label for="numAnchorSpan">两侧参考点数</label><input type="number" id="numAnchorSpan" min="2" max="50" value="6" /></div>
           <label class="checkbox-row"><input type="checkbox" id="chkKeepNoise" /><span>叠回邻近段微量本底波动</span></label>
         </div>
 
         <div class="panel-section" id="panelSmoothOpts" style="display:none;">
-          <div class="panel-title"><span>框选平滑 / 保峰样条加密</span></div>
+          <div class="panel-title"><span>局部平滑 / 保峰样条加密</span></div>
           <div class="submode-grid">
             <button class="submode-btn active" data-smooth-method="gaussian">高斯圆润</button>
             <button class="submode-btn" data-smooth-method="moving">移动平均</button>
@@ -691,13 +694,10 @@
         </div>
 
         <div class="panel-section" id="panelPeakShiftOpts" style="display:none;">
-          <div class="panel-title"><span>单峰挪位（曲线不断开）</span></div>
-          <div class="field-row">
-            <label for="selPeakBase">原位基线</label>
-            <select id="selPeakBase">
-              <option value="linear">线性基线（稳健）</option>
-              <option value="hermite">三次样条基线</option>
-            </select>
+          <div class="panel-title"><span>单峰挪位（原位基线方式）</span></div>
+          <div class="submode-grid">
+            <button class="submode-btn active" data-peak-base="linear">线性基线（稳健）</button>
+            <button class="submode-btn" data-peak-base="hermite">三次样条基线</button>
           </div>
           <div class="field-row"><label for="numPeakShiftX">精确位移 ΔX</label><input type="number" id="numPeakShiftX" step="any" value="0" /></div>
           <div class="field-row" style="margin-top:8px;">
@@ -707,54 +707,11 @@
         </div>
 
         <div class="panel-section" id="panelMoveOpts" style="display:none;">
-          <div class="panel-title"><span>框选平移（点击切换子功能）</span></div>
+          <div class="panel-title"><span>整体平移（拖动方向）</span></div>
           <div class="submode-grid cols-3">
-            <button class="submode-btn active" data-move-sub="whole">整体平移</button>
-            <button class="submode-btn" data-move-sub="compress">局部压平</button>
-            <button class="submode-btn" data-move-sub="shift">局部平移</button>
-          </div>
-          <div class="field-row">
-            <label for="selMoveAxis">拖动方向</label>
-            <select id="selMoveAxis">
-              <option value="both">上下左右自由移动</option>
-              <option value="x">仅左右移动 (X)</option>
-              <option value="y">仅上下移动 (Y)</option>
-            </select>
-          </div>
-          <div id="localMoveBox" style="display:none;margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);">
-            <div class="range-wrap" id="localCompressWrap">
-              <div class="range-header"><span>压向基线程度（不完全重合）</span><strong id="lblCompressScale">70%</strong></div>
-              <input type="range" id="rngCompressScale" min="0" max="100" step="5" value="70" />
-              <div class="field-row" style="margin-top:4px;">
-                <button class="btn btn-sm btn-primary" id="btnApplyCompress" disabled style="width:100%;justify-content:center;">应用压向基线</button>
-              </div>
-            </div>
-            <div class="range-wrap">
-              <div class="range-header"><span>两端羽化过渡（点数）</span><strong id="lblMoveFeather">8</strong></div>
-              <input type="range" id="rngMoveFeather" min="0" max="30" step="1" value="8" />
-            </div>
-            <div class="field-row">
-              <label for="selMoveDensify">过渡加密</label>
-              <select id="selMoveDensify">
-                <option value="1" selected>关闭（保持原点数）</option>
-                <option value="2">2× 加密插点 (PCHIP)</option>
-                <option value="3">3× 加密插点 (PCHIP)</option>
-                <option value="4">4× 加密插点 (PCHIP)</option>
-                <option value="5">5× 加密插点 (PCHIP)</option>
-              </select>
-            </div>
-            <div class="field-row" style="margin-top:6px;">
-              <label for="numTargetBaseY">目标基线 Y</label>
-              <input type="number" id="numTargetBaseY" step="any" placeholder="吸取或输入" />
-            </div>
-            <div class="field-row" style="margin-top:6px;gap:4px;">
-              <button class="btn btn-sm" id="btnPickBaseY" style="flex:1;justify-content:center;" title="点击后在图上点选另一侧参考基线">吸取参考 Y</button>
-              <button class="btn btn-sm btn-primary" id="btnAlignBaseY" disabled style="flex:1;justify-content:center;" title="将框选段整体平移到目标 Y 高度">齐平对齐</button>
-            </div>
-            <div class="field-row" style="margin-top:5px;gap:4px;">
-              <button class="btn btn-sm" id="btnFlattenBaseY" disabled style="flex:1;justify-content:center;" title="保形压向目标基线 Y（保留微起伏，不压成相同值）">保形压向 Y</button>
-              <button class="btn btn-sm" id="btnClearMoveSel" disabled>清除选区</button>
-            </div>
+            <button class="submode-btn active" data-move-axis="both">自由 XY</button>
+            <button class="submode-btn" data-move-axis="x">仅左右 X</button>
+            <button class="submode-btn" data-move-axis="y">仅上下 Y</button>
           </div>
           <div class="field-row" style="margin-top:6px;"><label for="numMoveDx">精确 ΔX</label><input type="number" id="numMoveDx" step="any" value="0" /></div>
           <div class="field-row"><label for="numMoveDy">精确 ΔY</label><input type="number" id="numMoveDy" step="any" value="0" /></div>
@@ -764,18 +721,15 @@
         </div>
 
         <div class="panel-section" id="panelBrushOpts" style="display:none;">
-          <div class="panel-title"><span>局部推拉（笔刷微调）</span></div>
+          <div class="panel-title"><span>峰型推拉（笔刷微调·权重核）</span></div>
+          <div class="submode-grid cols-3">
+            <button class="submode-btn active" data-brush-kernel="gaussian">高斯钟形</button>
+            <button class="submode-btn" data-brush-kernel="cosine">余弦平滑</button>
+            <button class="submode-btn" data-brush-kernel="linear">三角线性</button>
+          </div>
           <div class="range-wrap">
             <div class="range-header"><span>影响半径（点数）</span><strong id="lblBrushRadius">12</strong></div>
             <input type="range" id="rngBrushRadius" min="2" max="80" value="12" />
-          </div>
-          <div class="field-row">
-            <label for="selBrushKernel">权重核</label>
-            <select id="selBrushKernel">
-              <option value="gaussian">高斯钟形（推荐）</option>
-              <option value="cosine">余弦平滑</option>
-              <option value="linear">三角线性</option>
-            </select>
           </div>
         </div>
 
@@ -783,7 +737,7 @@
           <div class="panel-title"><span>基线调平（点击切换子功能）</span></div>
           <div class="submode-grid">
             <button class="submode-btn active" data-bl-mode="whole">全曲线调平</button>
-            <button class="submode-btn" data-bl-mode="region">框选区调平</button>
+            <button class="submode-btn" data-bl-mode="region">框选抹平</button>
           </div>
           <div class="field-row">
             <label for="selBlScope">作用范围</label>
@@ -806,21 +760,17 @@
               <div class="range-header"><span>贴合强度（保留原微起伏）</span><strong id="lblBlStrength">85%</strong></div>
               <input type="range" id="rngBlStrength" min="10" max="100" step="5" value="85" />
             </div>
-            <div class="field-row" style="margin-top:6px;">
-              <label for="selBlModel">背景拟合</label>
-              <select id="selBlModel">
-                <option value="smooth">分段平滑趋势（推荐）</option>
-                <option value="linear">线性趋势</option>
-                <option value="poly2">2 次多项式</option>
-                <option value="poly3">3 次多项式</option>
-              </select>
+            <div style="font-size:11.5px;color:#475569;margin-top:7px;margin-bottom:4px;">背景拟合方式</div>
+            <div class="submode-grid" style="margin-bottom:6px;">
+              <button class="submode-btn active" data-bl-model="smooth">分段平滑</button>
+              <button class="submode-btn" data-bl-model="linear">线性趋势</button>
+              <button class="submode-btn" data-bl-model="poly2">2 次多项式</button>
+              <button class="submode-btn" data-bl-model="poly3">3 次多项式</button>
             </div>
-            <div class="field-row">
-              <label for="selBlProtect">峰区保护</label>
-              <select id="selBlProtect">
-                <option value="shift">随基线落位（保峰形·推荐）</option>
-                <option value="lock">锁定原坐标（外侧羽化）</option>
-              </select>
+            <div style="font-size:11.5px;color:#475569;margin-top:4px;margin-bottom:4px;">峰区保护方式</div>
+            <div class="submode-grid" style="margin-bottom:4px;">
+              <button class="submode-btn active" data-bl-protect="shift">随基线落位</button>
+              <button class="submode-btn" data-bl-protect="lock">锁定原坐标</button>
             </div>
             <div class="range-wrap" id="blFeatherWrap" style="display:none;">
               <div class="range-header"><span>外侧羽化点数</span><strong id="lblBlFeather">10</strong></div>
@@ -838,13 +788,38 @@
             </div>
           </div>
           <div id="blRegionWrap" style="display:none;margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);">
-            <div class="range-wrap">
-              <div class="range-header"><span>微起伏幅度（不压成死直线）</span><strong id="lblBlRegionRipple">0.30%</strong></div>
-              <input type="range" id="rngBlRegionRipple" min="0.05" max="2.0" step="0.05" value="0.30" />
+            <div style="font-size:11.5px;color:#475569;margin-bottom:4px;">框选抹平方式</div>
+            <div class="submode-grid" style="margin-bottom:6px;">
+              <button class="submode-btn active" data-bl-region-sub="auto">松手自动抹平</button>
+              <button class="submode-btn" data-bl-region-sub="align">框选压平 / 对齐</button>
             </div>
-            <div class="range-wrap">
+            <div id="blRegionAutoWrap">
+              <div class="range-wrap">
+                <div class="range-header"><span>微起伏幅度（不压成死直线）</span><strong id="lblBlRegionRipple">0.30%</strong></div>
+                <input type="range" id="rngBlRegionRipple" min="0.05" max="2.0" step="0.05" value="0.30" />
+              </div>
+            </div>
+            <div id="blRegionAlignWrap" style="display:none;">
+              <div class="range-wrap">
+                <div class="range-header"><span>压向基线程度（保留微起伏）</span><strong id="lblCompressScale">70%</strong></div>
+                <input type="range" id="rngCompressScale" min="0" max="100" step="5" value="70" />
+              </div>
+              <div class="field-row" style="margin-top:4px;">
+                <button class="btn btn-sm btn-primary" id="btnApplyCompress" disabled style="width:100%;justify-content:center;">应用压向基线</button>
+              </div>
+              <div class="field-row" style="margin-top:6px;">
+                <label for="numTargetBaseY">目标基线 Y</label>
+                <input type="number" id="numTargetBaseY" step="any" placeholder="吸取或输入" />
+              </div>
+              <div class="field-row" style="margin-top:6px;gap:4px;">
+                <button class="btn btn-sm" id="btnPickBaseY" style="flex:1;justify-content:center;" title="点击后在图上点选另一侧参考基线">吸取参考 Y</button>
+                <button class="btn btn-sm btn-primary" id="btnAlignBaseY" disabled style="flex:1;justify-content:center;" title="将框选段整体平移到目标 Y 高度">齐平对齐</button>
+                <button class="btn btn-sm" id="btnClearMoveSel" disabled>清除</button>
+              </div>
+            </div>
+            <div class="range-wrap" style="margin-top:6px;">
               <div class="range-header"><span>边界羽化过渡（点数）</span><strong id="lblBlRegionFeather">5</strong></div>
-              <input type="range" id="rngBlRegionFeather" min="0" max="20" step="1" value="5" />
+              <input type="range" id="rngBlRegionFeather" min="0" max="30" step="1" value="5" />
             </div>
             <div class="field-row">
               <label for="selBlRegionDensify">加密插点</label>
@@ -856,7 +831,7 @@
                 <option value="5">5× 加密插点 (PCHIP)</option>
               </select>
             </div>
-            <div style="font-size:11px;color:var(--text-muted);margin-top:6px;line-height:1.45;">
+            <div id="blRegionHintText" style="font-size:11px;color:var(--text-muted);margin-top:6px;line-height:1.45;">
               横向框选区域，松手自动将区内数据强制抹平至区外曲线处 Y 高度，连成平滑横线（纵坐标略有微差，不完全相同）。
             </div>
           </div>
@@ -1242,10 +1217,10 @@
       'interpMethod', 'anchorSpan', 'keepNoise',
       'smoothMethod', 'smoothWindow', 'smoothIter', 'smoothDensify',
       'peakBaseMethod',
-      'moveScope', 'localMoveOp', 'moveCompressScale', 'moveAxis', 'moveFeather', 'moveDensify',
-      'peakSubMode', 'peakTiltScope', 'peakTiltDensify',
+      'moveCompressScale', 'moveAxis',
+      'peakSubMode', 'adjustSubMode', 'peakTiltScope', 'peakTiltDensify',
       'brushRadius', 'brushKernel', 'globalBrushScope', 'globalBrushSteep', 'globalBrushOuter', 'globalBrushDensify',
-      'blMode', 'blScope', 'blModel', 'blStrength', 'blProtect', 'blFeather', 'blRegionRipple', 'blRegionFeather', 'blRegionDensify',
+      'blMode', 'blRegionSub', 'blScope', 'blModel', 'blStrength', 'blProtect', 'blFeather', 'blRegionRipple', 'blRegionFeather', 'blRegionDensify',
       'statAllVisible', 'showPeakMarkers',
       'simCount', 'simPeakRsd', 'simShiftX', 'simPeakShape', 'simBaseNoise',
       'sigmaPickMode', 'sigmaUnit', 'lodFactor', 'lodConcUnit',
@@ -1318,8 +1293,8 @@
       peakBaseMethod: 'linear',
       moveScope: 'whole', localMoveOp: 'compress', moveCompressScale: 70, moveAxis: 'both', moveFeather: 8, moveDensify: 1,
       moveSelection: null, movePickingRefY: false, moveTargetY: NaN,
-      // 基线调平参数 (v4.5 / v5.7 支持框选区调平)
-      blMode: 'whole', blScope: 'active', blTargetY: NaN, blModel: 'smooth', blStrength: 85,
+      // 基线调平参数 (v4.5 / v5.7 支持框选抹平 / v6.2 整合压平对齐)
+      blMode: 'whole', blRegionSub: 'auto', blScope: 'active', blTargetY: NaN, blModel: 'smooth', blStrength: 85,
       blProtect: 'shift', blFeather: 10, blRegionRipple: 0.30, blRegionFeather: 5, blRegionDensify: 1, blZones: [], blZoneUidCounter: 1, blPickingY: false,
       // 误差仿真测试参数 (v4.5 / v5.1 支持多曲线选择)
       simCount: 3, simPeakRsd: 2.0, simShiftX: 0, simPeakShape: 3.0, simBaseNoise: 0.8, simZones: [], simZoneUidCounter: 1, simSelectedIds: new Set(),
@@ -1328,7 +1303,7 @@
       errBarUidCounter: 1,
       errBarScale: 1,
       errBarYUnit: 'A',
-      peakSubMode: 'peak_reshape', peakTiltScope: 'active', peakTiltDensify: 1, peakTiltSelection: null,
+      peakSubMode: 'peak_reshape', adjustSubMode: 'move', peakTiltScope: 'active', peakTiltDensify: 1, peakTiltSelection: null,
       selectedSeriesIds: new Set(), lastSeriesAnchorIdx: 0, simLastAnchorIdx: -1,
       lastLiveOp: null,
       brushRadius: 12, brushKernel: 'gaussian',
@@ -1876,12 +1851,12 @@
       peak_reshape: '峰型重塑：横向框选峰型区域，实时预览绿线，松手即从最高点平滑落至边界基线，区外同步抹平无台阶。',
       peak_tilt:    '峰位倾斜：第1步横向框选峰区间锁定峰底；第2步按住选区左右拖动或拖滑块，峰底不动、峰高不变，平滑扶正/调整峰倾斜度。',
       erase:        '框选抹峰：按住左键横向框选尖峰区间，松手按两侧趋势平滑抹平。',
-      smooth:       '框选平滑：拉出 XY 矩形框，自动锁定连续区间并 C1 无缝衔接边缘（可选保峰样条加密）。',
+      smooth:       '局部平滑：拉出 XY 矩形框，自动锁定连续区间并 C1 无缝衔接边缘（可选保峰样条加密）。',
       peakshift:    '单峰挪位：第1步框选峰区间；第2步按住紫色选区左右拖动，峰平滑移位且整条曲线不断开。',
-      move:         '框选平移：可切换「整体平移」「局部压平」「局部平移」三种子功能。',
-      brush:        '局部推拉：按住当前曲线上下拖动，影响半径内的点按平滑权重跟随形变。',
+      move:         '整体平移：按住左键直接拖动整条曲线平移（可锁定仅 X / 仅 Y），或输入精确 ΔX / ΔY 应用。',
+      brush:        '峰型推拉：按住当前曲线上下拖动，影响半径内的点按平滑权重核跟随形变。',
       point:      '单点拖拽：靠近当前曲线某点按住左键上下拖动，仅修改该点 Y 值。',
-      baseline:   '基线调平：支持「全曲线调平」（框选保护峰区后整体调平）与「框选区调平」（仅使框选区间与基线基本持平，区外不动且平滑连接，支持加密插点）。',
+      baseline:   '基线调平：支持「全曲线调平」（框选保护峰区后整体调平）与「框选抹平」（松手自动抹平或框选后压向基线/齐平对齐，支持加密插点）。',
       pan:        '平移视图：左键拖动画布平移视角，滚轮缩放，双击重置视图。',
       stat_box:   '框选寻峰：横向框选区间，自动按数据表顺序找出可见曲线最高峰 (X, Y) 并记录标注。',
       stat_pick:  '手动选点：直接点击图上数据点记录 (X, Y)；也可在统计表点“重选”修改错误点。',
@@ -4004,8 +3979,8 @@
         ctx.fillStyle = 'rgba(147,51,234,0.13)'; ctx.fillRect(Math.min(pxL, pxR), pr.y, Math.abs(pxR - pxL), pr.ph);
         ctx.strokeStyle = '#9333ea'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 3]); ctx.strokeRect(Math.min(pxL, pxR), pr.y, Math.abs(pxR - pxL), pr.ph); ctx.setLineDash([]);
       }
-      if (AppState.mode === 'move' && AppState.moveScope === 'region' && AppState.moveSelection && AppState.moveSelection.seriesId === activeS.id) {
-        const ms = AppState.moveSelection, f = AppState.moveFeather;
+      if (AppState.mode === 'baseline' && AppState.blMode === 'region' && AppState.blRegionSub === 'align' && AppState.moveSelection && AppState.moveSelection.seriesId === activeS.id) {
+        const ms = AppState.moveSelection, f = AppState.blRegionFeather;
         const dxCur = (AppState.dragState && AppState.dragState.type === 'move_region_drag') ? AppState.dragState.dx : 0;
         const pxL = dataToPx(ms.xStart + dxCur, 0, pr).x, pxR = dataToPx(ms.xEnd + dxCur, 0, pr).x;
         const fLIdx = Math.max(0, ms.idxStart - f), fRIdx = Math.min(n - 1, ms.idxEnd + f);
@@ -4394,7 +4369,43 @@
             renderPlot(); return;
           }
           if (AppState.blMode === 'region') {
-            AppState.dragState = { type: 'bl_region', xPxStart: pos.x, xPxEnd: pos.x, xDataStart: dPos.x, previews: null };
+            if (AppState.blRegionSub === 'align') {
+              if (AppState.movePickingRefY) {
+                const hit = findNearestPoint(pos, pr, true);
+                const refY = (hit.rowIdx >= 0 && AppState.series[hit.seriesIdx]) ? AppState.series[hit.seriesIdx].curY[hit.rowIdx] : dPos.y;
+                AppState.moveTargetY = refY;
+                AppState.movePickingRefY = false;
+                dom.numTargetBaseY.value = Number(refY.toPrecision(6));
+                dom.btnPickBaseY.classList.remove('btn-primary');
+                dom.btnPickBaseY.textContent = '吸取参考 Y';
+                updateMoveControls();
+                setStatus(`已吸取参考基线 Y = ${formatScientificNice(refY)}，点击「齐平对齐」即可应用。`);
+                renderPlot(); return;
+              }
+              const ms = AppState.moveSelection;
+              if (ms && ms.seriesId === s.id && dPos.x >= ms.xStart && dPos.x <= ms.xEnd) {
+                pushHistory(`框选压向基线 (${s.name})`);
+                const refBaseY = estimateLocalRefBaseY(s.curY, ms.idxStart, ms.idxEnd, AppState.moveTargetY);
+                let maxDev = 0, sumOff = 0, cntOff = 0;
+                for (let i = ms.idxStart; i <= ms.idxEnd; i++) {
+                  if (Number.isNaN(s.curY[i])) continue;
+                  const off = s.curY[i] - refBaseY;
+                  maxDev = Math.max(maxDev, Math.abs(off));
+                  sumOff += off; cntOff++;
+                }
+                const meanOff = cntOff > 0 ? sumOff / cntOff : 0;
+                AppState.dragState = {
+                  type: 'move_region_drag', op: 'compress',
+                  startData: dPos, dx: 0, dy: 0, ratio: 0, refBaseY, maxDev, meanOff,
+                  baseX: new Float64Array(s.curX), baseY: new Float64Array(s.curY)
+                };
+                canvas.style.cursor = 'ns-resize';
+              } else {
+                AppState.dragState = { type: 'move_select', xPxStart: pos.x, xPxEnd: pos.x, xDataStart: dPos.x };
+              }
+            } else {
+              AppState.dragState = { type: 'bl_region', xPxStart: pos.x, xPxEnd: pos.x, xDataStart: dPos.x, previews: null };
+            }
           } else {
             AppState.dragState = { type: 'bl_zone', xPxStart: pos.x, xPxEnd: pos.x, xDataStart: dPos.x };
           }
@@ -4412,46 +4423,9 @@
             canvas.style.cursor = 'ew-resize';
           } else AppState.dragState = { type: 'peak_select', xPxStart: pos.x, xPxEnd: pos.x, xDataStart: dPos.x };
         } else if (AppState.mode === 'move') {
-          if (AppState.moveScope === 'region' && AppState.movePickingRefY) {
-            const hit = findNearestPoint(pos, pr, true);
-            const refY = (hit.rowIdx >= 0 && AppState.series[hit.seriesIdx]) ? AppState.series[hit.seriesIdx].curY[hit.rowIdx] : dPos.y;
-            AppState.moveTargetY = refY;
-            AppState.movePickingRefY = false;
-            dom.numTargetBaseY.value = Number(refY.toPrecision(6));
-            dom.btnPickBaseY.classList.remove('btn-primary');
-            dom.btnPickBaseY.textContent = '吸取参考 Y';
-            updateMoveControls();
-            setStatus(`已吸取参考基线 Y = ${formatScientificNice(refY)}，点击「齐平对齐」或「拉平至目标 Y」即可应用。`);
-            renderPlot(); return;
-          }
-          if (AppState.moveScope === 'region') {
-            const ms = AppState.moveSelection;
-            if (ms && ms.seriesId === s.id && dPos.x >= ms.xStart && dPos.x <= ms.xEnd) {
-              const isCompress = AppState.localMoveOp === 'compress';
-              pushHistory(isCompress ? `框选局部压向基线 (${s.name})` : `局部基线平移 (${s.name})`);
-              const refBaseY = estimateLocalRefBaseY(s.curY, ms.idxStart, ms.idxEnd, AppState.moveTargetY);
-              let maxDev = 0, sumOff = 0, cntOff = 0;
-              for (let i = ms.idxStart; i <= ms.idxEnd; i++) {
-                if (Number.isNaN(s.curY[i])) continue;
-                const off = s.curY[i] - refBaseY;
-                maxDev = Math.max(maxDev, Math.abs(off));
-                sumOff += off; cntOff++;
-              }
-              const meanOff = cntOff > 0 ? sumOff / cntOff : 0;
-              AppState.dragState = {
-                type: 'move_region_drag', op: AppState.localMoveOp,
-                startData: dPos, dx: 0, dy: 0, ratio: 0, refBaseY, maxDev, meanOff,
-                baseX: new Float64Array(s.curX), baseY: new Float64Array(s.curY)
-              };
-              canvas.style.cursor = isCompress ? 'ns-resize' : (AppState.moveAxis === 'y' ? 'ns-resize' : (AppState.moveAxis === 'x' ? 'ew-resize' : 'move'));
-            } else {
-              AppState.dragState = { type: 'move_select', xPxStart: pos.x, xPxEnd: pos.x, xDataStart: dPos.x };
-            }
-          } else {
-            pushHistory(`整体平移 (${s.name})`);
-            AppState.dragState = { type: 'move', startData: dPos, baseX: new Float64Array(s.curX), baseY: new Float64Array(s.curY) };
-            canvas.style.cursor = 'move';
-          }
+          pushHistory(`整体平移 (${s.name})`);
+          AppState.dragState = { type: 'move', startData: dPos, baseX: new Float64Array(s.curX), baseY: new Float64Array(s.curY) };
+          canvas.style.cursor = 'move';
         } else if (AppState.mode === 'peak_reshape') {
           if (AppState.globalBrushPickingX) {
             const hit = findNearestPoint(pos, pr, true);
@@ -4537,10 +4511,10 @@
             AppState.hoverIndex = hit.rowIdx; AppState.hoverSeriesIdx = hit.seriesIdx;
             if (AppState.mode === 'peakshift' && AppState.peakSelection && AppState.peakSelection.seriesId === s.id) {
               dom.canvas.style.cursor = (AppState.mouseData.x >= AppState.peakSelection.xStart && AppState.mouseData.x <= AppState.peakSelection.xEnd) ? 'ew-resize' : 'crosshair';
-            } else if (AppState.mode === 'move' && AppState.moveScope === 'region') {
+            } else if (AppState.mode === 'baseline' && AppState.blMode === 'region' && AppState.blRegionSub === 'align') {
               if (AppState.movePickingRefY) dom.canvas.style.cursor = 'crosshair';
               else if (AppState.moveSelection && AppState.moveSelection.seriesId === s.id && AppState.mouseData.x >= AppState.moveSelection.xStart && AppState.mouseData.x <= AppState.moveSelection.xEnd) {
-                dom.canvas.style.cursor = AppState.moveAxis === 'y' ? 'ns-resize' : (AppState.moveAxis === 'x' ? 'ew-resize' : 'move');
+                dom.canvas.style.cursor = 'ns-resize';
               } else dom.canvas.style.cursor = 'crosshair';
             }
             if (inPlot) scheduleCoordTooltip(pos);
@@ -4671,7 +4645,7 @@
               rawProgress = Math.abs(ds.dy) / denom;
             }
             ds.ratio = Math.max(0, Math.min(1, rawProgress));
-            const res = computeLocalYCompress(ds.baseX, ds.baseY, ms.idxStart, ms.idxEnd, ds.ratio, AppState.moveFeather, ds.refBaseY, 1);
+            const res = computeLocalYCompress(ds.baseX, ds.baseY, ms.idxStart, ms.idxEnd, ds.ratio, AppState.blRegionFeather, ds.refBaseY, 1);
             s.curX = res.curX; s.curY = res.curY;
             const pct = Math.round(ds.ratio * 100);
             AppState.moveCompressScale = pct;
@@ -4807,27 +4781,15 @@
         } else if (ds.type === 'move_region_drag') {
           const ms = AppState.moveSelection;
           if (ms && ds.op === 'compress') {
-            if (AppState.moveDensify > 1 && ds.ratio > 1e-4) {
-              const res = computeLocalYCompress(ds.baseX, ds.baseY, ms.idxStart, ms.idxEnd, ds.ratio, AppState.moveFeather, ds.refBaseY, AppState.moveDensify);
+            if (AppState.blRegionDensify > 1 && ds.ratio > 1e-4) {
+              const res = computeLocalYCompress(ds.baseX, ds.baseY, ms.idxStart, ms.idxEnd, ds.ratio, AppState.blRegionFeather, ds.refBaseY, AppState.blRegionDensify);
               s.curX = res.curX; s.curY = res.curY;
               if (res.added > 0) remapStatsAfterDensify(AppState.activeSeriesIdx);
             }
             const { idxStart, idxEnd } = findIndexRangeByX(s.curX, ms.xStart, ms.xEnd);
             if (idxStart >= 0 && idxEnd >= idxStart + 1) AppState.moveSelection = { seriesId: s.id, idxStart, idxEnd, xStart: Math.min(s.curX[idxStart], s.curX[idxEnd]), xEnd: Math.max(s.curX[idxStart], s.curX[idxEnd]) };
             AppState.lastLiveOp = { type: 'move_compress', datasetId: AppState.activeDatasetId, refBaseY: ds.refBaseY, snapshots: [{ seriesIdx: AppState.activeSeriesIdx, idxStart: ms.idxStart, idxEnd: ms.idxEnd, baseX: ds.baseX, baseY: ds.baseY }] };
-            setStatus(`已完成「${s.name}」框选局部压向基线（压缩程度 ${Math.round(ds.ratio * 100)}%，可继续调滑块实时联动）。`);
-            refreshAll();
-          } else {
-            if (ms && AppState.moveDensify > 1 && (Math.abs(ds.dx) > 1e-15 || Math.abs(ds.dy) > 1e-15)) {
-              const res = computeLocalRegionMove(ds.baseX, ds.baseY, ms.idxStart, ms.idxEnd, ds.dx, ds.dy, AppState.moveFeather, null, AppState.moveDensify);
-              s.curX = res.curX; s.curY = res.curY;
-              if (res.added > 0) remapStatsAfterDensify(AppState.activeSeriesIdx);
-            }
-            if (ms) {
-              const { idxStart, idxEnd } = findIndexRangeByX(s.curX, ms.xStart + ds.dx, ms.xEnd + ds.dx);
-              if (idxStart >= 0 && idxEnd >= idxStart + 1) AppState.moveSelection = { seriesId: s.id, idxStart, idxEnd, xStart: Math.min(s.curX[idxStart], s.curX[idxEnd]), xEnd: Math.max(s.curX[idxStart], s.curX[idxEnd]) };
-            }
-            setStatus(`已完成「${s.name}」局部基线平移（ΔX=${formatTick(ds.dx)}, ΔY=${formatTick(ds.dy)}，羽化 ${AppState.moveFeather} 点）。`);
+            setStatus(`已完成「${s.name}」框选压向基线（压缩程度 ${Math.round(ds.ratio * 100)}%，可继续调滑块实时联动）。`);
             refreshAll();
           }
         } else if (ds.type === 'global_brush') {
@@ -4964,7 +4926,7 @@
     function updateCanvasCursor() {
       if (AppState.plotView !== 'curve') dom.canvas.style.cursor = 'default';
       else if (AppState.spaceDown || AppState.mode === 'pan') dom.canvas.style.cursor = 'grab';
-      else if (AppState.mode === 'move') dom.canvas.style.cursor = AppState.moveScope === 'region' ? 'crosshair' : 'move';
+      else if (AppState.mode === 'move') dom.canvas.style.cursor = 'move';
       else if (AppState.mode === 'brush') dom.canvas.style.cursor = 'ns-resize';
       else dom.canvas.style.cursor = 'crosshair';
     }
@@ -4979,7 +4941,7 @@
       ddImport: document.getElementById('ddImport'), ddSave: document.getElementById('ddSave'), btnSaveMenu: document.getElementById('btnSaveMenu'),
       ddExport: document.getElementById('ddExport'), btnExportMenu: document.getElementById('btnExportMenu'),
       miImportFile: document.getElementById('miImportFile'), miOpenPaste: document.getElementById('miOpenPaste'), miOpenProject: document.getElementById('miOpenProject'), miLoadDemo: document.getElementById('miLoadDemo'),
-      miSaveProject: document.getElementById('miSaveProject'), miSaveProjectAs: document.getElementById('miSaveProjectAs'), miOpenProject2: document.getElementById('miOpenProject2'), miRestoreDraft: document.getElementById('miRestoreDraft'),
+      miSaveProject: document.getElementById('miSaveProject'), miSaveProjectAs: document.getElementById('miSaveProjectAs'), miRestoreDraft: document.getElementById('miRestoreDraft'),
       miExportXlsx: document.getElementById('miExportXlsx'), miExportCsv: document.getElementById('miExportCsv'), miExportTxt: document.getElementById('miExportTxt'), miExportPng: document.getElementById('miExportPng'),
       datasetTabs: document.getElementById('datasetTabs'), btnNewDataset: document.getElementById('btnNewDataset'),
       rowPasteOverwrite: document.getElementById('rowPasteOverwrite'), chkPasteOverwrite: document.getElementById('chkPasteOverwrite'),
@@ -4997,14 +4959,15 @@
       modeBtns: Array.from(document.querySelectorAll('.mode-btn')), modeHint: document.getElementById('modeHint'),
 
       panelPeakToolsNav: document.getElementById('panelPeakToolsNav'), peakSubBtns: Array.from(document.querySelectorAll('[data-peak-sub]')),
+      panelAdjustToolsNav: document.getElementById('panelAdjustToolsNav'), adjustSubBtns: Array.from(document.querySelectorAll('[data-adjust-sub]')),
       panelPeakReshapeOpts: document.getElementById('panelPeakReshapeOpts'),
       panelPeakTiltOpts: document.getElementById('panelPeakTiltOpts'), selPeakTiltScope: document.getElementById('selPeakTiltScope'), rngPeakTiltPos: document.getElementById('rngPeakTiltPos'), lblPeakTiltPos: document.getElementById('lblPeakTiltPos'), selPeakTiltDensify: document.getElementById('selPeakTiltDensify'), btnPeakTiltCenter: document.getElementById('btnPeakTiltCenter'), btnClearPeakTiltSel: document.getElementById('btnClearPeakTiltSel'),
-      panelEraseOpts: document.getElementById('panelEraseOpts'), selInterp: document.getElementById('selInterp'), numAnchorSpan: document.getElementById('numAnchorSpan'), chkKeepNoise: document.getElementById('chkKeepNoise'),
+      panelEraseOpts: document.getElementById('panelEraseOpts'), interpMethodBtns: Array.from(document.querySelectorAll('[data-interp-method]')), numAnchorSpan: document.getElementById('numAnchorSpan'), chkKeepNoise: document.getElementById('chkKeepNoise'),
       panelSmoothOpts: document.getElementById('panelSmoothOpts'), smoothMethodBtns: Array.from(document.querySelectorAll('[data-smooth-method]')), smoothWinWrap: document.getElementById('smoothWinWrap'), smoothIterWrap: document.getElementById('smoothIterWrap'), rngSmoothWin: document.getElementById('rngSmoothWin'), lblSmoothWin: document.getElementById('lblSmoothWin'), numSmoothIter: document.getElementById('numSmoothIter'), selSmoothDensify: document.getElementById('selSmoothDensify'), smoothUpsampleBtns: document.getElementById('smoothUpsampleBtns'), btnUpsampleActive: document.getElementById('btnUpsampleActive'), btnUpsampleVisible: document.getElementById('btnUpsampleVisible'),
-      panelPeakShiftOpts: document.getElementById('panelPeakShiftOpts'), selPeakBase: document.getElementById('selPeakBase'), numPeakShiftX: document.getElementById('numPeakShiftX'), btnApplyPeakShift: document.getElementById('btnApplyPeakShift'), btnClearPeakSel: document.getElementById('btnClearPeakSel'),
-      panelMoveOpts: document.getElementById('panelMoveOpts'), moveSubBtns: Array.from(document.querySelectorAll('[data-move-sub]')), localCompressWrap: document.getElementById('localCompressWrap'), rngCompressScale: document.getElementById('rngCompressScale'), lblCompressScale: document.getElementById('lblCompressScale'), btnApplyCompress: document.getElementById('btnApplyCompress'), selMoveAxis: document.getElementById('selMoveAxis'), localMoveBox: document.getElementById('localMoveBox'), rngMoveFeather: document.getElementById('rngMoveFeather'), lblMoveFeather: document.getElementById('lblMoveFeather'), selMoveDensify: document.getElementById('selMoveDensify'), numTargetBaseY: document.getElementById('numTargetBaseY'), btnPickBaseY: document.getElementById('btnPickBaseY'), btnAlignBaseY: document.getElementById('btnAlignBaseY'), btnFlattenBaseY: document.getElementById('btnFlattenBaseY'), btnClearMoveSel: document.getElementById('btnClearMoveSel'), numMoveDx: document.getElementById('numMoveDx'), numMoveDy: document.getElementById('numMoveDy'), btnApplyMove: document.getElementById('btnApplyMove'),
-      panelBrushOpts: document.getElementById('panelBrushOpts'), rngBrushRadius: document.getElementById('rngBrushRadius'), lblBrushRadius: document.getElementById('lblBrushRadius'), selBrushKernel: document.getElementById('selBrushKernel'), selGlobalBrushScope: document.getElementById('selGlobalBrushScope'), numGlobalBrushPeakX: document.getElementById('numGlobalBrushPeakX'), btnGlobalBrushPickX: document.getElementById('btnGlobalBrushPickX'), btnGlobalBrushClearX: document.getElementById('btnGlobalBrushClearX'), numGlobalBrushBaseY: document.getElementById('numGlobalBrushBaseY'), btnGlobalBrushPickY: document.getElementById('btnGlobalBrushPickY'), btnGlobalBrushAutoY: document.getElementById('btnGlobalBrushAutoY'), rngGlobalBrushSteep: document.getElementById('rngGlobalBrushSteep'), lblGlobalBrushSteep: document.getElementById('lblGlobalBrushSteep'), rngGlobalBrushOuter: document.getElementById('rngGlobalBrushOuter'), lblGlobalBrushOuter: document.getElementById('lblGlobalBrushOuter'), selGlobalBrushDensify: document.getElementById('selGlobalBrushDensify'),
-      panelBaselineOpts: document.getElementById('panelBaselineOpts'), blModeBtns: Array.from(document.querySelectorAll('[data-bl-mode]')), blWholeWrap: document.getElementById('blWholeWrap'), blRegionWrap: document.getElementById('blRegionWrap'), selBlScope: document.getElementById('selBlScope'), numBlTargetY: document.getElementById('numBlTargetY'), btnBlPickY: document.getElementById('btnBlPickY'), btnBlAutoMean: document.getElementById('btnBlAutoMean'), btnBlSetZero: document.getElementById('btnBlSetZero'), selBlModel: document.getElementById('selBlModel'), rngBlStrength: document.getElementById('rngBlStrength'), lblBlStrength: document.getElementById('lblBlStrength'), selBlProtect: document.getElementById('selBlProtect'), blFeatherWrap: document.getElementById('blFeatherWrap'), rngBlFeather: document.getElementById('rngBlFeather'), lblBlFeather: document.getElementById('lblBlFeather'), rngBlRegionRipple: document.getElementById('rngBlRegionRipple'), lblBlRegionRipple: document.getElementById('lblBlRegionRipple'), rngBlRegionFeather: document.getElementById('rngBlRegionFeather'), lblBlRegionFeather: document.getElementById('lblBlRegionFeather'), selBlRegionDensify: document.getElementById('selBlRegionDensify'), btnBlClearZones: document.getElementById('btnBlClearZones'), blZoneList: document.getElementById('blZoneList'), btnApplyBaseline: document.getElementById('btnApplyBaseline'),
+      panelPeakShiftOpts: document.getElementById('panelPeakShiftOpts'), peakBaseBtns: Array.from(document.querySelectorAll('[data-peak-base]')), numPeakShiftX: document.getElementById('numPeakShiftX'), btnApplyPeakShift: document.getElementById('btnApplyPeakShift'), btnClearPeakSel: document.getElementById('btnClearPeakSel'),
+      panelMoveOpts: document.getElementById('panelMoveOpts'), moveAxisBtns: Array.from(document.querySelectorAll('[data-move-axis]')), rngCompressScale: document.getElementById('rngCompressScale'), lblCompressScale: document.getElementById('lblCompressScale'), btnApplyCompress: document.getElementById('btnApplyCompress'), numTargetBaseY: document.getElementById('numTargetBaseY'), btnPickBaseY: document.getElementById('btnPickBaseY'), btnAlignBaseY: document.getElementById('btnAlignBaseY'), btnClearMoveSel: document.getElementById('btnClearMoveSel'), numMoveDx: document.getElementById('numMoveDx'), numMoveDy: document.getElementById('numMoveDy'), btnApplyMove: document.getElementById('btnApplyMove'),
+      panelBrushOpts: document.getElementById('panelBrushOpts'), rngBrushRadius: document.getElementById('rngBrushRadius'), lblBrushRadius: document.getElementById('lblBrushRadius'), brushKernelBtns: Array.from(document.querySelectorAll('[data-brush-kernel]')), selGlobalBrushScope: document.getElementById('selGlobalBrushScope'), numGlobalBrushPeakX: document.getElementById('numGlobalBrushPeakX'), btnGlobalBrushPickX: document.getElementById('btnGlobalBrushPickX'), btnGlobalBrushClearX: document.getElementById('btnGlobalBrushClearX'), numGlobalBrushBaseY: document.getElementById('numGlobalBrushBaseY'), btnGlobalBrushPickY: document.getElementById('btnGlobalBrushPickY'), btnGlobalBrushAutoY: document.getElementById('btnGlobalBrushAutoY'), rngGlobalBrushSteep: document.getElementById('rngGlobalBrushSteep'), lblGlobalBrushSteep: document.getElementById('lblGlobalBrushSteep'), rngGlobalBrushOuter: document.getElementById('rngGlobalBrushOuter'), lblGlobalBrushOuter: document.getElementById('lblGlobalBrushOuter'), selGlobalBrushDensify: document.getElementById('selGlobalBrushDensify'),
+      panelBaselineOpts: document.getElementById('panelBaselineOpts'), blModeBtns: Array.from(document.querySelectorAll('[data-bl-mode]')), blWholeWrap: document.getElementById('blWholeWrap'), blRegionWrap: document.getElementById('blRegionWrap'), blRegionSubBtns: Array.from(document.querySelectorAll('[data-bl-region-sub]')), blRegionAutoWrap: document.getElementById('blRegionAutoWrap'), blRegionAlignWrap: document.getElementById('blRegionAlignWrap'), blRegionHintText: document.getElementById('blRegionHintText'), selBlScope: document.getElementById('selBlScope'), numBlTargetY: document.getElementById('numBlTargetY'), btnBlPickY: document.getElementById('btnBlPickY'), btnBlAutoMean: document.getElementById('btnBlAutoMean'), btnBlSetZero: document.getElementById('btnBlSetZero'), blModelBtns: Array.from(document.querySelectorAll('[data-bl-model]')), rngBlStrength: document.getElementById('rngBlStrength'), lblBlStrength: document.getElementById('lblBlStrength'), blProtectBtns: Array.from(document.querySelectorAll('[data-bl-protect]')), blFeatherWrap: document.getElementById('blFeatherWrap'), rngBlFeather: document.getElementById('rngBlFeather'), lblBlFeather: document.getElementById('lblBlFeather'), rngBlRegionRipple: document.getElementById('rngBlRegionRipple'), lblBlRegionRipple: document.getElementById('lblBlRegionRipple'), rngBlRegionFeather: document.getElementById('rngBlRegionFeather'), lblBlRegionFeather: document.getElementById('lblBlRegionFeather'), selBlRegionDensify: document.getElementById('selBlRegionDensify'), btnBlClearZones: document.getElementById('btnBlClearZones'), blZoneList: document.getElementById('blZoneList'), btnApplyBaseline: document.getElementById('btnApplyBaseline'),
       panelStatOpts: document.getElementById('panelStatOpts'), txtPeakGroupName: document.getElementById('txtPeakGroupName'), chkStatAllVisible: document.getElementById('chkStatAllVisible'), chkShowPeakMarkers: document.getElementById('chkShowPeakMarkers'), btnClearAllStats: document.getElementById('btnClearAllStats'),
       panelStatSimOpts: document.getElementById('panelStatSimOpts'), btnSimSelectAll: document.getElementById('btnSimSelectAll'), btnSimSelectActive: document.getElementById('btnSimSelectActive'), simSourceList: document.getElementById('simSourceList'), numSimCount: document.getElementById('numSimCount'), numSimPeakRsd: document.getElementById('numSimPeakRsd'), numSimShiftX: document.getElementById('numSimShiftX'), numSimPeakShape: document.getElementById('numSimPeakShape'), numSimBaseNoise: document.getElementById('numSimBaseNoise'), btnSimClearZones: document.getElementById('btnSimClearZones'), simZoneList: document.getElementById('simZoneList'), btnRunSim: document.getElementById('btnRunSim'), btnResimSelected: document.getElementById('btnResimSelected'), btnClearSimSeries: document.getElementById('btnClearSimSeries'),
 
@@ -5064,16 +5027,11 @@
       }
     }
     function updateMoveControls() {
-      const isRegion = AppState.moveScope === 'region';
-      const activeMoveSub = isRegion ? (AppState.localMoveOp === 'shift' ? 'shift' : 'compress') : 'whole';
-      dom.moveSubBtns.forEach(b => b.classList.toggle('active', b.dataset.moveSub === activeMoveSub));
-      dom.localMoveBox.style.display = isRegion ? '' : 'none';
-      dom.localCompressWrap.style.display = (isRegion && AppState.localMoveOp === 'compress') ? '' : 'none';
-      const hasSel = Boolean(isRegion && AppState.moveSelection && getActiveSeries() && AppState.moveSelection.seriesId === getActiveSeries().id);
+      const isAlign = AppState.blMode === 'region' && AppState.blRegionSub === 'align';
+      const hasSel = Boolean(isAlign && AppState.moveSelection && getActiveSeries() && AppState.moveSelection.seriesId === getActiveSeries().id);
       const hasTargetY = !Number.isNaN(AppState.moveTargetY);
       dom.btnApplyCompress.disabled = !hasSel;
       dom.btnAlignBaseY.disabled = !(hasSel && hasTargetY);
-      dom.btnFlattenBaseY.disabled = !(hasSel && hasTargetY);
       dom.btnClearMoveSel.disabled = !hasSel;
     }
     let _coordHoverTimer = null;
@@ -5681,7 +5639,8 @@
       hideCoordTooltip();
       renderPlot();
     }
-    const PEAK_SUB_MODES = ['peak_reshape', 'peak_tilt', 'erase', 'peakshift'];
+    const PEAK_SUB_MODES = ['peak_reshape', 'peak_tilt', 'brush', 'erase', 'peakshift'];
+    const ADJUST_SUB_MODES = ['move', 'smooth', 'point'];
     /** 全局实时参数联动引擎（v5.9.0）：调整参数时基于最近一次操作的原始快照无损重算，图形与数据表实时同步，不污染撤销栈 */
     function reapplyLastLiveOp(expectedType, isDragging = false) {
       const op = AppState.lastLiveOp;
@@ -5731,9 +5690,9 @@
         }
       } else if (expectedType === 'move_compress') {
         const snap = op.snapshots[0], ser = AppState.series[snap.seriesIdx]; if (!ser) return false;
-        const densify = isDragging ? 1 : AppState.moveDensify;
+        const densify = isDragging ? 1 : AppState.blRegionDensify;
         const refBaseY = Number.isFinite(AppState.moveTargetY) ? AppState.moveTargetY : op.refBaseY;
-        const res = computeLocalYCompress(snap.baseX, snap.baseY, snap.idxStart, snap.idxEnd, (AppState.moveCompressScale || 0) / 100, AppState.moveFeather, refBaseY, densify);
+        const res = computeLocalYCompress(snap.baseX, snap.baseY, snap.idxStart, snap.idxEnd, (AppState.moveCompressScale || 0) / 100, AppState.blRegionFeather, refBaseY, densify);
         ser.curX = res.curX; ser.curY = res.curY;
         if (res.added > 0) remapStatsAfterDensify(snap.seriesIdx);
       } else {
@@ -5747,20 +5706,25 @@
 
     function setMode(mode) {
       if (mode === 'peak_tools') mode = PEAK_SUB_MODES.includes(AppState.peakSubMode) ? AppState.peakSubMode : 'peak_reshape';
+      if (mode === 'adjust_tools') mode = ADJUST_SUB_MODES.includes(AppState.adjustSubMode) ? AppState.adjustSubMode : 'move';
       if (PEAK_SUB_MODES.includes(mode)) AppState.peakSubMode = mode;
+      if (ADJUST_SUB_MODES.includes(mode)) AppState.adjustSubMode = mode;
       if (mode !== 'pan') _prevModeBeforePan = mode;
       AppState.mode = mode;
       const isStat = mode.startsWith('stat_'), isCalc = mode.startsWith('calc_');
       const isPeakTool = PEAK_SUB_MODES.includes(mode);
+      const isAdjustTool = ADJUST_SUB_MODES.includes(mode);
       dom.modeBtns.forEach(b => {
         b.classList.remove('btn-active', 'btn-stat-active', 'btn-calc-active');
-        const hit = b.dataset.mode === mode || (isPeakTool && b.dataset.mode === 'peak_tools');
+        const hit = b.dataset.mode === mode || (isPeakTool && b.dataset.mode === 'peak_tools') || (isAdjustTool && b.dataset.mode === 'adjust_tools');
         if (hit) b.classList.add(isCalc ? 'btn-calc-active' : (isStat ? 'btn-stat-active' : 'btn-active'));
       });
       dom.peakSubBtns.forEach(b => b.classList.toggle('active', b.dataset.peakSub === mode));
+      dom.adjustSubBtns.forEach(b => b.classList.toggle('active', b.dataset.adjustSub === mode));
       if (dom.btnQuickPan) dom.btnQuickPan.classList.toggle('active', mode === 'pan');
       dom.modeHint.textContent = MODE_HINTS[mode] || '';
       dom.panelPeakToolsNav.style.display = isPeakTool ? '' : 'none';
+      dom.panelAdjustToolsNav.style.display = isAdjustTool ? '' : 'none';
       dom.panelPeakReshapeOpts.style.display = mode === 'peak_reshape' ? '' : 'none';
       dom.panelPeakTiltOpts.style.display = mode === 'peak_tilt' ? '' : 'none';
       dom.panelEraseOpts.style.display = mode === 'erase' ? '' : 'none';
@@ -5876,7 +5840,6 @@
         dom.fileInput.value = '';
       });
       dom.miOpenProject.addEventListener('click', openProjectFileDialog);
-      dom.miOpenProject2.addEventListener('click', openProjectFileDialog);
       dom.miSaveProject.addEventListener('click', () => saveProjectFile(false));
       dom.miSaveProjectAs.addEventListener('click', () => saveProjectFile(true));
       document.querySelectorAll('[data-autosave]').forEach(btn => {
@@ -6047,7 +6010,12 @@
       dom.btnClearPeakTiltSel.addEventListener('click', () => { AppState.peakTiltSelection = null; updatePeakTiltControls(); renderPlot(); });
 
       // 编辑参数（全面板支持最近一次操作的实时联动更新）
-      dom.selInterp.addEventListener('change', () => { AppState.interpMethod = dom.selInterp.value; reapplyLastLiveOp('erase', false); });
+      dom.adjustSubBtns.forEach(btn => btn.addEventListener('click', () => { setMode(btn.dataset.adjustSub); updateCanvasCursor(); renderPlot(); }));
+      dom.interpMethodBtns.forEach(btn => btn.addEventListener('click', () => {
+        AppState.interpMethod = btn.dataset.interpMethod;
+        dom.interpMethodBtns.forEach(b => b.classList.toggle('active', b.dataset.interpMethod === AppState.interpMethod));
+        reapplyLastLiveOp('erase', false);
+      }));
       dom.numAnchorSpan.addEventListener('change', () => { AppState.anchorSpan = Math.max(2, Math.min(50, Number(dom.numAnchorSpan.value) || 6)); reapplyLastLiveOp('erase', false); });
       dom.chkKeepNoise.addEventListener('change', () => { AppState.keepNoise = dom.chkKeepNoise.checked; reapplyLastLiveOp('erase', false); });
       function updateSmoothMethodUI() {
@@ -6093,7 +6061,10 @@
       };
       dom.btnUpsampleActive.addEventListener('click', () => runBatchUpsample(false));
       dom.btnUpsampleVisible.addEventListener('click', () => runBatchUpsample(true));
-      dom.selPeakBase.addEventListener('change', () => { AppState.peakBaseMethod = dom.selPeakBase.value; });
+      dom.peakBaseBtns.forEach(btn => btn.addEventListener('click', () => {
+        AppState.peakBaseMethod = btn.dataset.peakBase;
+        dom.peakBaseBtns.forEach(b => b.classList.toggle('active', b.dataset.peakBase === AppState.peakBaseMethod));
+      }));
       dom.btnApplyPeakShift.addEventListener('click', () => {
         const s = getActiveSeries(), ps = AppState.peakSelection; if (!s || !ps || ps.seriesId !== s.id) return;
         const shiftX = Number(dom.numPeakShiftX.value); if (Number.isNaN(shiftX) || shiftX === 0) return;
@@ -6104,20 +6075,9 @@
         refreshAll();
       });
       dom.btnClearPeakSel.addEventListener('click', () => { AppState.peakSelection = null; updatePeakShiftControls(); renderPlot(); });
-      dom.moveSubBtns.forEach(btn => btn.addEventListener('click', () => {
-        const sub = btn.dataset.moveSub;
-        AppState.movePickingRefY = false;
-        dom.btnPickBaseY.classList.remove('btn-primary'); dom.btnPickBaseY.textContent = '吸取参考 Y';
-        if (sub === 'whole') {
-          AppState.moveScope = 'whole';
-          setStatus('已切换为「整体平移」模式。');
-        } else {
-          AppState.moveScope = 'region';
-          AppState.localMoveOp = sub === 'shift' ? 'shift' : 'compress';
-          AppState.moveAxis = 'y'; dom.selMoveAxis.value = 'y';
-          setStatus(sub === 'compress' ? '已切换为「局部压平」：框选区域后按住选区上下压幅（保形不断连）。' : '已切换为「局部平移」：框选区域后按住选区局部羽化平移。');
-        }
-        updateMoveControls(); updateCanvasCursor(); renderPlot();
+      dom.moveAxisBtns.forEach(btn => btn.addEventListener('click', () => {
+        AppState.moveAxis = btn.dataset.moveAxis;
+        dom.moveAxisBtns.forEach(b => b.classList.toggle('active', b.dataset.moveAxis === AppState.moveAxis));
       }));
       dom.rngCompressScale.addEventListener('input', () => {
         AppState.moveCompressScale = Number(dom.rngCompressScale.value) || 0;
@@ -6131,19 +6091,17 @@
         const ratio = Math.max(0, Math.min(1, (Number(dom.rngCompressScale.value) || 0) / 100));
         if (ratio <= 0) return;
         const refBaseY = estimateLocalRefBaseY(s.curY, ms.idxStart, ms.idxEnd, AppState.moveTargetY);
-        pushHistory(`框选局部压向基线 ${Math.round(ratio * 100)}% (${s.name})`);
-        const res = computeLocalYCompress(s.curX, s.curY, ms.idxStart, ms.idxEnd, ratio, AppState.moveFeather, refBaseY, AppState.moveDensify);
+        const snap = { seriesIdx: AppState.activeSeriesIdx, idxStart: ms.idxStart, idxEnd: ms.idxEnd, baseX: new Float64Array(s.curX), baseY: new Float64Array(s.curY) };
+        pushHistory(`框选压向基线 ${Math.round(ratio * 100)}% (${s.name})`);
+        const res = computeLocalYCompress(s.curX, s.curY, ms.idxStart, ms.idxEnd, ratio, AppState.blRegionFeather, refBaseY, AppState.blRegionDensify);
         s.curX = res.curX; s.curY = res.curY;
         if (res.added > 0) remapStatsAfterDensify(AppState.activeSeriesIdx);
         const { idxStart, idxEnd } = findIndexRangeByX(s.curX, ms.xStart, ms.xEnd);
         if (idxStart >= 0 && idxEnd >= idxStart + 1) AppState.moveSelection = { seriesId: s.id, idxStart, idxEnd, xStart: Math.min(s.curX[idxStart], s.curX[idxEnd]), xEnd: Math.max(s.curX[idxStart], s.curX[idxEnd]) };
-        setStatus(`已完成「${s.name}」框选局部压向基线（程度 ${Math.round(ratio * 100)}%，基线 Y=${formatTick(refBaseY)}，保留微起伏）。`);
+        AppState.lastLiveOp = { type: 'move_compress', datasetId: AppState.activeDatasetId, refBaseY, snapshots: [snap] };
+        setStatus(`已完成「${s.name}」框选压向基线（程度 ${Math.round(ratio * 100)}%，基线 Y=${formatTick(refBaseY)}，保留微起伏）。`);
         refreshAll();
       });
-      dom.selMoveAxis.addEventListener('change', () => { AppState.moveAxis = dom.selMoveAxis.value; });
-      dom.rngMoveFeather.addEventListener('input', () => { AppState.moveFeather = Number(dom.rngMoveFeather.value) || 0; dom.lblMoveFeather.textContent = String(AppState.moveFeather); if (!reapplyLastLiveOp('move_compress', true)) renderPlot(); });
-      dom.rngMoveFeather.addEventListener('change', () => { reapplyLastLiveOp('move_compress', false); });
-      dom.selMoveDensify.addEventListener('change', () => { AppState.moveDensify = Math.max(1, Math.min(5, Number(dom.selMoveDensify.value) || 1)); reapplyLastLiveOp('move_compress', false); });
       dom.numTargetBaseY.addEventListener('input', () => {
         const v = dom.numTargetBaseY.value.trim();
         AppState.moveTargetY = v === '' ? NaN : Number(v);
@@ -6163,8 +6121,8 @@
         for (let i = ms.idxStart; i <= Math.min(s.curY.length - 1, ms.idxEnd); i++) if (!Number.isNaN(s.curY[i])) { sumY += s.curY[i]; cnt++; }
         if (cnt === 0) return;
         const dy = AppState.moveTargetY - (sumY / cnt);
-        pushHistory(`局部基线齐平对齐 (${s.name})`);
-        const res = computeLocalRegionMove(s.curX, s.curY, ms.idxStart, ms.idxEnd, 0, dy, AppState.moveFeather, null, AppState.moveDensify);
+        pushHistory(`框选基线齐平对齐 (${s.name})`);
+        const res = computeLocalRegionMove(s.curX, s.curY, ms.idxStart, ms.idxEnd, 0, dy, AppState.blRegionFeather, null, AppState.blRegionDensify);
         s.curX = res.curX; s.curY = res.curY;
         if (res.added > 0) remapStatsAfterDensify(AppState.activeSeriesIdx);
         const { idxStart, idxEnd } = findIndexRangeByX(s.curX, ms.xStart, ms.xEnd);
@@ -6172,45 +6130,36 @@
         setStatus(`已将选区基线对齐至 Y = ${formatScientificNice(AppState.moveTargetY)}（ΔY=${formatTick(dy)}${res.added > 0 ? `，加密+${res.added}点` : ''}）。`);
         refreshAll();
       });
-      dom.btnFlattenBaseY.addEventListener('click', () => {
-        const s = getActiveSeries(), ms = AppState.moveSelection;
-        if (!s || !ms || ms.seriesId !== s.id || Number.isNaN(AppState.moveTargetY)) return;
-        pushHistory(`局部基线拉平至目标 Y (${s.name})`);
-        const res = computeLocalRegionMove(s.curX, s.curY, ms.idxStart, ms.idxEnd, 0, 0, AppState.moveFeather, AppState.moveTargetY, AppState.moveDensify);
-        s.curX = res.curX; s.curY = res.curY;
-        if (res.added > 0) remapStatsAfterDensify(AppState.activeSeriesIdx);
-        const { idxStart, idxEnd } = findIndexRangeByX(s.curX, ms.xStart, ms.xEnd);
-        if (idxStart >= 0 && idxEnd >= idxStart + 1) AppState.moveSelection = { seriesId: s.id, idxStart, idxEnd, xStart: Math.min(s.curX[idxStart], s.curX[idxEnd]), xEnd: Math.max(s.curX[idxStart], s.curX[idxEnd]) };
-        setStatus(`已将选区基线拉平并羽化对齐至 Y = ${formatScientificNice(AppState.moveTargetY)}${res.added > 0 ? `（加密+${res.added}点）` : ''}。`);
-        refreshAll();
-      });
       dom.btnClearMoveSel.addEventListener('click', () => { AppState.moveSelection = null; AppState.movePickingRefY = false; dom.btnPickBaseY.classList.remove('btn-primary'); dom.btnPickBaseY.textContent = '吸取参考 Y'; updateMoveControls(); renderPlot(); });
       dom.btnApplyMove.addEventListener('click', () => {
         const s = getActiveSeries(); if (!s) return;
         const dx = Number(dom.numMoveDx.value) || 0, dy = Number(dom.numMoveDy.value) || 0; if (dx === 0 && dy === 0) return;
-        if (AppState.moveScope === 'region') {
-          const ms = AppState.moveSelection;
-          if (!ms || ms.seriesId !== s.id) { alert('局部模式下请先在图上框选要移动的基线区间。'); return; }
-          pushHistory(`局部精确平移 (${s.name})`);
-          const res = computeLocalRegionMove(s.curX, s.curY, ms.idxStart, ms.idxEnd, dx, dy, AppState.moveFeather, null, AppState.moveDensify);
-          s.curX = res.curX; s.curY = res.curY;
-          if (res.added > 0) remapStatsAfterDensify(AppState.activeSeriesIdx);
-          const { idxStart, idxEnd } = findIndexRangeByX(s.curX, ms.xStart + dx, ms.xEnd + dx);
-          if (idxStart >= 0 && idxEnd >= idxStart + 1) AppState.moveSelection = { seriesId: s.id, idxStart, idxEnd, xStart: Math.min(s.curX[idxStart], s.curX[idxEnd]), xEnd: Math.max(s.curX[idxStart], s.curX[idxEnd]) };
-        } else {
-          pushHistory(`整体精确平移 (${s.name})`); for (let i = 0; i < s.curX.length; i++) { s.curX[i] += dx; s.curY[i] += dy; }
-        }
+        pushHistory(`整体精确平移 (${s.name})`);
+        for (let i = 0; i < s.curX.length; i++) { s.curX[i] += dx; s.curY[i] += dy; }
         refreshAll();
       });
       function updateBlModeUI() {
         const isRegion = AppState.blMode === 'region';
+        const isAlign = isRegion && AppState.blRegionSub === 'align';
         dom.blModeBtns.forEach(b => b.classList.toggle('active', b.dataset.blMode === AppState.blMode));
         dom.blWholeWrap.style.display = isRegion ? 'none' : '';
         dom.blRegionWrap.style.display = isRegion ? '' : 'none';
+        dom.blRegionSubBtns.forEach(b => b.classList.toggle('active', b.dataset.blRegionSub === AppState.blRegionSub));
+        dom.blRegionAutoWrap.style.display = isAlign ? 'none' : '';
+        dom.blRegionAlignWrap.style.display = isAlign ? '' : 'none';
+        if (dom.blRegionHintText) {
+          dom.blRegionHintText.textContent = isAlign
+            ? '第1步横向框选区域；第2步按住蓝色选区上下压向基线，或吸取参考 Y 后点「齐平对齐」。'
+            : '横向框选区域，松手自动将区内数据强制抹平至区外曲线处 Y 高度，连成平滑横线（纵坐标略有微差，不完全相同）。';
+        }
+        updateMoveControls();
       }
       window.updateBlModeUI = updateBlModeUI;
       dom.rngBrushRadius.addEventListener('input', () => { AppState.brushRadius = Number(dom.rngBrushRadius.value); dom.lblBrushRadius.textContent = String(AppState.brushRadius); renderPlot(); });
-      dom.selBrushKernel.addEventListener('change', () => { AppState.brushKernel = dom.selBrushKernel.value; });
+      dom.brushKernelBtns.forEach(btn => btn.addEventListener('click', () => {
+        AppState.brushKernel = btn.dataset.brushKernel;
+        dom.brushKernelBtns.forEach(b => b.classList.toggle('active', b.dataset.brushKernel === AppState.brushKernel));
+      }));
       dom.selGlobalBrushScope.addEventListener('change', () => { AppState.globalBrushScope = dom.selGlobalBrushScope.value; });
       dom.numGlobalBrushPeakX.addEventListener('input', () => { const v = dom.numGlobalBrushPeakX.value.trim(); AppState.globalBrushPeakX = v === '' ? NaN : Number(v); if (!reapplyLastLiveOp('peak_reshape', false)) renderPlot(); });
       dom.btnGlobalBrushPickX.addEventListener('click', () => {
@@ -6304,7 +6253,8 @@
       window.renderBlZoneList = renderBlZoneList;
       window.renderSimZoneList = renderSimZoneList;
 
-      dom.blModeBtns.forEach(btn => btn.addEventListener('click', () => { AppState.blMode = btn.dataset.blMode; updateBlModeUI(); renderPlot(); }));
+      dom.blModeBtns.forEach(btn => btn.addEventListener('click', () => { AppState.blMode = btn.dataset.blMode; AppState.movePickingRefY = false; dom.btnPickBaseY.classList.remove('btn-primary'); dom.btnPickBaseY.textContent = '吸取参考 Y'; updateBlModeUI(); updateCanvasCursor(); renderPlot(); }));
+      dom.blRegionSubBtns.forEach(btn => btn.addEventListener('click', () => { AppState.blRegionSub = btn.dataset.blRegionSub; AppState.movePickingRefY = false; dom.btnPickBaseY.classList.remove('btn-primary'); dom.btnPickBaseY.textContent = '吸取参考 Y'; updateBlModeUI(); updateCanvasCursor(); renderPlot(); }));
       dom.selBlScope.addEventListener('change', () => { AppState.blScope = dom.selBlScope.value; renderPlot(); });
       dom.numBlTargetY.addEventListener('input', () => {
         const v = dom.numBlTargetY.value.trim();
@@ -6319,15 +6269,24 @@
       });
       dom.btnBlAutoMean.addEventListener('click', () => { autoFillBaselineMeanY(); renderPlot(); setStatus('已将目标基线设为当前非峰区均值。'); });
       dom.btnBlSetZero.addEventListener('click', () => { AppState.blTargetY = 0; dom.numBlTargetY.value = '0'; renderPlot(); setStatus('已将目标基线设为 0。'); });
-      dom.selBlModel.addEventListener('change', () => { AppState.blModel = dom.selBlModel.value; renderPlot(); });
+      dom.blModelBtns.forEach(btn => btn.addEventListener('click', () => {
+        AppState.blModel = btn.dataset.blModel;
+        dom.blModelBtns.forEach(b => b.classList.toggle('active', b.dataset.blModel === AppState.blModel));
+        renderPlot();
+      }));
       dom.rngBlStrength.addEventListener('input', () => { AppState.blStrength = Number(dom.rngBlStrength.value) || 85; dom.lblBlStrength.textContent = `${AppState.blStrength}%`; renderPlot(); });
-      dom.selBlProtect.addEventListener('change', () => { AppState.blProtect = dom.selBlProtect.value; dom.blFeatherWrap.style.display = AppState.blProtect === 'lock' ? '' : 'none'; renderPlot(); });
+      dom.blProtectBtns.forEach(btn => btn.addEventListener('click', () => {
+        AppState.blProtect = btn.dataset.blProtect;
+        dom.blProtectBtns.forEach(b => b.classList.toggle('active', b.dataset.blProtect === AppState.blProtect));
+        dom.blFeatherWrap.style.display = AppState.blProtect === 'lock' ? '' : 'none';
+        renderPlot();
+      }));
       dom.rngBlFeather.addEventListener('input', () => { AppState.blFeather = Number(dom.rngBlFeather.value) || 10; dom.lblBlFeather.textContent = String(AppState.blFeather); renderPlot(); });
       dom.rngBlRegionRipple.addEventListener('input', () => { AppState.blRegionRipple = Number(dom.rngBlRegionRipple.value) || 0.30; dom.lblBlRegionRipple.textContent = `${AppState.blRegionRipple.toFixed(2)}%`; reapplyLastLiveOp('bl_region', true); });
       dom.rngBlRegionRipple.addEventListener('change', () => { reapplyLastLiveOp('bl_region', false); });
-      dom.rngBlRegionFeather.addEventListener('input', () => { AppState.blRegionFeather = Number(dom.rngBlRegionFeather.value) || 0; dom.lblBlRegionFeather.textContent = String(AppState.blRegionFeather); reapplyLastLiveOp('bl_region', true); });
-      dom.rngBlRegionFeather.addEventListener('change', () => { reapplyLastLiveOp('bl_region', false); });
-      dom.selBlRegionDensify.addEventListener('change', () => { AppState.blRegionDensify = Number(dom.selBlRegionDensify.value) || 1; reapplyLastLiveOp('bl_region', false); });
+      dom.rngBlRegionFeather.addEventListener('input', () => { AppState.blRegionFeather = Number(dom.rngBlRegionFeather.value) || 0; dom.lblBlRegionFeather.textContent = String(AppState.blRegionFeather); if (!reapplyLastLiveOp('bl_region', true) && !reapplyLastLiveOp('move_compress', true)) renderPlot(); });
+      dom.rngBlRegionFeather.addEventListener('change', () => { if (!reapplyLastLiveOp('bl_region', false)) reapplyLastLiveOp('move_compress', false); });
+      dom.selBlRegionDensify.addEventListener('change', () => { AppState.blRegionDensify = Number(dom.selBlRegionDensify.value) || 1; if (!reapplyLastLiveOp('bl_region', false)) reapplyLastLiveOp('move_compress', false); });
       dom.btnBlClearZones.addEventListener('click', () => { AppState.blZones = []; renderBlZoneList(); renderPlot(); });
       dom.btnApplyBaseline.addEventListener('click', () => {
         if (Number.isNaN(AppState.blTargetY)) { alert('请先输入或吸取目标基线 Y 值。'); return; }
@@ -7083,30 +7042,28 @@
         if (data[k] !== undefined && data[k] !== null) AppState[k] = data[k];
       }
       // 同步回填所有 UI 控件，避免用户每次重调
-      dom.selInterp.value = AppState.interpMethod;
+      dom.interpMethodBtns.forEach(b => b.classList.toggle('active', b.dataset.interpMethod === AppState.interpMethod));
       dom.numAnchorSpan.value = String(AppState.anchorSpan);
       dom.chkKeepNoise.checked = Boolean(AppState.keepNoise);
       dom.rngSmoothWin.value = String(AppState.smoothWindow); dom.lblSmoothWin.textContent = String(AppState.smoothWindow);
       dom.numSmoothIter.value = String(AppState.smoothIter);
       dom.selSmoothDensify.value = String(AppState.smoothDensify);
-      dom.selPeakBase.value = AppState.peakBaseMethod;
+      dom.peakBaseBtns.forEach(b => b.classList.toggle('active', b.dataset.peakBase === AppState.peakBaseMethod));
       dom.selPeakTiltScope.value = AppState.peakTiltScope;
       dom.selPeakTiltDensify.value = String(AppState.peakTiltDensify);
       dom.rngCompressScale.value = String(AppState.moveCompressScale); dom.lblCompressScale.textContent = `${AppState.moveCompressScale}%`;
-      dom.selMoveAxis.value = AppState.moveAxis;
-      dom.rngMoveFeather.value = String(AppState.moveFeather); dom.lblMoveFeather.textContent = String(AppState.moveFeather);
-      dom.selMoveDensify.value = String(AppState.moveDensify);
+      dom.moveAxisBtns.forEach(b => b.classList.toggle('active', b.dataset.moveAxis === AppState.moveAxis));
       dom.rngBrushRadius.value = String(AppState.brushRadius); dom.lblBrushRadius.textContent = String(AppState.brushRadius);
-      dom.selBrushKernel.value = AppState.brushKernel;
+      dom.brushKernelBtns.forEach(b => b.classList.toggle('active', b.dataset.brushKernel === AppState.brushKernel));
       dom.selGlobalBrushScope.value = AppState.globalBrushScope;
       dom.rngGlobalBrushSteep.value = String(AppState.globalBrushSteep); dom.lblGlobalBrushSteep.textContent = Number(AppState.globalBrushSteep).toFixed(1);
       if (!(AppState.globalBrushOuter >= 0 && AppState.globalBrushOuter <= 10)) AppState.globalBrushOuter = 2.5;
       dom.rngGlobalBrushOuter.value = String(AppState.globalBrushOuter); dom.lblGlobalBrushOuter.textContent = `${Number(AppState.globalBrushOuter).toFixed(1)}%`;
       dom.selGlobalBrushDensify.value = String(AppState.globalBrushDensify);
       dom.selBlScope.value = AppState.blScope;
-      dom.selBlModel.value = AppState.blModel;
+      dom.blModelBtns.forEach(b => b.classList.toggle('active', b.dataset.blModel === AppState.blModel));
       dom.rngBlStrength.value = String(AppState.blStrength); dom.lblBlStrength.textContent = `${AppState.blStrength}%`;
-      dom.selBlProtect.value = AppState.blProtect;
+      dom.blProtectBtns.forEach(b => b.classList.toggle('active', b.dataset.blProtect === AppState.blProtect));
       dom.blFeatherWrap.style.display = AppState.blProtect === 'lock' ? '' : 'none';
       dom.rngBlFeather.value = String(AppState.blFeather); dom.lblBlFeather.textContent = String(AppState.blFeather);
       dom.rngBlRegionRipple.value = String(AppState.blRegionRipple); dom.lblBlRegionRipple.textContent = `${Number(AppState.blRegionRipple).toFixed(2)}%`;
