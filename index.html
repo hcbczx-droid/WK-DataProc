@@ -411,7 +411,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v5.8.1</span>
+        <span class="ver">v5.8.2</span>
       </div>
 
       <div class="toolbar-group">
@@ -595,8 +595,8 @@
             <input type="range" id="rngGlobalBrushSteep" min="0.8" max="3.2" step="0.1" value="1.6" />
           </div>
           <div class="range-wrap">
-            <div class="range-header"><span>基线分离度（区外错开）</span><strong id="lblGlobalBrushOuter">1.20%</strong></div>
-            <input type="range" id="rngGlobalBrushOuter" min="0" max="5.0" step="0.1" value="1.20" />
+            <div class="range-header"><span>基线分离度（区外错开）</span><strong id="lblGlobalBrushOuter">2.5%</strong></div>
+            <input type="range" id="rngGlobalBrushOuter" min="0" max="10" step="0.2" value="2.5" />
           </div>
           <div class="field-row">
             <label for="selGlobalBrushDensify">加密插点</label>
@@ -1323,7 +1323,7 @@
       peakSubMode: 'peak_reshape', peakTiltScope: 'active', peakTiltDensify: 1, peakTiltSelection: null,
       brushRadius: 12, brushKernel: 'gaussian',
       globalBrushScope: 'active', globalBrushPeakX: NaN, globalBrushPickingX: false, globalBrushBaseY: NaN, globalBrushPickingY: false,
-      globalBrushSteep: 1.6, globalBrushOuter: 1.20, globalBrushDensify: 1,
+      globalBrushSteep: 1.6, globalBrushOuter: 2.5, globalBrushDensify: 1,
       peakSelection: null,
 
       // 统计模式状态
@@ -3042,14 +3042,25 @@
         ? userPeakX
         : (xLeft + xRight) * 0.5;
 
-      // 计算参考跨度与每条曲线专属平滑有界基线 B[i]（不再强迫所有曲线在边界交于一点）
+      // 计算参考跨度与每条曲线专属平滑有界基线 B[i]（不再强迫所有曲线在边界交于一点，且带自然微起伏不僵直）
       let yMin = Infinity, yMax = -Infinity;
       for (let i = 0; i < n; i++) if (Number.isFinite(workY[i])) { if (workY[i] < yMin) yMin = workY[i]; if (workY[i] > yMax) yMax = workY[i]; }
       const ownSpan = Math.max(yMax - yMin, Math.abs(yPeak - baseY), 1e-12);
       const refSpan = (Number.isFinite(opts?.refSpan) && opts.refSpan > 1e-12) ? opts.refSpan : ownSpan;
       const rawSep = Number(baseSepPct);
-      const sepPct = (Number.isFinite(rawSep) && rawSep >= 0 && rawSep <= 5) ? rawSep : 1.2;
+      const sepPct = (Number.isFinite(rawSep) && rawSep >= 0 && rawSep <= 10) ? rawSep : 2.5;
       const maxBand = refSpan * (sepPct / 100);
+
+      // 提取原曲线局部细微起伏残差（让基线保留真实扫描微动质感，而非直尺画线）
+      const winR = Math.max(2, Math.min(8, Math.round(n * 0.035)));
+      const origTrend = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        let sum = 0, cnt = 0;
+        for (let j = Math.max(0, i - winR); j <= Math.min(n - 1, i + winR); j++) {
+          if (Number.isFinite(workY[j])) { sum += workY[j]; cnt++; }
+        }
+        origTrend[i] = cnt > 0 ? sum / cnt : workY[i];
+      }
 
       // 确定性伪随机（预览不闪烁、不同曲线自然各异）
       const seed = Number.isFinite(opts?.seed) ? opts.seed : 1.37;
@@ -3058,21 +3069,31 @@
       const slotIndex = Number(opts?.slotIndex);
       let dcOff;
       if (slotCount > 1 && Number.isInteger(slotIndex) && slotIndex >= 0 && slotIndex < slotCount) {
-        const slotCenter = -0.68 + ((slotIndex + 0.5) / slotCount) * 1.36;
-        dcOff = slotCenter + (prng(1) * 2 - 1) * (0.45 / slotCount);
+        const slotCenter = -0.78 + ((slotIndex + 0.5) / slotCount) * 1.56;
+        dcOff = slotCenter + (prng(1) * 2 - 1) * (0.42 / slotCount);
       } else {
         dcOff = (prng(1) * 2 - 1) * 0.35;
       }
-      const slope = (prng(2) * 2 - 1) * 0.42;
-      const bend1 = (prng(3) * 2 - 1) * 0.28, bend2 = (prng(4) * 2 - 1) * 0.16;
-      const f1 = 1.1 + prng(5) * 0.4, f2 = 2.1 + prng(6) * 0.6;
-      const ph1 = prng(7) * Math.PI * 2, ph2 = prng(8) * Math.PI * 2;
+      const slope = (prng(2) * 2 - 1) * 0.45;
+      const bend1 = (prng(3) * 2 - 1) * 0.30, bend2 = (prng(4) * 2 - 1) * 0.18, bend3 = (prng(9) * 2 - 1) * 0.10;
+      const f1 = 1.1 + prng(5) * 0.5, f2 = 2.3 + prng(6) * 0.8, f3 = 4.6 + prng(10) * 1.4;
+      const ph1 = prng(7) * Math.PI * 2, ph2 = prng(8) * Math.PI * 2, ph3 = prng(11) * Math.PI * 2;
 
+      // 生成轻柔平滑的确定性 AR(1) 背景微动（自然扫描微起伏）
+      const microBand = Math.max(maxBand * 0.14, refSpan * 0.0018);
+      let ar = 0;
       const B = new Float64Array(n);
       for (let i = 0; i < n; i++) {
         const u = n > 1 ? i / (n - 1) : 0;
-        const rawOff = dcOff + slope * (u - 0.5) + bend1 * Math.sin(Math.PI * f1 * u + ph1) + bend2 * Math.cos(Math.PI * f2 * u + ph2);
-        B[i] = maxBand > 0 ? (baseY + maxBand * Math.tanh(rawOff)) : baseY;
+        const rawOff = dcOff + slope * (u - 0.5)
+          + bend1 * Math.sin(Math.PI * f1 * u + ph1)
+          + bend2 * Math.cos(Math.PI * f2 * u + ph2)
+          + bend3 * Math.sin(Math.PI * f3 * u + ph3);
+        const rnd = (prng(20 + i) * 2 - 1);
+        ar = 0.78 * ar + 0.22 * rnd;
+        const origDetail = clamp((workY[i] - origTrend[i]) * 0.35, -microBand, microBand);
+        const baseShift = maxBand > 0 ? (maxBand * Math.tanh(rawOff)) : 0;
+        B[i] = baseY + baseShift + ar * microBand + origDetail;
       }
       // 找最接近 xPeak 处的基线值，保证顶点 Y 精准等于 yPeak
       let idxAtPeak = s0, bestDx = Infinity;
@@ -4440,14 +4461,29 @@
           const idxs = AppState.globalBrushScope === 'visible'
             ? AppState.series.map((ser, i) => (ser.visible ? i : -1)).filter(i => i >= 0)
             : (s ? [AppState.activeSeriesIdx] : []);
-          const spans = idxs.map(i => { let mn = Infinity, mx = -Infinity; for (const y of AppState.series[i].curY) if (Number.isFinite(y)) { if (y < mn) mn = y; if (y > mx) mx = y; } return mx > mn ? mx - mn : 0; }).filter(v => v > 0).sort((a, b) => a - b);
-          const refSpan = spans.length ? spans[Math.floor(spans.length / 2)] : undefined;
+          // 使用所有目标曲线的全局联合 Y 跨度，并计算统一公共基线（防止未填 Y 时各曲线各飞各的）
+          let gMin = Infinity, gMax = -Infinity;
+          const lowMeans = [];
+          for (const i of idxs) {
+            const ser = AppState.series[i];
+            const vals = [];
+            for (const y of ser.curY) if (Number.isFinite(y)) { if (y < gMin) gMin = y; if (y > gMax) gMax = y; vals.push(y); }
+            if (vals.length) {
+              vals.sort((a, b) => a - b);
+              const take = Math.max(1, Math.floor(vals.length * 0.2));
+              lowMeans.push(vals.slice(0, take).reduce((a, b) => a + b, 0) / take);
+            }
+          }
+          const refSpan = gMax > gMin ? (gMax - gMin) : undefined;
+          const commonBaseY = Number.isFinite(AppState.globalBrushBaseY)
+            ? AppState.globalBrushBaseY
+            : (lowMeans.length ? Math.min(...lowMeans) : NaN);
           const previews = [];
           idxs.forEach((i, j) => {
             const ser = AppState.series[i];
             const { idxStart, idxEnd } = findIndexRangeByX(ser.curX, xMin, xMax);
             if (idxStart >= 0 && idxEnd > idxStart) {
-              const r = computeGlobalPeakSculpt(ser.curX, ser.curY, idxStart, idxEnd, AppState.globalBrushBaseY, AppState.globalBrushSteep, AppState.globalBrushOuter, 1, {
+              const r = computeGlobalPeakSculpt(ser.curX, ser.curY, idxStart, idxEnd, commonBaseY, AppState.globalBrushSteep, AppState.globalBrushOuter, 1, {
                 peakX: AppState.globalBrushPeakX, slotIndex: j, slotCount: idxs.length, refSpan, seed: i * 1.73 + 0.41
               });
               previews.push({ seriesIdx: i, isActive: i === AppState.activeSeriesIdx, curX: r.curX, curY: r.curY });
@@ -4673,13 +4709,26 @@
           });
           if (matched.length === 0) { renderPlot(); return; }
           pushHistoryBatch(`峰型重塑 (${matched.length}条曲线)`, matched);
-          const spans = matched.map(i => { let mn = Infinity, mx = -Infinity; for (const y of AppState.series[i].curY) if (Number.isFinite(y)) { if (y < mn) mn = y; if (y > mx) mx = y; } return mx > mn ? mx - mn : 0; }).filter(v => v > 0).sort((a, b) => a - b);
-          const refSpan = spans.length ? spans[Math.floor(spans.length / 2)] : undefined;
-          let totalAdded = 0, usedBaseY = AppState.globalBrushBaseY, usedPeakX = NaN;
+          let gMin = Infinity, gMax = -Infinity;
+          const lowMeans = [];
+          for (const i of matched) {
+            const vals = [];
+            for (const y of AppState.series[i].curY) if (Number.isFinite(y)) { if (y < gMin) gMin = y; if (y > gMax) gMax = y; vals.push(y); }
+            if (vals.length) {
+              vals.sort((a, b) => a - b);
+              const take = Math.max(1, Math.floor(vals.length * 0.2));
+              lowMeans.push(vals.slice(0, take).reduce((a, b) => a + b, 0) / take);
+            }
+          }
+          const refSpan = gMax > gMin ? (gMax - gMin) : undefined;
+          const commonBaseY = Number.isFinite(AppState.globalBrushBaseY)
+            ? AppState.globalBrushBaseY
+            : (lowMeans.length ? Math.min(...lowMeans) : NaN);
+          let totalAdded = 0, usedBaseY = commonBaseY, usedPeakX = NaN;
           matched.forEach((i, j) => {
             const ser = AppState.series[i];
             const { idxStart, idxEnd } = findIndexRangeByX(ser.curX, xMin, xMax);
-            const res = computeGlobalPeakSculpt(ser.curX, ser.curY, idxStart, idxEnd, AppState.globalBrushBaseY, AppState.globalBrushSteep, AppState.globalBrushOuter, AppState.globalBrushDensify, {
+            const res = computeGlobalPeakSculpt(ser.curX, ser.curY, idxStart, idxEnd, commonBaseY, AppState.globalBrushSteep, AppState.globalBrushOuter, AppState.globalBrushDensify, {
               peakX: AppState.globalBrushPeakX, slotIndex: j, slotCount: matched.length, refSpan, seed: i * 1.73 + 0.41
             });
             ser.curX = res.curX; ser.curY = res.curY;
@@ -5975,7 +6024,7 @@
         setStatus(`已将整体推拉目标基线设为当前曲线低位均值 Y = ${formatScientificNice(avg)}。`);
       });
       dom.rngGlobalBrushSteep.addEventListener('input', () => { AppState.globalBrushSteep = Number(dom.rngGlobalBrushSteep.value) || 1.6; dom.lblGlobalBrushSteep.textContent = AppState.globalBrushSteep.toFixed(1); });
-      dom.rngGlobalBrushOuter.addEventListener('input', () => { AppState.globalBrushOuter = Number(dom.rngGlobalBrushOuter.value) || 0; dom.lblGlobalBrushOuter.textContent = `${AppState.globalBrushOuter.toFixed(2)}%`; });
+      dom.rngGlobalBrushOuter.addEventListener('input', () => { AppState.globalBrushOuter = Number(dom.rngGlobalBrushOuter.value) || 0; dom.lblGlobalBrushOuter.textContent = `${AppState.globalBrushOuter.toFixed(1)}%`; });
       dom.selGlobalBrushDensify.addEventListener('change', () => { AppState.globalBrushDensify = Number(dom.selGlobalBrushDensify.value) || 1; });
 
       // 基线调平 (v4.5)
@@ -6743,8 +6792,8 @@
       dom.selBrushKernel.value = AppState.brushKernel;
       dom.selGlobalBrushScope.value = AppState.globalBrushScope;
       dom.rngGlobalBrushSteep.value = String(AppState.globalBrushSteep); dom.lblGlobalBrushSteep.textContent = Number(AppState.globalBrushSteep).toFixed(1);
-      if (!(AppState.globalBrushOuter >= 0 && AppState.globalBrushOuter <= 5)) AppState.globalBrushOuter = 1.20;
-      dom.rngGlobalBrushOuter.value = String(AppState.globalBrushOuter); dom.lblGlobalBrushOuter.textContent = `${Number(AppState.globalBrushOuter).toFixed(2)}%`;
+      if (!(AppState.globalBrushOuter >= 0 && AppState.globalBrushOuter <= 10)) AppState.globalBrushOuter = 2.5;
+      dom.rngGlobalBrushOuter.value = String(AppState.globalBrushOuter); dom.lblGlobalBrushOuter.textContent = `${Number(AppState.globalBrushOuter).toFixed(1)}%`;
       dom.selGlobalBrushDensify.value = String(AppState.globalBrushDensify);
       dom.selBlScope.value = AppState.blScope;
       dom.selBlModel.value = AppState.blModel;

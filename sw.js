@@ -1,5 +1,5 @@
-/* WK-DataProc Service Worker v5.8.1: Network-First 自动更新 + 断网离线可用 */
-const CACHE_NAME = 'wk-dataproc-v5.8.1';
+/* WK-DataProc Service Worker v5.8.2: Network-First 自动更新 + 断网离线可用 */
+const CACHE_NAME = 'wk-dataproc-v5.8.2';
 const CORE_ASSETS = [
   './',
   './index.html',
