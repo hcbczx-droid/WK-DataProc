@@ -411,7 +411,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v5.8.2</span>
+        <span class="ver">v5.9.0</span>
       </div>
 
       <div class="toolbar-group">
@@ -1321,6 +1321,7 @@
       errBarScale: 1,
       errBarYUnit: 'A',
       peakSubMode: 'peak_reshape', peakTiltScope: 'active', peakTiltDensify: 1, peakTiltSelection: null,
+      lastLiveOp: null,
       brushRadius: 12, brushKernel: 'gaussian',
       globalBrushScope: 'active', globalBrushPeakX: NaN, globalBrushPickingX: false, globalBrushBaseY: NaN, globalBrushPickingY: false,
       globalBrushSteep: 1.6, globalBrushOuter: 2.5, globalBrushDensify: 1,
@@ -1879,6 +1880,7 @@
     }
 
     function pushHistory(label, seriesIdx = AppState.activeSeriesIdx) {
+      AppState.lastLiveOp = null;
       const s = AppState.series[seriesIdx]; if (!s) return;
       AppState.history.push({ seriesIdx, xSnap: new Float64Array(s.curX), ySnap: new Float64Array(s.curY), label });
       if (AppState.history.length > MAX_HISTORY) AppState.history.shift();
@@ -1886,6 +1888,7 @@
       updateActionButtons();
     }
     function pushHistoryBatch(label, indices) {
+      AppState.lastLiveOp = null;
       const multi = [];
       for (const idx of indices) {
         const s = AppState.series[idx];
@@ -1898,6 +1901,7 @@
       updateActionButtons();
     }
     function undo() {
+      AppState.lastLiveOp = null;
       if (AppState.history.length === 0) return;
       const entry = AppState.history.pop();
       if (entry.multi) {
@@ -1916,6 +1920,7 @@
       setStatus(`已撤销：${entry.label}`); refreshAll();
     }
     function redo() {
+      AppState.lastLiveOp = null;
       if (AppState.redoStack.length === 0) return;
       const entry = AppState.redoStack.pop();
       if (entry.multi) {
@@ -4330,8 +4335,9 @@
             AppState.globalBrushPeakX = refX; AppState.globalBrushPickingX = false;
             dom.numGlobalBrushPeakX.value = Number(refX.toPrecision(6));
             dom.btnGlobalBrushPickX.classList.remove('btn-primary'); dom.btnGlobalBrushPickX.textContent = '图上选顶点 X';
-            setStatus(`已锁定峰型重塑顶点 X = ${formatTick(refX)}，横向框选峰区即可按此顶点重塑。`);
-            renderPlot(); return;
+            if (!reapplyLastLiveOp('peak_reshape', false)) renderPlot();
+            setStatus(`已锁定峰型重塑顶点 X = ${formatTick(refX)}。`);
+            return;
           }
           if (AppState.globalBrushPickingY) {
             const hit = findNearestPoint(pos, pr, true);
@@ -4339,8 +4345,9 @@
             AppState.globalBrushBaseY = refY; AppState.globalBrushPickingY = false;
             dom.numGlobalBrushBaseY.value = Number(refY.toPrecision(6));
             dom.btnGlobalBrushPickY.classList.remove('btn-primary'); dom.btnGlobalBrushPickY.textContent = '图上吸取 Y';
-            setStatus(`已吸取峰型重塑目标基线 Y = ${formatScientificNice(refY)}，横向框选峰型区域即可直接生效。`);
-            renderPlot(); return;
+            if (!reapplyLastLiveOp('peak_reshape', false)) renderPlot();
+            setStatus(`已吸取峰型重塑目标基线 Y = ${formatScientificNice(refY)}。`);
+            return;
           }
           AppState.dragState = { type: 'global_brush', xPxStart: pos.x, xPxEnd: pos.x, xDataStart: dPos.x, previews: null };
         } else if (AppState.mode === 'peak_tilt') {
@@ -4576,18 +4583,22 @@
 
         if (ds.type === 'erase') {
           if (ds.preview && ds.idxStart >= 0 && ds.idxEnd >= ds.idxStart) {
+            const snap = { seriesIdx: AppState.activeSeriesIdx, idxStart: ds.idxStart, idxEnd: ds.idxEnd, baseX: new Float64Array(s.curX), baseY: new Float64Array(s.curY) };
             pushHistory(`框选抹峰 [${s.name} #${ds.idxStart + 1}~#${ds.idxEnd + 1}]`);
             for (let k = 0; k < ds.preview.length; k++) s.curY[ds.idxStart + k] = ds.preview[k];
-            setStatus(`已完成「${s.name}」框选抹峰（共 ${ds.preview.length} 点）。`); refreshAll();
+            AppState.lastLiveOp = { type: 'erase', datasetId: AppState.activeDatasetId, snapshots: [snap] };
+            setStatus(`已完成「${s.name}」框选抹峰（共 ${ds.preview.length} 点，可继续微调右侧参数实时联动）。`); refreshAll();
           } else renderPlot();
         } else if (ds.type === 'smooth') {
           if (ds.preview && ds.idxStart >= 0 && ds.idxEnd >= ds.idxStart) {
             const p = ds.preview;
+            const snap = { seriesIdx: AppState.activeSeriesIdx, idxStart: ds.idxStart, idxEnd: ds.idxEnd, baseX: new Float64Array(s.curX), baseY: new Float64Array(s.curY) };
             pushHistory(`无缝框选平滑 [${s.name} ${p.origCount}点${p.added > 0 ? `→+${p.added}` : ''}]`);
             s.curX = p.curX; s.curY = p.curY;
             if (p.added > 0) remapStatsAfterDensify(AppState.activeSeriesIdx);
+            AppState.lastLiveOp = { type: 'smooth', datasetId: AppState.activeDatasetId, snapshots: [snap] };
             const densTxt = p.added > 0 ? `，加密插点 +${p.added}（共 ${s.curX.length} 点）` : '';
-            setStatus(`已完成「${s.name}」无缝框选平滑（区间 ${p.origCount} 点${densTxt}，最大 ΔY=${formatTick(p.maxDelta)}）。`); refreshAll();
+            setStatus(`已完成「${s.name}」无缝框选平滑（区间 ${p.origCount} 点${densTxt}，可继续调参数实时联动）。`); refreshAll();
           } else { setStatus('所选 XY 矩形框内未包含当前曲线的数据点。'); renderPlot(); }
         } else if (ds.type === 'stat_box') {
           const pr = getPlotRect(), xEndData = pxToData(ds.xPxEnd, pr.y, pr).x;
@@ -4644,8 +4655,12 @@
               if (r.added > 0) remapStatsAfterDensify(snap.seriesIdx);
             }
           }
-          updatePeakTiltControls();
-          setStatus(`已完成 ${ds.snapshots ? ds.snapshots.length : 1} 条曲线的峰位倾斜（倾斜度 ${Math.round(ds.shear * 100)}%，峰底已锚定，Ctrl+Z 可撤销）。`);
+          if (ds.snapshots && ds.snapshots.length > 0) {
+            AppState.lastLiveOp = { type: 'peak_tilt', datasetId: AppState.activeDatasetId, snapshots: ds.snapshots };
+          }
+          const pct = Math.round(ds.shear * 100);
+          dom.rngPeakTiltPos.value = String(pct); dom.lblPeakTiltPos.textContent = `${pct > 0 ? '+' : ''}${pct}%`;
+          setStatus(`已完成 ${ds.snapshots ? ds.snapshots.length : 1} 条曲线的峰位倾斜（倾斜度 ${pct}%，可继续拖滑块实时微调）。`);
           refreshAll();
         } else if (ds.type === 'peak_select') {
           const pr = getPlotRect(), xEndData = pxToData(ds.xPxEnd, pr.y, pr).x;
@@ -4681,7 +4696,8 @@
             }
             const { idxStart, idxEnd } = findIndexRangeByX(s.curX, ms.xStart, ms.xEnd);
             if (idxStart >= 0 && idxEnd >= idxStart + 1) AppState.moveSelection = { seriesId: s.id, idxStart, idxEnd, xStart: Math.min(s.curX[idxStart], s.curX[idxEnd]), xEnd: Math.max(s.curX[idxStart], s.curX[idxEnd]) };
-            setStatus(`已完成「${s.name}」框选局部压向基线（压缩程度 ${Math.round(ds.ratio * 100)}%，目标 Y=${formatTick(ds.refBaseY)}）。`);
+            AppState.lastLiveOp = { type: 'move_compress', datasetId: AppState.activeDatasetId, refBaseY: ds.refBaseY, snapshots: [{ seriesIdx: AppState.activeSeriesIdx, idxStart: ms.idxStart, idxEnd: ms.idxEnd, baseX: ds.baseX, baseY: ds.baseY }] };
+            setStatus(`已完成「${s.name}」框选局部压向基线（压缩程度 ${Math.round(ds.ratio * 100)}%，可继续调滑块实时联动）。`);
             refreshAll();
           } else {
             if (ms && AppState.moveDensify > 1 && (Math.abs(ds.dx) > 1e-15 || Math.abs(ds.dy) > 1e-15)) {
@@ -4708,6 +4724,10 @@
             return r.idxStart >= 0 && r.idxEnd > r.idxStart;
           });
           if (matched.length === 0) { renderPlot(); return; }
+          const reshapeSnaps = matched.map(i => {
+            const ser = AppState.series[i], rg = findIndexRangeByX(ser.curX, xMin, xMax);
+            return { seriesIdx: i, idxStart: rg.idxStart, idxEnd: rg.idxEnd, baseX: new Float64Array(ser.curX), baseY: new Float64Array(ser.curY) };
+          });
           pushHistoryBatch(`峰型重塑 (${matched.length}条曲线)`, matched);
           let gMin = Infinity, gMax = -Infinity;
           const lowMeans = [];
@@ -4725,22 +4745,22 @@
             ? AppState.globalBrushBaseY
             : (lowMeans.length ? Math.min(...lowMeans) : NaN);
           let totalAdded = 0, usedBaseY = commonBaseY, usedPeakX = NaN;
-          matched.forEach((i, j) => {
-            const ser = AppState.series[i];
-            const { idxStart, idxEnd } = findIndexRangeByX(ser.curX, xMin, xMax);
-            const res = computeGlobalPeakSculpt(ser.curX, ser.curY, idxStart, idxEnd, commonBaseY, AppState.globalBrushSteep, AppState.globalBrushOuter, AppState.globalBrushDensify, {
-              peakX: AppState.globalBrushPeakX, slotIndex: j, slotCount: matched.length, refSpan, seed: i * 1.73 + 0.41
+          reshapeSnaps.forEach((snap, j) => {
+            const ser = AppState.series[snap.seriesIdx];
+            const res = computeGlobalPeakSculpt(snap.baseX, snap.baseY, snap.idxStart, snap.idxEnd, commonBaseY, AppState.globalBrushSteep, AppState.globalBrushOuter, AppState.globalBrushDensify, {
+              peakX: AppState.globalBrushPeakX, slotIndex: j, slotCount: reshapeSnaps.length, refSpan, seed: snap.seriesIdx * 1.73 + 0.41
             });
             ser.curX = res.curX; ser.curY = res.curY;
-            if (res.added > 0) { totalAdded += res.added; remapStatsAfterDensify(i); }
+            if (res.added > 0) { totalAdded += res.added; remapStatsAfterDensify(snap.seriesIdx); }
             if (!Number.isFinite(usedBaseY) && Number.isFinite(res.baseY)) usedBaseY = res.baseY;
             if (!Number.isFinite(usedPeakX) && Number.isFinite(res.xPeak)) usedPeakX = res.xPeak;
           });
+          AppState.lastLiveOp = { type: 'peak_reshape', datasetId: AppState.activeDatasetId, refSpan, commonBaseY: usedBaseY, snapshots: reshapeSnaps };
           if (!Number.isFinite(AppState.globalBrushBaseY) && Number.isFinite(usedBaseY)) {
             AppState.globalBrushBaseY = usedBaseY;
             dom.numGlobalBrushBaseY.value = Number(usedBaseY.toPrecision(6));
           }
-          setStatus(`已完成 ${matched.length} 条曲线的峰型重塑（顶点 X=${formatTick(usedPeakX)}，基线 Y=${formatScientificNice(usedBaseY)}，分离度 ${AppState.globalBrushOuter}%${totalAdded > 0 ? `，加密 +${totalAdded} 点` : ''}，Ctrl+Z 可撤销）。`);
+          setStatus(`已完成 ${matched.length} 条曲线的峰型重塑（可继续调整右侧参数实时联动图形与数据，Ctrl+Z 可撤销）。`);
           refreshAll();
         } else if (ds.type === 'bl_region') {
           const pr = getPlotRect(), xEndData = pxToData(ds.xPxEnd, pr.y, pr).x;
@@ -4754,16 +4774,20 @@
             return r.idxStart >= 0 && r.idxEnd >= r.idxStart;
           });
           if (matched.length === 0) { renderPlot(); return; }
+          const blSnaps = matched.map(i => {
+            const ser = AppState.series[i], rg = findIndexRangeByX(ser.curX, xMin, xMax);
+            return { seriesIdx: i, idxStart: rg.idxStart, idxEnd: rg.idxEnd, baseX: new Float64Array(ser.curX), baseY: new Float64Array(ser.curY) };
+          });
           pushHistoryBatch(`框选区抹平对齐 (${matched.length}条曲线)`, matched);
           let totalAdded = 0;
-          for (const i of matched) {
-            const ser = AppState.series[i];
-            const { idxStart, idxEnd } = findIndexRangeByX(ser.curX, xMin, xMax);
-            const res = computeBoxBaselineLeveling(ser.curX, ser.curY, idxStart, idxEnd, AppState.blRegionRipple, AppState.blRegionFeather, AppState.blRegionDensify);
+          for (const snap of blSnaps) {
+            const ser = AppState.series[snap.seriesIdx];
+            const res = computeBoxBaselineLeveling(snap.baseX, snap.baseY, snap.idxStart, snap.idxEnd, AppState.blRegionRipple, AppState.blRegionFeather, AppState.blRegionDensify);
             ser.curX = res.curX; ser.curY = res.curY;
-            if (res.added > 0) { totalAdded += res.added; remapStatsAfterDensify(i); }
+            if (res.added > 0) { totalAdded += res.added; remapStatsAfterDensify(snap.seriesIdx); }
           }
-          setStatus(`已完成 ${matched.length} 条曲线的框选区抹平对齐（微起伏 ${AppState.blRegionRipple}%，羽化 ${AppState.blRegionFeather} 点${totalAdded > 0 ? `，加密 +${totalAdded} 点` : ''}，Ctrl+Z 可撤销）。`);
+          AppState.lastLiveOp = { type: 'bl_region', datasetId: AppState.activeDatasetId, snapshots: blSnaps };
+          setStatus(`已完成 ${matched.length} 条曲线的框选区抹平对齐（可继续调滑块实时联动，Ctrl+Z 可撤销）。`);
           refreshAll();
         } else if (ds.type === 'bl_zone') {
           const pr = getPlotRect(), xEndData = pxToData(ds.xPxEnd, pr.y, pr).x;
@@ -5530,6 +5554,69 @@
       renderPlot();
     }
     const PEAK_SUB_MODES = ['peak_reshape', 'peak_tilt', 'erase', 'peakshift'];
+    /** 全局实时参数联动引擎（v5.9.0）：调整参数时基于最近一次操作的原始快照无损重算，图形与数据表实时同步，不污染撤销栈 */
+    function reapplyLastLiveOp(expectedType, isDragging = false) {
+      const op = AppState.lastLiveOp;
+      if (!op || op.type !== expectedType || op.datasetId !== AppState.activeDatasetId) return false;
+      if (!Array.isArray(op.snapshots) || op.snapshots.length === 0) return false;
+
+      if (expectedType === 'peak_reshape') {
+        const baseY = Number.isFinite(AppState.globalBrushBaseY) ? AppState.globalBrushBaseY : op.commonBaseY;
+        const densify = isDragging ? 1 : AppState.globalBrushDensify;
+        op.snapshots.forEach((snap, j) => {
+          const ser = AppState.series[snap.seriesIdx]; if (!ser) return;
+          const res = computeGlobalPeakSculpt(snap.baseX, snap.baseY, snap.idxStart, snap.idxEnd, baseY, AppState.globalBrushSteep, AppState.globalBrushOuter, densify, {
+            peakX: AppState.globalBrushPeakX, slotIndex: j, slotCount: op.snapshots.length, refSpan: op.refSpan, seed: snap.seriesIdx * 1.73 + 0.41
+          });
+          ser.curX = res.curX; ser.curY = res.curY;
+          if (res.added > 0) remapStatsAfterDensify(snap.seriesIdx);
+        });
+      } else if (expectedType === 'peak_tilt') {
+        const shear = Math.max(-0.80, Math.min(0.80, (Number(dom.rngPeakTiltPos.value) || 0) / 100));
+        const densify = isDragging ? 1 : AppState.peakTiltDensify;
+        for (const snap of op.snapshots) {
+          const ser = AppState.series[snap.seriesIdx]; if (!ser) return false;
+          const res = computeLocalPeakShear(snap.baseX, snap.baseY, snap.idxStart, snap.idxEnd, shear, densify);
+          ser.curX = res.curX; ser.curY = res.curY;
+          if (res.added > 0) remapStatsAfterDensify(snap.seriesIdx);
+        }
+      } else if (expectedType === 'erase') {
+        const snap = op.snapshots[0], ser = AppState.series[snap.seriesIdx]; if (!ser) return false;
+        const prev = computePeakErase(snap.baseX, snap.baseY, snap.idxStart, snap.idxEnd, AppState.interpMethod, AppState.anchorSpan, AppState.keepNoise);
+        ser.curX = new Float64Array(snap.baseX);
+        ser.curY = new Float64Array(snap.baseY);
+        for (let k = 0; k < prev.length; k++) ser.curY[snap.idxStart + k] = prev[k];
+      } else if (expectedType === 'smooth') {
+        const snap = op.snapshots[0], ser = AppState.series[snap.seriesIdx]; if (!ser) return false;
+        const densify = isDragging ? 1 : AppState.smoothDensify;
+        const res = computeSeamlessBoxSmooth(snap.baseX, snap.baseY, snap.idxStart, snap.idxEnd, AppState.smoothMethod, AppState.smoothWindow, AppState.smoothIter, densify);
+        if (!res) return false;
+        ser.curX = res.curX; ser.curY = res.curY;
+        if (res.added > 0) remapStatsAfterDensify(snap.seriesIdx);
+      } else if (expectedType === 'bl_region') {
+        const densify = isDragging ? 1 : AppState.blRegionDensify;
+        for (const snap of op.snapshots) {
+          const ser = AppState.series[snap.seriesIdx]; if (!ser) continue;
+          const res = computeBoxBaselineLeveling(snap.baseX, snap.baseY, snap.idxStart, snap.idxEnd, AppState.blRegionRipple, AppState.blRegionFeather, densify);
+          ser.curX = res.curX; ser.curY = res.curY;
+          if (res.added > 0) remapStatsAfterDensify(snap.seriesIdx);
+        }
+      } else if (expectedType === 'move_compress') {
+        const snap = op.snapshots[0], ser = AppState.series[snap.seriesIdx]; if (!ser) return false;
+        const densify = isDragging ? 1 : AppState.moveDensify;
+        const refBaseY = Number.isFinite(AppState.moveTargetY) ? AppState.moveTargetY : op.refBaseY;
+        const res = computeLocalYCompress(snap.baseX, snap.baseY, snap.idxStart, snap.idxEnd, (AppState.moveCompressScale || 0) / 100, AppState.moveFeather, refBaseY, densify);
+        ser.curX = res.curX; ser.curY = res.curY;
+        if (res.added > 0) remapStatsAfterDensify(snap.seriesIdx);
+      } else {
+        return false;
+      }
+
+      if (isDragging && getRowCount() > 2500) renderPlot();
+      else refreshAll();
+      return true;
+    }
+
     function setMode(mode) {
       if (mode === 'peak_tools') mode = PEAK_SUB_MODES.includes(AppState.peakSubMode) ? AppState.peakSubMode : 'peak_reshape';
       if (PEAK_SUB_MODES.includes(mode)) AppState.peakSubMode = mode;
@@ -5789,27 +5876,29 @@
 
       dom.peakSubBtns.forEach(btn => btn.addEventListener('click', () => setMode(btn.dataset.peakSub)));
       dom.selPeakTiltScope.addEventListener('change', () => { AppState.peakTiltScope = dom.selPeakTiltScope.value; updatePeakTiltControls(); renderPlot(); });
-      dom.selPeakTiltDensify.addEventListener('change', () => { AppState.peakTiltDensify = Number(dom.selPeakTiltDensify.value) || 1; });
-      dom.rngPeakTiltPos.addEventListener('input', () => { const v = Number(dom.rngPeakTiltPos.value) || 0; dom.lblPeakTiltPos.textContent = `${v > 0 ? '+' : ''}${v}%`; });
-      dom.rngPeakTiltPos.addEventListener('change', () => {
-        const s = getActiveSeries(), ts = AppState.peakTiltSelection; if (!s || !ts) return;
-        const shear = Math.max(-0.80, Math.min(0.80, Number(dom.rngPeakTiltPos.value) / 100));
-        if (Math.abs(shear) < 1e-4) return;
-        const idxs = AppState.peakTiltScope === 'visible'
-          ? AppState.series.map((ser, i) => (ser.visible ? i : -1)).filter(i => i >= 0)
-          : [AppState.activeSeriesIdx];
-        const matched = idxs.filter(i => { const rg = findIndexRangeByX(AppState.series[i].curX, ts.xStart, ts.xEnd); return rg.idxStart >= 0 && rg.idxEnd > rg.idxStart + 2; });
-        if (!matched.length) return;
-        pushHistoryBatch(`峰位倾斜 (${matched.length}条曲线)`, matched);
-        for (const i of matched) {
-          const ser = AppState.series[i], rg = findIndexRangeByX(ser.curX, ts.xStart, ts.xEnd);
-          const r = computeLocalPeakShear(ser.curX, ser.curY, rg.idxStart, rg.idxEnd, shear, AppState.peakTiltDensify);
-          ser.curX = r.curX; ser.curY = r.curY;
-          if (r.added > 0) remapStatsAfterDensify(i);
+      dom.selPeakTiltDensify.addEventListener('change', () => { AppState.peakTiltDensify = Number(dom.selPeakTiltDensify.value) || 1; reapplyLastLiveOp('peak_tilt', false); });
+      dom.rngPeakTiltPos.addEventListener('input', () => {
+        const v = Number(dom.rngPeakTiltPos.value) || 0;
+        dom.lblPeakTiltPos.textContent = `${v > 0 ? '+' : ''}${v}%`;
+        const s = getActiveSeries(), ts = AppState.peakTiltSelection;
+        if (!s || !ts) return;
+        if (!AppState.lastLiveOp || AppState.lastLiveOp.type !== 'peak_tilt' || AppState.lastLiveOp.datasetId !== AppState.activeDatasetId) {
+          const idxs = AppState.peakTiltScope === 'visible'
+            ? AppState.series.map((ser, i) => (ser.visible ? i : -1)).filter(i => i >= 0)
+            : [AppState.activeSeriesIdx];
+          const snaps = [];
+          for (const i of idxs) {
+            const ser = AppState.series[i], rg = findIndexRangeByX(ser.curX, ts.xStart, ts.xEnd);
+            if (rg.idxStart >= 0 && rg.idxEnd > rg.idxStart + 2) snaps.push({ seriesIdx: i, idxStart: rg.idxStart, idxEnd: rg.idxEnd, baseX: new Float64Array(ser.curX), baseY: new Float64Array(ser.curY) });
+          }
+          if (!snaps.length) return;
+          pushHistoryBatch(`峰位倾斜 (${snaps.length}条曲线)`, snaps.map(o => o.seriesIdx));
+          AppState.lastLiveOp = { type: 'peak_tilt', datasetId: AppState.activeDatasetId, snapshots: snaps };
         }
-        updatePeakTiltControls();
-        setStatus(`已完成 ${matched.length} 条曲线的峰位倾斜（倾斜度 ${Math.round(shear * 100)}%，峰底已锚定）。`);
-        refreshAll();
+        reapplyLastLiveOp('peak_tilt', true);
+      });
+      dom.rngPeakTiltPos.addEventListener('change', () => {
+        reapplyLastLiveOp('peak_tilt', false);
       });
       dom.btnPeakTiltCenter.addEventListener('click', () => {
         const s = getActiveSeries(), ts = AppState.peakTiltSelection; if (!s || !ts) return;
@@ -5831,10 +5920,10 @@
       });
       dom.btnClearPeakTiltSel.addEventListener('click', () => { AppState.peakTiltSelection = null; updatePeakTiltControls(); renderPlot(); });
 
-      // 编辑参数
-      dom.selInterp.addEventListener('change', () => { AppState.interpMethod = dom.selInterp.value; });
-      dom.numAnchorSpan.addEventListener('change', () => { AppState.anchorSpan = Math.max(2, Math.min(50, Number(dom.numAnchorSpan.value) || 6)); });
-      dom.chkKeepNoise.addEventListener('change', () => { AppState.keepNoise = dom.chkKeepNoise.checked; });
+      // 编辑参数（全面板支持最近一次操作的实时联动更新）
+      dom.selInterp.addEventListener('change', () => { AppState.interpMethod = dom.selInterp.value; reapplyLastLiveOp('erase', false); });
+      dom.numAnchorSpan.addEventListener('change', () => { AppState.anchorSpan = Math.max(2, Math.min(50, Number(dom.numAnchorSpan.value) || 6)); reapplyLastLiveOp('erase', false); });
+      dom.chkKeepNoise.addEventListener('change', () => { AppState.keepNoise = dom.chkKeepNoise.checked; reapplyLastLiveOp('erase', false); });
       function updateSmoothMethodUI() {
         const isAkima = AppState.smoothMethod === 'akima';
         dom.smoothMethodBtns.forEach(b => b.classList.toggle('active', b.dataset.smoothMethod === AppState.smoothMethod));
@@ -5850,11 +5939,13 @@
       dom.smoothMethodBtns.forEach(btn => btn.addEventListener('click', () => {
         AppState.smoothMethod = btn.dataset.smoothMethod;
         updateSmoothMethodUI();
+        reapplyLastLiveOp('smooth', false);
         if (AppState.smoothMethod === 'akima') setStatus('已切换为「保峰样条加密」：不改变原始实测点与峰强，可框选峰区或点下方按钮一键圆润整条/全部可见曲线。');
       }));
-      dom.rngSmoothWin.addEventListener('input', () => { AppState.smoothWindow = Number(dom.rngSmoothWin.value); dom.lblSmoothWin.textContent = String(AppState.smoothWindow); });
-      dom.numSmoothIter.addEventListener('change', () => { AppState.smoothIter = Math.max(1, Math.min(10, Number(dom.numSmoothIter.value) || 1)); });
-      dom.selSmoothDensify.addEventListener('change', () => { AppState.smoothDensify = Math.max(1, Math.min(8, Number(dom.selSmoothDensify.value) || 1)); });
+      dom.rngSmoothWin.addEventListener('input', () => { AppState.smoothWindow = Number(dom.rngSmoothWin.value); dom.lblSmoothWin.textContent = String(AppState.smoothWindow); reapplyLastLiveOp('smooth', true); });
+      dom.rngSmoothWin.addEventListener('change', () => { reapplyLastLiveOp('smooth', false); });
+      dom.numSmoothIter.addEventListener('change', () => { AppState.smoothIter = Math.max(1, Math.min(10, Number(dom.numSmoothIter.value) || 1)); reapplyLastLiveOp('smooth', false); });
+      dom.selSmoothDensify.addEventListener('change', () => { AppState.smoothDensify = Math.max(1, Math.min(8, Number(dom.selSmoothDensify.value) || 1)); reapplyLastLiveOp('smooth', false); });
       const runBatchUpsample = (allVisible) => {
         const idxs = allVisible
           ? AppState.series.map((ser, i) => (ser.visible ? i : -1)).filter(i => i >= 0)
@@ -5903,9 +5994,11 @@
         updateMoveControls(); updateCanvasCursor(); renderPlot();
       }));
       dom.rngCompressScale.addEventListener('input', () => {
-        AppState.moveCompressScale = Number(dom.rngCompressScale.value) || 100;
+        AppState.moveCompressScale = Number(dom.rngCompressScale.value) || 0;
         dom.lblCompressScale.textContent = `${AppState.moveCompressScale}%`;
+        reapplyLastLiveOp('move_compress', true);
       });
+      dom.rngCompressScale.addEventListener('change', () => { reapplyLastLiveOp('move_compress', false); });
       dom.btnApplyCompress.addEventListener('click', () => {
         const s = getActiveSeries(), ms = AppState.moveSelection;
         if (!s || !ms || ms.seriesId !== s.id) return;
@@ -5922,8 +6015,9 @@
         refreshAll();
       });
       dom.selMoveAxis.addEventListener('change', () => { AppState.moveAxis = dom.selMoveAxis.value; });
-      dom.rngMoveFeather.addEventListener('input', () => { AppState.moveFeather = Number(dom.rngMoveFeather.value) || 0; dom.lblMoveFeather.textContent = String(AppState.moveFeather); renderPlot(); });
-      dom.selMoveDensify.addEventListener('change', () => { AppState.moveDensify = Math.max(1, Math.min(5, Number(dom.selMoveDensify.value) || 1)); });
+      dom.rngMoveFeather.addEventListener('input', () => { AppState.moveFeather = Number(dom.rngMoveFeather.value) || 0; dom.lblMoveFeather.textContent = String(AppState.moveFeather); if (!reapplyLastLiveOp('move_compress', true)) renderPlot(); });
+      dom.rngMoveFeather.addEventListener('change', () => { reapplyLastLiveOp('move_compress', false); });
+      dom.selMoveDensify.addEventListener('change', () => { AppState.moveDensify = Math.max(1, Math.min(5, Number(dom.selMoveDensify.value) || 1)); reapplyLastLiveOp('move_compress', false); });
       dom.numTargetBaseY.addEventListener('input', () => {
         const v = dom.numTargetBaseY.value.trim();
         AppState.moveTargetY = v === '' ? NaN : Number(v);
@@ -5992,7 +6086,7 @@
       dom.rngBrushRadius.addEventListener('input', () => { AppState.brushRadius = Number(dom.rngBrushRadius.value); dom.lblBrushRadius.textContent = String(AppState.brushRadius); renderPlot(); });
       dom.selBrushKernel.addEventListener('change', () => { AppState.brushKernel = dom.selBrushKernel.value; });
       dom.selGlobalBrushScope.addEventListener('change', () => { AppState.globalBrushScope = dom.selGlobalBrushScope.value; });
-      dom.numGlobalBrushPeakX.addEventListener('input', () => { const v = dom.numGlobalBrushPeakX.value.trim(); AppState.globalBrushPeakX = v === '' ? NaN : Number(v); renderPlot(); });
+      dom.numGlobalBrushPeakX.addEventListener('input', () => { const v = dom.numGlobalBrushPeakX.value.trim(); AppState.globalBrushPeakX = v === '' ? NaN : Number(v); if (!reapplyLastLiveOp('peak_reshape', false)) renderPlot(); });
       dom.btnGlobalBrushPickX.addEventListener('click', () => {
         AppState.globalBrushPickingX = !AppState.globalBrushPickingX;
         if (AppState.globalBrushPickingX) { AppState.globalBrushPickingY = false; dom.btnGlobalBrushPickY.classList.remove('btn-primary'); dom.btnGlobalBrushPickY.textContent = '图上吸取 Y'; }
@@ -6001,10 +6095,11 @@
         if (AppState.globalBrushPickingX) setStatus('请在图上点击目标峰顶所在的 X 电位位置。');
       });
       dom.btnGlobalBrushClearX.addEventListener('click', () => {
-        AppState.globalBrushPeakX = NaN; dom.numGlobalBrushPeakX.value = ''; renderPlot();
-        setStatus('已清空自定义顶点 X，框选峰区时默认取区间正中作为顶点 X。');
+        AppState.globalBrushPeakX = NaN; dom.numGlobalBrushPeakX.value = '';
+        if (!reapplyLastLiveOp('peak_reshape', false)) renderPlot();
+        setStatus('已清空自定义顶点 X（采用框选区正中作为顶点 X）。');
       });
-      dom.numGlobalBrushBaseY.addEventListener('input', () => { const v = dom.numGlobalBrushBaseY.value.trim(); AppState.globalBrushBaseY = v === '' ? NaN : Number(v); renderPlot(); });
+      dom.numGlobalBrushBaseY.addEventListener('input', () => { const v = dom.numGlobalBrushBaseY.value.trim(); AppState.globalBrushBaseY = v === '' ? NaN : Number(v); if (!reapplyLastLiveOp('peak_reshape', false)) renderPlot(); });
       dom.btnGlobalBrushPickY.addEventListener('click', () => {
         AppState.globalBrushPickingY = !AppState.globalBrushPickingY;
         if (AppState.globalBrushPickingY) { AppState.globalBrushPickingX = false; dom.btnGlobalBrushPickX.classList.remove('btn-primary'); dom.btnGlobalBrushPickX.textContent = '图上选顶点 X'; }
@@ -6020,12 +6115,14 @@
         const avg = vals.slice(0, take).reduce((a, b) => a + b, 0) / take;
         AppState.globalBrushBaseY = avg;
         dom.numGlobalBrushBaseY.value = Number(avg.toPrecision(6));
-        renderPlot();
-        setStatus(`已将整体推拉目标基线设为当前曲线低位均值 Y = ${formatScientificNice(avg)}。`);
+        if (!reapplyLastLiveOp('peak_reshape', false)) renderPlot();
+        setStatus(`已将目标基线设为当前曲线低位均值 Y = ${formatScientificNice(avg)}。`);
       });
-      dom.rngGlobalBrushSteep.addEventListener('input', () => { AppState.globalBrushSteep = Number(dom.rngGlobalBrushSteep.value) || 1.6; dom.lblGlobalBrushSteep.textContent = AppState.globalBrushSteep.toFixed(1); });
-      dom.rngGlobalBrushOuter.addEventListener('input', () => { AppState.globalBrushOuter = Number(dom.rngGlobalBrushOuter.value) || 0; dom.lblGlobalBrushOuter.textContent = `${AppState.globalBrushOuter.toFixed(1)}%`; });
-      dom.selGlobalBrushDensify.addEventListener('change', () => { AppState.globalBrushDensify = Number(dom.selGlobalBrushDensify.value) || 1; });
+      dom.rngGlobalBrushSteep.addEventListener('input', () => { AppState.globalBrushSteep = Number(dom.rngGlobalBrushSteep.value) || 1.6; dom.lblGlobalBrushSteep.textContent = AppState.globalBrushSteep.toFixed(1); reapplyLastLiveOp('peak_reshape', true); });
+      dom.rngGlobalBrushSteep.addEventListener('change', () => { reapplyLastLiveOp('peak_reshape', false); });
+      dom.rngGlobalBrushOuter.addEventListener('input', () => { AppState.globalBrushOuter = Number(dom.rngGlobalBrushOuter.value) || 0; dom.lblGlobalBrushOuter.textContent = `${AppState.globalBrushOuter.toFixed(1)}%`; reapplyLastLiveOp('peak_reshape', true); });
+      dom.rngGlobalBrushOuter.addEventListener('change', () => { reapplyLastLiveOp('peak_reshape', false); });
+      dom.selGlobalBrushDensify.addEventListener('change', () => { AppState.globalBrushDensify = Number(dom.selGlobalBrushDensify.value) || 1; reapplyLastLiveOp('peak_reshape', false); });
 
       // 基线调平 (v4.5)
       function autoFillBaselineMeanY() {
@@ -6100,9 +6197,11 @@
       dom.rngBlStrength.addEventListener('input', () => { AppState.blStrength = Number(dom.rngBlStrength.value) || 85; dom.lblBlStrength.textContent = `${AppState.blStrength}%`; renderPlot(); });
       dom.selBlProtect.addEventListener('change', () => { AppState.blProtect = dom.selBlProtect.value; dom.blFeatherWrap.style.display = AppState.blProtect === 'lock' ? '' : 'none'; renderPlot(); });
       dom.rngBlFeather.addEventListener('input', () => { AppState.blFeather = Number(dom.rngBlFeather.value) || 10; dom.lblBlFeather.textContent = String(AppState.blFeather); renderPlot(); });
-      dom.rngBlRegionRipple.addEventListener('input', () => { AppState.blRegionRipple = Number(dom.rngBlRegionRipple.value) || 0.30; dom.lblBlRegionRipple.textContent = `${AppState.blRegionRipple.toFixed(2)}%`; });
-      dom.rngBlRegionFeather.addEventListener('input', () => { AppState.blRegionFeather = Number(dom.rngBlRegionFeather.value) || 0; dom.lblBlRegionFeather.textContent = String(AppState.blRegionFeather); });
-      dom.selBlRegionDensify.addEventListener('change', () => { AppState.blRegionDensify = Number(dom.selBlRegionDensify.value) || 1; });
+      dom.rngBlRegionRipple.addEventListener('input', () => { AppState.blRegionRipple = Number(dom.rngBlRegionRipple.value) || 0.30; dom.lblBlRegionRipple.textContent = `${AppState.blRegionRipple.toFixed(2)}%`; reapplyLastLiveOp('bl_region', true); });
+      dom.rngBlRegionRipple.addEventListener('change', () => { reapplyLastLiveOp('bl_region', false); });
+      dom.rngBlRegionFeather.addEventListener('input', () => { AppState.blRegionFeather = Number(dom.rngBlRegionFeather.value) || 0; dom.lblBlRegionFeather.textContent = String(AppState.blRegionFeather); reapplyLastLiveOp('bl_region', true); });
+      dom.rngBlRegionFeather.addEventListener('change', () => { reapplyLastLiveOp('bl_region', false); });
+      dom.selBlRegionDensify.addEventListener('change', () => { AppState.blRegionDensify = Number(dom.selBlRegionDensify.value) || 1; reapplyLastLiveOp('bl_region', false); });
       dom.btnBlClearZones.addEventListener('click', () => { AppState.blZones = []; renderBlZoneList(); renderPlot(); });
       dom.btnApplyBaseline.addEventListener('click', () => {
         if (Number.isNaN(AppState.blTargetY)) { alert('请先输入或吸取目标基线 Y 值。'); return; }
