@@ -402,7 +402,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v5.7.1</span>
+        <span class="ver">v5.7.2</span>
       </div>
 
       <div class="toolbar-group">
@@ -720,8 +720,8 @@
               <input type="range" id="rngGlobalBrushSteep" min="0.8" max="3.2" step="0.1" value="1.6" />
             </div>
             <div class="range-wrap">
-              <div class="range-header"><span>区外贴合基线</span><strong id="lblGlobalBrushOuter">90%</strong></div>
-              <input type="range" id="rngGlobalBrushOuter" min="50" max="100" step="5" value="90" />
+              <div class="range-header"><span>区外微起伏（平滑横线）</span><strong id="lblGlobalBrushOuter">0.30%</strong></div>
+              <input type="range" id="rngGlobalBrushOuter" min="0.05" max="2.0" step="0.05" value="0.30" />
             </div>
             <div class="field-row">
               <label for="selGlobalBrushDensify">加密插点</label>
@@ -1286,7 +1286,7 @@
       errBarYUnit: 'A',
       brushMode: 'local', brushRadius: 12, brushKernel: 'gaussian',
       globalBrushScope: 'active', globalBrushBaseY: NaN, globalBrushPickingY: false,
-      globalBrushSteep: 1.6, globalBrushOuter: 90, globalBrushDensify: 1,
+      globalBrushSteep: 1.6, globalBrushOuter: 0.30, globalBrushDensify: 1,
       peakSelection: null,
 
       // 统计模式状态
@@ -2897,9 +2897,16 @@
         trend[i] = cnt > 0 ? sum / cnt : workY[i];
       }
 
+      let yMin = Infinity, yMax = -Infinity;
+      for (let i = 0; i < n; i++) if (Number.isFinite(workY[i])) { if (workY[i] < yMin) yMin = workY[i]; if (workY[i] > yMax) yMax = workY[i]; }
+      const ySpan = Math.max(yMax - yMin, 1e-12);
       const p = clamp(Number(steepness) || 1.6, 0.5, 4.0);
-      const outerAlpha = clamp(Number(outerStrengthPct) || 90, 0, 100) / 100;
-      const borderFadePts = Math.max(4, Math.min(18, Math.round(6 * df)));
+      // 兼容旧偏好(>5表示旧贴合度百分比，自动回落为 0.30% 微起伏)
+      const rawOuter = Number(outerStrengthPct);
+      const ripplePct = (Number.isFinite(rawOuter) && rawOuter > 0 && rawOuter <= 5) ? rawOuter : 0.30;
+      const rippleAmp = ySpan * (clamp(ripplePct, 0.05, 2.0) / 100);
+      const borderFadePts = Math.max(3, Math.min(16, Math.round(5 * df)));
+      const seed = ((s0 * 1.37 + s1 * 0.73) % (Math.PI * 2));
 
       for (let i = 0; i < n; i++) {
         if (!Number.isFinite(workY[i])) continue;
@@ -2917,10 +2924,14 @@
           const detailWeight = 0.25 * Math.sin(Math.PI * u);
           outY[i] = baseY + peakH * env + detail * detailWeight;
         } else {
+          // 框选区外强制以 baseY 为基准平滑抹平，无缝衔接峰脚无任何台阶，仅叠可控微起伏避免死直线
           const dist = i < s0 ? (s0 - i) : (i - s1);
-          const fade = smooth3(dist / borderFadePts);
-          const leveled = baseY + (trend[i] - baseY) * (1 - outerAlpha) + detail * (1 - outerAlpha * 0.55);
-          outY[i] = baseY * (1 - fade) + leveled * fade;
+          const env = smooth3(dist / borderFadePts);
+          const uAll = n > 1 ? i / (n - 1) : 0;
+          const wave = 0.55 * Math.sin(uAll * Math.PI * 4.3 + seed)
+            + 0.30 * Math.cos(uAll * Math.PI * 9.1 + seed * 1.7)
+            + 0.15 * Math.sin(uAll * Math.PI * 15.7 + seed * 2.3);
+          outY[i] = baseY + rippleAmp * wave * env;
         }
       }
       return { curX: workX, curY: outY, added, baseY };
@@ -5633,7 +5644,7 @@
         setStatus(`已将整体推拉目标基线设为当前曲线低位均值 Y = ${formatScientificNice(avg)}。`);
       });
       dom.rngGlobalBrushSteep.addEventListener('input', () => { AppState.globalBrushSteep = Number(dom.rngGlobalBrushSteep.value) || 1.6; dom.lblGlobalBrushSteep.textContent = AppState.globalBrushSteep.toFixed(1); });
-      dom.rngGlobalBrushOuter.addEventListener('input', () => { AppState.globalBrushOuter = Number(dom.rngGlobalBrushOuter.value) || 90; dom.lblGlobalBrushOuter.textContent = `${AppState.globalBrushOuter}%`; });
+      dom.rngGlobalBrushOuter.addEventListener('input', () => { AppState.globalBrushOuter = Number(dom.rngGlobalBrushOuter.value) || 0.30; dom.lblGlobalBrushOuter.textContent = `${AppState.globalBrushOuter.toFixed(2)}%`; });
       dom.selGlobalBrushDensify.addEventListener('change', () => { AppState.globalBrushDensify = Number(dom.selGlobalBrushDensify.value) || 1; });
 
       // 基线调平 (v4.5)
@@ -6403,7 +6414,8 @@
       dom.selBrushKernel.value = AppState.brushKernel;
       dom.selGlobalBrushScope.value = AppState.globalBrushScope;
       dom.rngGlobalBrushSteep.value = String(AppState.globalBrushSteep); dom.lblGlobalBrushSteep.textContent = Number(AppState.globalBrushSteep).toFixed(1);
-      dom.rngGlobalBrushOuter.value = String(AppState.globalBrushOuter); dom.lblGlobalBrushOuter.textContent = `${AppState.globalBrushOuter}%`;
+      if (!(AppState.globalBrushOuter > 0 && AppState.globalBrushOuter <= 5)) AppState.globalBrushOuter = 0.30;
+      dom.rngGlobalBrushOuter.value = String(AppState.globalBrushOuter); dom.lblGlobalBrushOuter.textContent = `${Number(AppState.globalBrushOuter).toFixed(2)}%`;
       dom.selGlobalBrushDensify.value = String(AppState.globalBrushDensify);
       dom.selBlMode.value = AppState.blMode;
       dom.selBlScope.value = AppState.blScope;
