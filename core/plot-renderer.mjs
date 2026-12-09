@@ -241,9 +241,11 @@ function renderLodSvg(session, opts) {
   const h = Math.max(240, Math.round(Number(opts.height) || 705));
   const pad = { top: opts.title ? 34 : 22, right: 24, bottom: 54, left: 84 };
 
-  const xs = rows.map(r => r.conc), ys = rows.map(r => r.yVal);
+  const xs = rows.map(r => r.conc);
+  const yLows = rows.map(r => r.yVal - (Number.isFinite(r.sd) && r.sd > 0 ? r.sd : 0));
+  const yHighs = rows.map(r => r.yVal + (Number.isFinite(r.sd) && r.sd > 0 ? r.sd : 0));
   const [xMin, xMax] = Array.isArray(opts.xRange) ? opts.xRange : padRange(Math.min(...xs), Math.max(...xs), 0.08);
-  const [yMin, yMax] = Array.isArray(opts.yRange) ? opts.yRange : padRange(Math.min(...ys), Math.max(...ys), 0.1);
+  const [yMin, yMax] = Array.isArray(opts.yRange) ? opts.yRange : padRange(Math.min(...yLows), Math.max(...yHighs), 0.1);
   const xLabel = opts.xLabel ?? `浓度 (${session.lodConcUnit || 'μM'})`;
   const yLabel = opts.yLabel ?? '响应信号 Y';
 
@@ -258,7 +260,14 @@ function renderLodSvg(session, opts) {
     parts.push(`<line x1="${sx(x1).toFixed(2)}" y1="${sy(y1).toFixed(2)}" x2="${sx(x2).toFixed(2)}" y2="${sy(y2).toFixed(2)}" stroke="#dc2626" stroke-width="2.2" stroke-dasharray="6 4"/>`);
   }
   for (const r of rows) {
-    parts.push(`<circle cx="${sx(r.conc).toFixed(2)}" cy="${sy(r.yVal).toFixed(2)}" r="5" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>`);
+    const cx = sx(r.conc), cy = sy(r.yVal);
+    if (Number.isFinite(r.sd) && r.sd > 0) {
+      const yHi = sy(r.yVal + r.sd), yLo = sy(r.yVal - r.sd);
+      parts.push(`<line x1="${cx.toFixed(2)}" y1="${yHi.toFixed(2)}" x2="${cx.toFixed(2)}" y2="${yLo.toFixed(2)}" stroke="#4c1d95" stroke-width="1.5"/>`);
+      parts.push(`<line x1="${(cx - 5).toFixed(2)}" y1="${yHi.toFixed(2)}" x2="${(cx + 5).toFixed(2)}" y2="${yHi.toFixed(2)}" stroke="#4c1d95" stroke-width="1.5"/>`);
+      parts.push(`<line x1="${(cx - 5).toFixed(2)}" y1="${yLo.toFixed(2)}" x2="${(cx + 5).toFixed(2)}" y2="${yLo.toFixed(2)}" stroke="#4c1d95" stroke-width="1.5"/>`);
+    }
+    parts.push(`<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="5" fill="#7c3aed" stroke="#ffffff" stroke-width="1.5"/>`);
   }
   parts.push(`</g>`);
 
