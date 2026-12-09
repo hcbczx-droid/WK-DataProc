@@ -2,6 +2,11 @@
 
 All notable changes to **WK-DataProc** are documented in this file.
 
+## [v5.6.0] - 2026-12-09
+- **MCP 与无头内核新增原生极速导图引擎（`svg` 矢量 / `png` 2× 高清位图）**：
+  - 新增零 npm 依赖绘图模块 `core/plot-renderer.mjs`，支持 `curve`（曲线图，含峰标注/图例/原曲线虚线/数据点）、`lod`（LOD 线性拟合图，含回归方程与 $R^2$/LOD 卡片）与 `errbar`（误差棒图）三种视图；
+  - `wkdp_export` 新增 `format: "svg" | "png"` 及 `perSeries: true` 批量单图导出模式，默认逻辑尺寸 `812 × 705`（2× PNG 输出 `1624 × 1410 px`），PNG 批量导出通过单进程 PyMuPDF（`fitz`）光栅化，免浏览器驱动，百张级导图耗时从十余分钟降至秒级。
+
 ## [v5.5.5] - 2026-12-08
 - **优化误差仿真基线过渡**：取消微扰区边界的强制归零捏合，改为让平滑低频基线分离无缝贯穿整条曲线（含峰底），彻底消除峰区左右边界处可能出现的突兀抬升或下凹台阶（网页端与 MCP 内核同步更新）。
 

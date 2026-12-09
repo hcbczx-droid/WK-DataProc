@@ -6,6 +6,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { renderPlotSvg, rasterizeSvgsToPng } from './plot-renderer.mjs';
 
 export const PALETTE = [
   '#2563eb', '#dc2626', '#059669', '#9333ea',
@@ -1170,8 +1171,49 @@ export class DataProcSession {
     });
   }
 
-  exportFile(outputPath, format = 'xlsx', scope = 'edited') {
+  exportFile(outputPath, format = 'xlsx', scope = 'edited', opts = {}) {
     const absOut = path.resolve(outputPath);
+    if (format === 'svg' || format === 'png') {
+      const renderOpts = { ...opts, scope };
+      const scale = Number(opts.scale) || 2;
+      if (opts.perSeries && String(opts.view || 'curve').toLowerCase() === 'curve') {
+        const st = this.activeDs?.state;
+        if (!st || !st.series.length) throw new Error('No active dataset loaded.');
+        const idxs = (opts.series !== undefined && opts.series !== null && opts.series !== 'visible')
+          ? this.resolveSeriesIndices(opts.series)
+          : st.series.map((s, i) => (s.visible !== false ? i : -1)).filter(i => i >= 0);
+        if (!idxs.length) throw new Error('No series matched for batch image export.');
+        fs.mkdirSync(absOut, { recursive: true });
+        const ext = format === 'svg' ? '.svg' : '.png';
+        const usedNames = new Map();
+        const batchItems = idxs.map(i => {
+          const s = st.series[i];
+          const base = String(s.name || `series_${i + 1}`).replace(/[\\/:*?"<>|]+/g, '_').trim() || `series_${i + 1}`;
+          const cnt = (usedNames.get(base) || 0) + 1;
+          usedNames.set(base, cnt);
+          const fileName = cnt === 1 ? `${base}${ext}` : `${base}_${cnt}${ext}`;
+          const filePath = path.join(absOut, fileName);
+          const svg = renderPlotSvg(this, { ...renderOpts, series: i });
+          return { svg, outputPath: filePath, series: s.name };
+        });
+        if (format === 'svg') {
+          for (const it of batchItems) fs.writeFileSync(it.outputPath, it.svg, 'utf8');
+          return { ok: true, format: 'svg', mode: 'perSeries', count: batchItems.length, dir: absOut, files: batchItems.map(it => it.outputPath) };
+        }
+        const rendered = rasterizeSvgsToPng(batchItems, scale);
+        return { ok: true, format: 'png', mode: 'perSeries', count: rendered.length, scale, width: rendered[0]?.width, height: rendered[0]?.height, dir: absOut, files: rendered.map(r => r.path) };
+      }
+
+      fs.mkdirSync(path.dirname(absOut), { recursive: true });
+      const svg = renderPlotSvg(this, renderOpts);
+      if (format === 'svg') {
+        fs.writeFileSync(absOut, svg, 'utf8');
+        return { ok: true, format: 'svg', view: opts.view || 'curve', width: Number(opts.width) || 812, height: Number(opts.height) || 705, path: absOut };
+      }
+      const [r] = rasterizeSvgsToPng([{ svg, outputPath: absOut }], scale);
+      return { ok: true, format: 'png', view: opts.view || 'curve', scale, width: r.width, height: r.height, path: r.path };
+    }
+
     fs.mkdirSync(path.dirname(absOut), { recursive: true });
     if (format === 'wkdp') {
       fs.writeFileSync(absOut, JSON.stringify(this.serializeWkdp(), null, 2), 'utf8');

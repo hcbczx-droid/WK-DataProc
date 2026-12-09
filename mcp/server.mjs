@@ -80,14 +80,23 @@ const TOOLS = [
   },
   {
     name: 'wkdp_export',
-    description: 'Export processed data to styled .xlsx (with yellow peak & purple sigma highlights), .wkdp project, csv, txt, or origin_errbar (3-col TSV).',
+    description: 'Export processed data (.xlsx/.wkdp/.csv/.txt/origin_errbar) or fast headless plots (.svg vector / .png 2x HD raster for curve, lod, or errbar views; supports single-process batch perSeries export).',
     inputSchema: {
       type: 'object',
       required: ['outputPath'],
       properties: {
-        outputPath: { type: 'string', description: 'Absolute output file path' },
-        format: { type: 'string', enum: ['xlsx', 'wkdp', 'csv', 'txt', 'origin_errbar'], description: 'Default xlsx' },
-        scope: { type: 'string', enum: ['edited', 'original'], description: 'Default edited' }
+        outputPath: { type: 'string', description: 'Absolute output file path (or output directory when perSeries=true)' },
+        format: { type: 'string', enum: ['xlsx', 'wkdp', 'csv', 'txt', 'origin_errbar', 'svg', 'png'], description: 'Default xlsx; use svg/png for fast headless plot export' },
+        scope: { type: 'string', enum: ['edited', 'original'], description: 'Default edited' },
+        view: { type: 'string', enum: ['curve', 'lod', 'errbar'], description: 'Plot view for svg/png (default curve)' },
+        series: { description: 'Series selector for curve plot ("visible", "all", "real", "sim", name, index, or array)' },
+        perSeries: { type: 'boolean', description: 'Batch export one svg/png per matched series into outputPath directory in a single pass' },
+        width: { type: 'number', description: 'Logical SVG width in px (default 812)' },
+        height: { type: 'number', description: 'Logical SVG height in px (default 705)' },
+        scale: { type: 'number', description: 'PNG DPR multiplier (default 2 -> 1624x1410 px)' },
+        title: { type: 'string' }, xLabel: { type: 'string' }, yLabel: { type: 'string' },
+        xRange: { type: 'array', items: { type: 'number' } }, yRange: { type: 'array', items: { type: 'number' } },
+        showLegend: { type: 'boolean' }, showPeaks: { type: 'boolean' }, showOrig: { type: 'boolean' }, showPoints: { type: 'boolean' }
       }
     }
   },
@@ -116,7 +125,7 @@ function handleToolCall(name, args = {}) {
     case 'wkdp_simulate':
       return session.simulate(args);
     case 'wkdp_export':
-      return session.exportFile(args.outputPath, args.format || 'xlsx', args.scope || 'edited');
+      return session.exportFile(args.outputPath, args.format || 'xlsx', args.scope || 'edited', args);
     case 'wkdp_inspect': {
       const target = args.target || 'summary';
       const ds = session.activeDs;
