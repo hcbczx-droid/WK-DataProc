@@ -422,7 +422,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.3.1</span>
+        <span class="ver">v6.3.2</span>
       </div>
 
       <div class="toolbar-group">
@@ -1778,20 +1778,95 @@
       return true;
     }
 
-    async function writeProjectToHandle(handle, jsonStr) {
-      const writable = await handle.createWritable();
-      await writable.write(jsonStr);
-      await writable.close();
+    /* IndexedDB 持久化工程文件句柄 + 串行写锁（避免刷新/自动保存并发导致句柄丢失与重复弹出另存为） */
+    const HANDLE_IDB_NAME = 'WKDataProcHandleDB';
+    const HANDLE_IDB_STORE = 'handles';
+    let _projectWriteQueue = Promise.resolve();
+
+    function openHandleDB() {
+      return new Promise((resolve, reject) => {
+        if (!window.indexedDB) { resolve(null); return; }
+        const req = indexedDB.open(HANDLE_IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(HANDLE_IDB_STORE)) db.createObjectStore(HANDLE_IDB_STORE);
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      });
+    }
+    async function persistProjectHandle(handle) {
+      if (!handle || !handle.name) return;
+      try {
+        const db = await openHandleDB(); if (!db) return;
+        const tx = db.transaction(HANDLE_IDB_STORE, 'readwrite');
+        const st = tx.objectStore(HANDLE_IDB_STORE);
+        st.put(handle, `file:${handle.name}`);
+        st.put(handle, 'last');
+      } catch {}
+    }
+    async function loadPersistedProjectHandle(fileName) {
+      if (!fileName) return null;
+      try {
+        const db = await openHandleDB(); if (!db) return null;
+        return await new Promise(resolve => {
+          const tx = db.transaction(HANDLE_IDB_STORE, 'readonly');
+          const req = tx.objectStore(HANDLE_IDB_STORE).get(`file:${fileName}`);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => resolve(null);
+        });
+      } catch { return null; }
+    }
+    async function ensureHandleWritePermission(handle, requestIfNeeded = false) {
+      if (!handle) return false;
+      try {
+        if (typeof handle.queryPermission === 'function') {
+          const q = await handle.queryPermission({ mode: 'readwrite' });
+          if (q === 'granted') return true;
+          if (requestIfNeeded && typeof handle.requestPermission === 'function') {
+            const r = await handle.requestPermission({ mode: 'readwrite' });
+            return r === 'granted';
+          }
+          return false;
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    function writeProjectToHandle(handle, jsonStr) {
+      const task = async () => {
+        const writable = await handle.createWritable();
+        try {
+          await writable.write(jsonStr);
+          await writable.close();
+        } catch (err) {
+          try { await writable.abort(); } catch {}
+          throw err;
+        }
+      };
+      const p = _projectWriteQueue.then(task, task);
+      _projectWriteQueue = p.catch(() => {});
+      return p;
     }
 
     async function saveProjectFile(forceSaveAs = false) {
       const jsonStr = JSON.stringify(serializeProjectObject());
       const defaultName = AppState.projectFileName || `WK-DataProc_${getTodayDateStr()}.wkdp`;
 
-      // 优先使用原生 File System Access API（支持自主选择保存位置、命名，以及后续静默覆盖保存）
+      // 优先使用原生 File System Access API（支持串行静默覆盖保存 + 按文件名从 IDB 找回句柄）
       if (window.showSaveFilePicker) {
         try {
-          if (forceSaveAs || !AppState.projectFileHandle) {
+          if (!forceSaveAs && !AppState.projectFileHandle && AppState.projectFileName) {
+            const cached = await loadPersistedProjectHandle(AppState.projectFileName);
+            if (cached) AppState.projectFileHandle = cached;
+          }
+          let needPicker = forceSaveAs || !AppState.projectFileHandle;
+          if (!needPicker) {
+            const ok = await ensureHandleWritePermission(AppState.projectFileHandle, true);
+            if (!ok) needPicker = true;
+          }
+          if (needPicker) {
             AppState.projectFileHandle = await window.showSaveFilePicker({
               suggestedName: defaultName,
               types: [{ description: 'WK-DataProc 工程文件 (.wkdp)', accept: { 'application/json': ['.wkdp'] } }]
@@ -1799,14 +1874,16 @@
             AppState.projectFileName = AppState.projectFileHandle.name;
           }
           await writeProjectToHandle(AppState.projectFileHandle, jsonStr);
+          persistProjectHandle(AppState.projectFileHandle);
           saveLocalAutoDraft(jsonStr);
           AppState.lastSavedAt = new Date().toLocaleTimeString();
-          setStatus(`已保存工程文件「${AppState.projectFileName}」（${AppState.lastSavedAt}，后续按 Ctrl+S 或自动保存将直接更新此文件）。`);
+          setStatus(`已保存工程文件「${AppState.projectFileName}」（${AppState.lastSavedAt}，后续按 Ctrl+S 或自动保存将直接原地更新此文件）。`);
           return true;
         } catch (err) {
           if (err && err.name === 'AbortError') return false;
-          // 权限失效或不支持时回退到下载方式
-          AppState.projectFileHandle = null;
+          // 仅在文件确实不存在时清理句柄，避免因瞬时锁冲突误删有效句柄导致反复弹框
+          if (err && err.name === 'NotFoundError') AppState.projectFileHandle = null;
+          setStatus(`直接覆盖保存失败（${err && err.message ? err.message : '权限受限'}），已改用导出备份。`);
         }
       }
 
@@ -1819,7 +1896,7 @@
         AppState.projectFileName = fname;
       }
       saveLocalAutoDraft(jsonStr);
-      triggerDownload(new Blob([jsonStr], { type: 'application/json;charset=utf-8;' }), fname, `已导出工程文件「${fname}」（下次可从导入/保存菜单打开继续工作）。`);
+      triggerDownload(new Blob([jsonStr], { type: 'application/json;charset=utf-8;' }), fname, `已导出工程文件「${fname}」（下次可从导入菜单打开继续工作）。`);
       AppState.lastSavedAt = new Date().toLocaleTimeString();
       return true;
     }
@@ -1834,24 +1911,34 @@
       }
     }
 
+    let _autoSaveInFlight = false;
     async function runAutoSaveTick() {
+      if (_autoSaveInFlight) return;
       if (AppState.datasets.every(d => !d.state.rawRows || d.state.rawRows.length === 0) && AppState.lodRows.length === 0) return;
-      const jsonStr = JSON.stringify(serializeProjectObject());
-      const draftOk = saveLocalAutoDraft(jsonStr);
-      const tStr = new Date().toLocaleTimeString();
-      if (AppState.projectFileHandle) {
-        try {
-          await writeProjectToHandle(AppState.projectFileHandle, jsonStr);
-          AppState.lastSavedAt = tStr;
-          setStatus(`已自动保存至工程文件「${AppState.projectFileName}」（${tStr}）。`);
-          return;
-        } catch {
-          // 若句柄权限失效，仍保留本地草稿
+      _autoSaveInFlight = true;
+      try {
+        const jsonStr = JSON.stringify(serializeProjectObject());
+        const draftOk = saveLocalAutoDraft(jsonStr);
+        const tStr = new Date().toLocaleTimeString();
+        if (AppState.projectFileHandle) {
+          const hasPerm = await ensureHandleWritePermission(AppState.projectFileHandle, false);
+          if (hasPerm) {
+            try {
+              await writeProjectToHandle(AppState.projectFileHandle, jsonStr);
+              AppState.lastSavedAt = tStr;
+              setStatus(`已自动保存至工程文件「${AppState.projectFileName}」（${tStr}）。`);
+              return;
+            } catch {
+              // 若瞬时写入失败，不销毁句柄，留待下次重试
+            }
+          }
         }
-      }
-      if (draftOk) {
-        AppState.lastSavedAt = tStr;
-        setStatus(`已自动保存本地草稿（${tStr}，每隔 ${AppState.autoSaveMinutes} 分钟）。`);
+        if (draftOk) {
+          AppState.lastSavedAt = tStr;
+          setStatus(`已自动保存本地草稿（${tStr}，每隔 ${AppState.autoSaveMinutes} 分钟）。`);
+        }
+      } finally {
+        _autoSaveInFlight = false;
       }
     }
 
@@ -1892,6 +1979,7 @@
           if (restoreProjectFromObject(JSON.parse(text), file.name)) {
             AppState.projectFileHandle = handle;
             AppState.projectFileName = file.name;
+            persistProjectHandle(handle);
           }
           return;
         } catch (err) {
