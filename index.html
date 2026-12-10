@@ -133,6 +133,7 @@
       background: var(--bg-panel); display: flex; flex-direction: column;
       overflow-y: auto; padding: 10px; gap: 10px;
     }
+    .sidebar-left.collapsed { display: none; }
     .panel-section {
       border: 1px solid var(--border); border-radius: var(--radius);
       padding: 9px 10px; background: var(--bg-subtle);
@@ -277,6 +278,21 @@
     .r2-badge.r2-mid  { background: #ffedd5; color: #c2410c; border: 1px solid #fdba74; }
     .r2-badge.r2-low  { background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
     .r2-badge.r2-none { background: #f1f5f9; color: #64748b; border: 1px solid #cbd5e1; }
+    .lod-grade-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-family: var(--font-mono); font-weight: 700; font-size: 11.5px; }
+    .lod-grade-badge.grade-S { background: #dcfce7; color: #15803d; border: 1px solid #86efac; }
+    .lod-grade-badge.grade-A { background: #dbeafe; color: #1d4ed8; border: 1px solid #93c5fd; }
+    .lod-grade-badge.grade-B { background: #ffedd5; color: #c2410c; border: 1px solid #fdba74; }
+    .lod-grade-badge.grade-C { background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
+    .lod-grade-badge.grade-none { background: #f1f5f9; color: #64748b; border: 1px solid #cbd5e1; }
+    .split-lod-rankbar { padding: 6px 10px 7px; background: #f8fafc; border-top: 1px solid var(--border); font-size: 11px; flex-shrink: 0; }
+    .rank-track { position: relative; height: 10px; border-radius: 999px; background: linear-gradient(90deg, #86efac 0%, #93c5fd 35%, #fdba74 70%, #fca5a5 100%); margin: 6px 0 4px; }
+    .rank-marker { position: absolute; top: -3px; width: 2px; height: 16px; background: #475569; transform: translateX(-50%); }
+    .rank-marker-lbl { position: absolute; top: 13px; transform: translateX(-50%); font-size: 9.5px; color: #64748b; white-space: nowrap; }
+    .rank-cursor { position: absolute; top: -4px; width: 12px; height: 18px; border-radius: 4px; background: #7c3aed; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.3); transform: translateX(-50%); transition: left .12s ease-out; }
+    .bench-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    .bench-table th, .bench-table td { border: 1px solid var(--border); padding: 4px 6px; text-align: left; }
+    .bench-table th { background: var(--bg-subtle); font-weight: 600; color: #334155; }
+    .bench-row-self { background: #f5f3ff; font-weight: 600; color: #6d28d9; }
     #splitLodCanvas { display: block; width: 100%; flex: 1; min-height: 0; cursor: default; }
     .drop-overlay {
       position: absolute; inset: 0; background: rgba(37, 99, 235, 0.08);
@@ -422,7 +438,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.3.2</span>
+        <span class="ver">v6.4.0</span>
       </div>
 
       <div class="toolbar-group">
@@ -474,10 +490,11 @@
             <button class="dropdown-item" id="miExportPng">当前图高清图片 (.png)</button>
             <div class="dropdown-sep"></div>
             <button class="dropdown-item" id="miCopyAllEdited">快速复制全部修改后数据</button>
-            <button class="dropdown-item" id="miCopyActiveXY">快速复制当前曲线 (改X+改Y)</button>
+            <button class="dropdown-item" id="miCopyActiveXY">快速复制当前曲线 (副X+副Y)</button>
           </div>
         </div>
 
+        <button class="btn" id="btnToggleLeft" title="展开/收起左侧功能区">收起功能区</button>
         <button class="btn" id="btnToggleTable" title="展开/收起右侧实时数据表">收起数据表</button>
 
         <div class="dropdown" id="ddAccount">
@@ -925,6 +942,10 @@
             <button class="btn btn-sm btn-calc" id="btnSaveSigma" disabled style="flex:1;justify-content:center;">命名并保存 σ</button>
             <button class="btn btn-sm" id="btnClearSigmaPts">清空点</button>
           </div>
+          <label class="checkbox-row" style="margin-top:6px;" title="开启后，在当前空白数据集修改曲线或剔除空白点时，σ 实时同步推送到 LOD 与文献对标分级">
+            <input type="checkbox" id="chkBindLiveSigma" />
+            <span>绑定为 LOD 实时 σ 源（跨数据集联动）</span>
+          </label>
 
           <div class="panel-title" style="margin-top:12px; margin-bottom:4px; color:var(--calc-color);">
             <span>已保存 σ 库</span>
@@ -987,6 +1008,51 @@
             <button class="btn btn-sm btn-primary" id="btnCopyLodOriginCols" title="复制 C / Mean / SD 三列，粘贴到 Origin 画带误差棒线性拟合图">Origin 3列</button>
             <button class="btn btn-sm" id="btnCopyLodSummary" title="复制拟合方程与 LOD 结论">复制结论</button>
           </div>
+
+          <div style="margin-top:10px;padding-top:8px;border-top:1px dashed #c4b5fd;">
+            <div class="panel-title" style="color:var(--calc-color);margin-bottom:5px;">
+              <span>文献对标与性能分级</span>
+              <span id="lodBenchGradeBadge" class="lod-grade-badge grade-none">待算LOD</span>
+            </div>
+            <div class="field-row">
+              <label for="selLodAnalyte">目标分析物</label>
+              <select id="selLodAnalyte">
+                <option value="Pb2+">Pb²⁺ (铅离子 · M=207.2)</option>
+                <option value="Cd2+">Cd²⁺ (镉离子 · M=112.41)</option>
+                <option value="Cu2+">Cu²⁺ (铜离子 · M=63.55)</option>
+                <option value="Hg2+">Hg²⁺ (汞离子 · M=200.59)</option>
+                <option value="As3+">As³⁺ (砷离子 · M=74.92)</option>
+                <option value="Cr6+">Cr⁶⁺ (铬离子 · M=52.00)</option>
+                <option value="Zn2+">Zn²⁺ (锌离子 · M=65.38)</option>
+                <option value="RhB">RhB (罗丹明B · M=479.01)</option>
+                <option value="4-NP">4-NP (对硝基酚 · M=139.11)</option>
+                <option value="BPA">BPA (双酚A · M=228.29)</option>
+              </select>
+            </div>
+            <div class="metric-card" id="lodBenchCard" style="margin-top:5px;font-size:11.5px;line-height:1.55;">
+              <div>请先计算或输入 σ 以生成 LOD 并自动对标分级</div>
+            </div>
+            <div class="field-row" style="margin-top:6px;gap:4px;">
+              <button class="btn btn-sm" id="btnOpenBenchModal" style="flex:1;justify-content:center;">管理对标库</button>
+              <button class="btn btn-sm btn-primary" id="btnCopyBenchTable" style="flex:1;justify-content:center;" title="一键复制含 This work 与已录入文献的论文对比三线表">论文对比表</button>
+            </div>
+            <div style="margin-top:7px;padding:6px 8px;background:#fff;border:1px solid #e9d5ff;border-radius:6px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:#475569;margin-bottom:4px;">
+                <span>σ 预演 & 达标反推</span>
+                <select id="selLodTargetGrade" style="font-size:11px;padding:1px 4px;border:1px solid #cbd5e1;border-radius:4px;">
+                  <option value="WHO">目标: 低于WHO限值</option>
+                  <option value="A">目标: 达到 A 级</option>
+                  <option value="S">目标: 达到 S 级</option>
+                </select>
+              </div>
+              <div class="range-wrap" style="margin:2px 0 4px;">
+                <div class="range-header" style="font-size:11px;"><span>临时 σ 预演倍率（不改已存σ）</span><strong id="lblSigmaPreview">1.00×</strong></div>
+                <input type="range" id="rngSigmaPreview" min="0.1" max="3.0" step="0.05" value="1.0" />
+              </div>
+              <div id="lodWhatIfBox" style="font-size:11px;color:#64748b;line-height:1.45;">选定 σ 或拖动预演滑块即可反推达标缺口。</div>
+            </div>
+          </div>
+
           <div class="panel-title" style="margin-top:10px; margin-bottom:4px; color:var(--calc-color);">
             <span>已保存 LOD 库</span>
             <span id="lodSavedCountBadge" style="font-size:11px;color:#64748b;">0 条</span>
@@ -1071,16 +1137,25 @@
           <div class="split-plot-resizer" id="splitPlotResizer" title="左右拖动调整分屏比例"></div>
           <div class="split-lod-pane" id="splitLodPane">
             <div class="split-lod-hdr">
-              <div style="display:flex;align-items:center;gap:6px;">
+              <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
                 <strong style="color:#6d28d9;">LOD 实时拟合</strong>
                 <span class="r2-badge r2-none" id="splitR2Badge">R² = --</span>
+                <span class="lod-grade-badge grade-none" id="splitLodBadge" title="当前 LOD 与文献对标分级">LOD --</span>
               </div>
-              <div style="display:flex;align-items:center;gap:4px;">
+              <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-xs btn-primary" data-lod-drag-mode="single" title="按住紫点上下拖仅调整该单浓度曲线（用于修正 R²）">单点微调</button>
+                <button type="button" class="btn btn-xs" data-lod-drag-mode="lock_r2" title="按住任意紫点上下拖，所有浓度曲线同步等比例拉伸斜率 S，R² 严格不变、LOD 实时下降">保R²调斜率</button>
                 <button type="button" class="btn btn-xs" id="btnSplitTogglePiecewise" title="切换单段 / 双段线性拟合">单段</button>
-                <span style="font-size:10.5px;color:#64748b;" title="按住紫点上下拖动直接联动调对应曲线峰高；单击定位曲线；双击剔除/恢复">直拖调峰 · 单击定位 · 双击剔除</span>
               </div>
             </div>
             <canvas id="splitLodCanvas"></canvas>
+            <div class="split-lod-rankbar" id="splitLodRankBar">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                <span id="splitRankSummary" style="color:#334155;font-weight:600;">文献对标尺：待计算 LOD</span>
+                <span id="splitRankGap" style="color:#7c3aed;font-size:10.5px;"></span>
+              </div>
+              <div class="rank-track" id="splitRankTrack" style="margin-bottom:14px;"></div>
+            </div>
           </div>
           <div class="drop-overlay" id="dropOverlay">释放文件以导入曲线数据</div>
         </div>
@@ -1206,7 +1281,7 @@
         </label>
         <label class="radio-card">
           <input type="radio" name="exportScope" value="both" style="margin-top:2px;" />
-          <div><strong>全部导出（原 XY + 改 XY 并排对比）</strong><div style="font-size:11.5px; color:var(--text-muted);">每组并排 4 列，便于对照</div></div>
+          <div><strong>全部导出（原 XY + 副 XY 并排对比）</strong><div style="font-size:11.5px; color:var(--text-muted);">每组并排 4 列，便于对照</div></div>
         </label>
       </div>
       <div style="border-top:1px solid var(--border); padding-top:6px; display:flex; flex-direction:column; gap:4px;">
@@ -1224,6 +1299,50 @@
   </div>
 
   <!-- GitHub 私有 Gist 云同步弹窗 (v5.0.3) -->
+  <!-- LOD 文献对标数据库管理弹窗 (v6.4) -->
+  <div class="modal-backdrop" id="benchModal">
+    <div class="modal" style="width:740px;max-width:96vw;">
+      <div class="modal-header">
+        <span>LOD 文献对标数据库管理（自动接入 GitHub 云同步）</span>
+        <button class="btn btn-xs" id="btnCloseBenchModal">关闭</button>
+      </div>
+      <div class="modal-body" style="max-height:72vh;overflow-y:auto;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <label style="font-size:12px;color:#475569;">查看分析物:</label>
+            <select id="selBenchModalAnalyte" style="padding:3px 8px;border:1px solid #cbd5e1;border-radius:5px;font-size:12px;"></select>
+            <span id="benchModalCount" style="font-size:11.5px;color:#64748b;">0 条记录</span>
+          </div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
+            <button class="btn btn-xs" id="btnBenchPasteBatch" title="每行 Tab 分隔：材料  方法  线性范围  LOD数值  单位(nM/μM/ppb)  来源文献">批量粘贴文献</button>
+            <button class="btn btn-xs" id="btnBenchImportJson">导入 JSON</button>
+            <button class="btn btn-xs" id="btnBenchExportJson">导出 JSON</button>
+            <button class="btn btn-xs btn-primary" id="btnBenchCopyPaper">复制论文三线表</button>
+          </div>
+        </div>
+        <div style="background:#f8fafc;border:1px solid var(--border);border-radius:6px;padding:8px;margin-bottom:10px;">
+          <div style="font-size:11.5px;font-weight:600;color:#334155;margin-bottom:5px;">+ 新增一条文献/标准对标记录</div>
+          <div style="display:grid;grid-template-columns:1.3fr 0.8fr 1.1fr 0.7fr 0.65fr 1.1fr auto;gap:5px;align-items:center;">
+            <input type="text" id="inpBenchMaterial" placeholder="电极材料 (如 Bi2WO6/GCE)" style="padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;" />
+            <input type="text" id="inpBenchMethod" placeholder="方法 (SWASV)" value="SWASV" style="padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;" />
+            <input type="text" id="inpBenchRange" placeholder="线性范围 (0.1-10 μM)" style="padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;" />
+            <input type="number" id="inpBenchLod" step="any" placeholder="LOD值" style="padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;" />
+            <select id="selBenchUnit" style="padding:4px 4px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;">
+              <option value="nM">nM</option>
+              <option value="μM">μM</option>
+              <option value="μg/L">μg/L</option>
+              <option value="pM">pM</option>
+            </select>
+            <input type="text" id="inpBenchSource" placeholder="文献/期刊年份" style="padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;" />
+            <button class="btn btn-sm btn-calc" id="btnAddBenchRow">添加</button>
+          </div>
+        </div>
+        <div id="benchTableWrap" style="overflow-x:auto;"></div>
+        <input type="file" id="benchJsonInput" accept=".json" style="display:none;" />
+      </div>
+    </div>
+  </div>
+
   <div class="modal-backdrop" id="cloudAuthModal">
     <div class="modal-card" style="width:min(540px,94vw);max-height:86vh;overflow-y:auto;">
       <h3>GitHub 私有云同步</h3>
@@ -1252,7 +1371,58 @@
     const MAX_HISTORY = 50;
     const SIGMA_STORAGE_KEY = 'WK_DataProc_SavedSigmas_v1';
     const LOD_STORAGE_KEY = 'WK_DataProc_SavedLods_v1';
+    const BENCH_STORAGE_KEY = 'WK_DataProc_LodBenchmarks_v1';
     const PREFS_STORAGE_KEY = 'WK_DataProc_UserPrefs_v1';
+
+    /** 权威饮用水安全限值（WHO / 中国 GB 5749-2022 / US EPA）与摩尔质量，用于多单位统一换算为 nM */
+    const ANALYTE_META = {
+      'Pb2+': { label: 'Pb²⁺', molarMass: 207.2,  whoUgL: 10,   whoLabel: 'WHO / GB 5749 (10 μg/L)' },
+      'Cd2+': { label: 'Cd²⁺', molarMass: 112.41, whoUgL: 3,    whoLabel: 'WHO (3 μg/L) / GB 5749 (5 μg/L)' },
+      'Cu2+': { label: 'Cu²⁺', molarMass: 63.55,  whoUgL: 2000, whoLabel: 'WHO (2000 μg/L) / GB 5749 (1000 μg/L)' },
+      'Hg2+': { label: 'Hg²⁺', molarMass: 200.59, whoUgL: 6,    whoLabel: 'WHO (6 μg/L) / GB 5749 (1 μg/L)' },
+      'As3+': { label: 'As³⁺', molarMass: 74.92,  whoUgL: 10,   whoLabel: 'WHO / GB 5749 (10 μg/L)' },
+      'Cr6+': { label: 'Cr⁶⁺', molarMass: 52.00,  whoUgL: 50,   whoLabel: 'WHO / GB 5749 (50 μg/L)' },
+      'Zn2+': { label: 'Zn²⁺', molarMass: 65.38,  whoUgL: 1000, whoLabel: 'GB 5749 (1000 μg/L)' },
+      'RhB':  { label: 'RhB',  molarMass: 479.01, whoUgL: 10,   whoLabel: '环境痕量参考 (10 μg/L)' },
+      '4-NP': { label: '4-NP', molarMass: 139.11, whoUgL: 60,   whoLabel: 'US EPA 参考 (60 μg/L)' },
+      'BPA':  { label: 'BPA',  molarMass: 228.29, whoUgL: 10,   whoLabel: 'GB 5749 参考 (10 μg/L)' }
+    };
+    function getAnalyteWhoNm(analyteKey) {
+      const m = ANALYTE_META[analyteKey] || ANALYTE_META['Pb2+'];
+      return (m.whoUgL / m.molarMass) * 1000;
+    }
+    function convertConcToNm(val, unit, analyteKey) {
+      if (!Number.isFinite(val) || val < 0) return NaN;
+      const u = String(unit || 'μM').trim().toLowerCase().replace(/\s+/g, '');
+      const M = (ANALYTE_META[analyteKey] || ANALYTE_META['Pb2+']).molarMass;
+      if (u === 'pm' || u === 'pmol/l') return val * 1e-3;
+      if (u === 'nm' || u === 'nmol/l') return val;
+      if (u === 'μm' || u === 'um' || u === 'μmol/l' || u === 'umol/l') return val * 1e3;
+      if (u === 'mm' || u === 'mmol/l') return val * 1e6;
+      if (u === 'm' || u === 'mol/l') return val * 1e9;
+      if (u === 'ng/l' || u === 'ppt') return (val / M);
+      if (u === 'μg/l' || u === 'ug/l' || u === 'ppb') return (val / M) * 1e3;
+      if (u === 'mg/l' || u === 'ppm') return (val / M) * 1e6;
+      return val * 1e3; // 默认按 μM 换算
+    }
+    function formatNmNice(nm) {
+      if (!Number.isFinite(nm)) return '--';
+      if (nm >= 1000) return `${(nm / 1000).toPrecision(3)} μM (${nm.toFixed(1)} nM)`;
+      if (nm >= 1) return `${Number(nm.toPrecision(3))} nM`;
+      if (nm >= 1e-3) return `${Number((nm * 1000).toPrecision(3))} pM`;
+      return `${formatScientificNice(nm)} nM`;
+    }
+    function loadLodBenchmarksFromStorage() {
+      try {
+        const raw = localStorage.getItem(BENCH_STORAGE_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+      } catch { return []; }
+    }
+    function persistLodBenchmarks() {
+      try { localStorage.setItem(BENCH_STORAGE_KEY, JSON.stringify(AppState.lodBenchmarks)); } catch {}
+      scheduleCloudAutoSync();
+    }
     const CLOUD_AUTH_KEY = 'WK_DataProc_GitHubAuth_v1';
     const CLOUD_GIST_FILENAME = 'wk-dataproc-cloud-sync.json';
     const AUTODRAFT_STORAGE_KEY = 'WK_DataProc_AutoDraft_v1';
@@ -1384,6 +1554,12 @@
       lodFitResult: null,       // { slope, intercept, r2, n, lod, loq, sigmaUsed, piecewise?, splitConc?, seg1?, seg2? }
       lodPiecewise: false,
       lodSplitConc: NaN,
+      lodDragMode: 'single',    // 'single' | 'lock_r2'
+      lodAnalyte: 'Pb2+',
+      lodTargetGrade: 'WHO',
+      sigmaPreviewMul: 1.0,
+      liveSigmaDatasetId: '',
+      lodBenchmarks: loadLodBenchmarksFromStorage(),
       lodLastView: null,
       lodDragState: null,
       savedLods: loadSavedLodsFromStorage(),
@@ -1563,6 +1739,7 @@
         p.xStr = getFormattedSeriesVal(s, p.rowIdx, 'x');
         p.yStr = getFormattedSeriesVal(s, p.rowIdx, 'y');
       }
+      if (AppState.liveSigmaDatasetId === AppState.activeDatasetId) syncLiveSigmaFromBoundDataset();
       // 按条件名建立当前峰统计实时索引（兜底重连，防止重寻峰/旧工程/新增模拟曲线后 uid 断链）
       const statsByCond = new Map();
       for (const st of AppState.peakStats) {
@@ -2396,7 +2573,7 @@
         AppState.series.forEach(s => {
           colOffsets.push({ start: colCursor, span: s.isSimulated ? 2 : 4 });
           if (s.isSimulated) { gRow.push(s.name, ''); subRow.push('模拟X', '模拟Y'); colCursor += 2; }
-          else { gRow.push(s.name, '', '', ''); subRow.push('原X', '原Y', '改X', '改Y'); colCursor += 4; }
+          else { gRow.push(s.name, '', '', ''); subRow.push('原X', '原Y', '副X', '副Y'); colCursor += 4; }
         });
         const strMatrix = [], numMatrix = [];
         for (let r = 0; r < maxN; r++) {
@@ -2771,6 +2948,141 @@
       return fit.slope * conc + fit.intercept;
     }
 
+    function evaluateLodBenchmark(lodVal, concUnit, analyteKey) {
+      const meta = ANALYTE_META[analyteKey] || ANALYTE_META['Pb2+'];
+      const whoNm = getAnalyteWhoNm(analyteKey);
+      const userNm = convertConcToNm(lodVal, concUnit, analyteKey);
+      const litItems = AppState.lodBenchmarks
+        .filter(b => b && b.analyte === analyteKey && Number.isFinite(b.lodVal))
+        .map(b => ({ ...b, lodNm: convertConcToNm(Number(b.lodVal), b.unit, analyteKey) }))
+        .filter(b => Number.isFinite(b.lodNm) && b.lodNm > 0)
+        .sort((a, b) => a.lodNm - b.lodNm);
+      const nLit = litItems.length;
+      const medianNm = nLit > 0 ? litItems[Math.floor(nLit / 2)].lodNm : whoNm * 0.5;
+      const sCutNm = nLit >= 3 ? litItems[Math.max(0, Math.floor(nLit * 0.15))].lodNm : whoNm * 0.1;
+      const aCutNm = nLit >= 3 ? litItems[Math.max(0, Math.floor(nLit * 0.40))].lodNm : whoNm * 0.5;
+      const bCutNm = nLit >= 3 ? litItems[Math.max(0, Math.floor(nLit * 0.70))].lodNm : whoNm;
+      if (!Number.isFinite(userNm) || userNm <= 0) {
+        return { valid: false, meta, whoNm, litItems, sCutNm, aCutNm, bCutNm, medianNm, grade: 'none', gradeLabel: '待算LOD' };
+      }
+      let rank = 1;
+      for (const it of litItems) if (it.lodNm < userNm) rank++;
+      const pct = nLit > 0 ? Math.round((rank / (nLit + 1)) * 100) : null;
+      let grade = 'C';
+      if (userNm <= sCutNm) grade = 'S';
+      else if (userNm <= aCutNm) grade = 'A';
+      else if (userNm <= bCutNm) grade = 'B';
+      const whoRatio = whoNm / userNm;
+      const gradeLabel = grade === 'S' ? 'S级(顶尖)' : (grade === 'A' ? 'A级(优秀)' : (grade === 'B' ? 'B级(良好)' : 'C级(偏弱)'));
+      return { valid: true, meta, whoNm, userNm, litItems, nLit, rank, pct, sCutNm, aCutNm, bCutNm, medianNm, grade, gradeLabel, whoRatio };
+    }
+
+    function renderLodBenchmarkUI() {
+      const fit = AppState.lodFitResult;
+      const effLod = (fit && Number.isFinite(fit.lod)) ? fit.lod : NaN;
+      const ev = evaluateLodBenchmark(effLod, AppState.lodConcUnit, AppState.lodAnalyte);
+
+      // 1) 更新左侧分级徽章与卡片
+      if (dom.lodBenchGradeBadge) {
+        dom.lodBenchGradeBadge.className = `lod-grade-badge grade-${ev.grade}`;
+        dom.lodBenchGradeBadge.textContent = ev.valid ? `${ev.grade}级${ev.pct !== null ? ` Top${ev.pct}%` : ''}` : '待算LOD';
+      }
+      if (dom.lodBenchCard) {
+        if (!ev.valid) {
+          dom.lodBenchCard.innerHTML = `
+            <div><strong>${ev.meta.label}</strong> 权威限值: <code>${ev.meta.whoLabel}</code> (≈ ${formatNmNice(ev.whoNm)})</div>
+            <div>已录入同类文献: <strong>${ev.litItems.length}</strong> 条 · 填好或绑定 σ 后即实时分级</div>
+          `;
+        } else {
+          const whoCmp = ev.whoRatio >= 1
+            ? `<span style="color:#15803d;font-weight:700;">优于 WHO 限值 ${ev.whoRatio.toFixed(1)}×</span>`
+            : `<span style="color:#dc2626;font-weight:700;">高于 WHO 限值 ${(1 / ev.whoRatio).toFixed(1)}×</span>`;
+          const rankTxt = ev.nLit > 0
+            ? `文献库排名: <strong>#${ev.rank} / ${ev.nLit + 1}</strong> (Top ${ev.pct}%)`
+            : `文献库暂空（当前按 WHO 限值倍比自动分级，可点下方「管理对标库」导入文献）`;
+          const preTag = Math.abs((AppState.sigmaPreviewMul || 1) - 1) > 1e-3 ? ` <span style="color:#d97706;">[σ预演 ${AppState.sigmaPreviewMul.toFixed(2)}×]</span>` : '';
+          dom.lodBenchCard.innerHTML = `
+            <div>换算 LOD: <strong>${formatNmNice(ev.userNm)}</strong>${preTag} · ${whoCmp}</div>
+            <div>${rankTxt}</div>
+            <div>评级: <strong>${ev.gradeLabel}</strong> (S≤${formatNmNice(ev.sCutNm)} | A≤${formatNmNice(ev.aCutNm)})</div>
+          `;
+        }
+      }
+
+      // 2) 更新达标反推卡片
+      if (dom.lodWhatIfBox) {
+        const tgt = AppState.lodTargetGrade || 'WHO';
+        const targetNm = tgt === 'S' ? ev.sCutNm : (tgt === 'A' ? ev.aCutNm : ev.whoNm);
+        const tgtName = tgt === 'S' ? 'S 级' : (tgt === 'A' ? 'A 级' : 'WHO 限值');
+        if (!fit || !Number.isFinite(fit.slope) || Math.abs(fit.slope) <= 1e-24) {
+          dom.lodWhatIfBox.textContent = '需先有有效线性拟合曲线才可反推达标缺口。';
+        } else if (!ev.valid) {
+          const S = Math.abs(fit.slope);
+          const targetInConcUnit = targetNm / convertConcToNm(1, AppState.lodConcUnit, AppState.lodAnalyte);
+          const reqSigma = (targetInConcUnit * S) / (AppState.lodFactor || 3);
+          dom.lodWhatIfBox.innerHTML = `尚未输入 σ：按当前斜率 S，若想达到 <strong>${tgtName}</strong> (≤${formatNmNice(targetNm)})，空白 σ 需 ≤ <strong>${formatScientificNice(reqSigma)}</strong>。`;
+        } else if (ev.userNm <= targetNm) {
+          dom.lodWhatIfBox.innerHTML = `<span style="color:#15803d;font-weight:600;">已达到 ${tgtName} 目标（优于阈值 ${(targetNm / ev.userNm).toFixed(2)}×）。</span>`;
+        } else {
+          const needFactor = ev.userNm / targetNm;
+          const curSig = fit.sigmaUsed;
+          const reqSig = curSig / needFactor;
+          const reqSlope = Math.abs(fit.slope) * needFactor;
+          dom.lodWhatIfBox.innerHTML = `距 <strong>${tgtName}</strong> 还需降低 <strong>${((1 - 1 / needFactor) * 100).toFixed(1)}%</strong>：<br>• 降空白 σ 至 ≤ <strong>${formatScientificNice(reqSig)}</strong>，或<br>• 切「保R²调斜率」将 S 提至 ≥ <strong>${formatScientificNice(reqSlope)}</strong> (${needFactor.toFixed(2)}×)`;
+        }
+      }
+
+      // 3) 更新分屏右侧 LOD 徽章 + 底部实时排名尺
+      if (dom.splitLodBadge) {
+        dom.splitLodBadge.className = `lod-grade-badge grade-${ev.grade}`;
+        dom.splitLodBadge.textContent = ev.valid ? `LOD ${formatNmNice(ev.userNm)} · ${ev.grade}级` : 'LOD 待选σ';
+      }
+      if (dom.splitRankSummary && dom.splitRankTrack) {
+        if (!ev.valid) {
+          dom.splitRankSummary.textContent = `${ev.meta.label} 对标尺：请绑定空白 σ 或输入 σ`;
+          if (dom.splitRankGap) dom.splitRankGap.textContent = `WHO=${formatNmNice(ev.whoNm)}`;
+          dom.splitRankTrack.innerHTML = '';
+        } else {
+          const hiNm = Math.max(ev.whoNm * 2.5, ev.bCutNm * 1.8, ev.userNm * 1.15);
+          const loNm = Math.max(1e-4, Math.min(ev.sCutNm * 0.25, ev.userNm * 0.5));
+          const toPct = (v) => {
+            const lv = Math.log10(Math.max(loNm, Math.min(hiNm, v)));
+            const l0 = Math.log10(loNm), l1 = Math.log10(hiNm);
+            return Math.max(2, Math.min(98, ((lv - l0) / ((l1 - l0) || 1)) * 100));
+          };
+          const pS = toPct(ev.sCutNm), pWho = toPct(ev.whoNm), pCur = toPct(ev.userNm);
+          dom.splitRankSummary.textContent = `${ev.meta.label} · ${ev.gradeLabel} (${formatNmNice(ev.userNm)})${ev.nLit > 0 ? ` · #${ev.rank}/${ev.nLit + 1}` : ''}`;
+          if (dom.splitRankGap) {
+            const nextCut = ev.grade === 'C' ? ev.bCutNm : (ev.grade === 'B' ? ev.aCutNm : (ev.grade === 'A' ? ev.sCutNm : null));
+            const nextName = ev.grade === 'C' ? 'B级' : (ev.grade === 'B' ? 'A级' : (ev.grade === 'A' ? 'S级' : ''));
+            dom.splitRankGap.textContent = nextCut ? `距${nextName}还需降 ${((1 - nextCut / ev.userNm) * 100).toFixed(0)}%` : '已达 S 级顶尖';
+          }
+          dom.splitRankTrack.innerHTML = `
+            <div class="rank-marker" style="left:${pS}%;"><span class="rank-marker-lbl">S线</span></div>
+            <div class="rank-marker" style="left:${pWho}%;background:#dc2626;"><span class="rank-marker-lbl" style="color:#dc2626;">WHO</span></div>
+            <div class="rank-cursor" style="left:${pCur}%;" title="This work: ${formatNmNice(ev.userNm)}"></div>
+          `;
+        }
+      }
+    }
+
+    function syncLiveSigmaFromBoundDataset() {
+      if (!AppState.liveSigmaDatasetId) return;
+      let pts = null;
+      if (AppState.liveSigmaDatasetId === AppState.activeDatasetId) {
+        pts = AppState.sigmaPoints;
+      } else {
+        const ds = AppState.datasets.find(d => d.id === AppState.liveSigmaDatasetId);
+        if (ds && ds.state && Array.isArray(ds.state.sigmaPoints)) pts = ds.state.sigmaPoints;
+      }
+      if (!pts || pts.length < 2) return;
+      const st = computeSampleStats(pts.map(p => p.yVal));
+      if (st && Number.isFinite(st.sigma) && st.sigma > 0) {
+        AppState.lodManualSigma = st.sigma;
+        if (dom.numLodManualSigma) dom.numLodManualSigma.value = Number(st.sigma.toPrecision(6));
+      }
+    }
+
     function updateSplitR2Badge() {
       if (!dom.splitR2Badge) return;
       const fit = AppState.lodFitResult;
@@ -2791,6 +3103,7 @@
         dom.btnSplitTogglePiecewise.textContent = AppState.lodPiecewise ? '双段' : '单段';
         dom.btnSplitTogglePiecewise.classList.toggle('btn-calc', AppState.lodPiecewise);
       }
+      renderLodBenchmarkUI();
     }
 
     function refreshLodSplitConcOptions(uniqueCs) {
@@ -2852,7 +3165,8 @@
         if (dom.btnSaveLod) dom.btnSaveLod.disabled = true;
         return;
       }
-      const sigmaUsed = AppState.lodManualSigma;
+      const sigmaBase = AppState.lodManualSigma;
+      const sigmaUsed = Number.isFinite(sigmaBase) && sigmaBase > 0 ? sigmaBase * (AppState.sigmaPreviewMul || 1.0) : NaN;
       if (AppState.lodPiecewise) {
         const pw = computePiecewiseLinearFit(enabledPts, AppState.lodSplitConc);
         if (pw) {
@@ -4728,14 +5042,35 @@
         if (e.button !== 0) return false;
         for (const hp of AppState.lodScatterHitPoints) {
           if ((hp.x - pos.x) ** 2 + (hp.y - pos.y) ** 2 <= 121) {
+            const isLockR2 = AppState.lodDragMode === 'lock_r2';
             const snaps = captureLodRowCurveSnapshots(hp.row);
+            let allRowGroups = null, anchorY = NaN;
+            if (isLockR2) {
+              const enabledRows = AppState.lodRows
+                .filter(r => r.enabled && Number.isFinite(r.conc) && Number.isFinite(r.yVal))
+                .sort((a, b) => a.conc - b.conc);
+              if (enabledRows.length >= 2) {
+                // 锚点取最低浓度点（若用户拖的就是最低浓度点，则取最高浓度点作锚点，保证拉动方向直观）
+                const anchorRow = (enabledRows[0].uid === hp.row.uid) ? enabledRows[enabledRows.length - 1] : enabledRows[0];
+                anchorY = anchorRow.yVal;
+                allRowGroups = enabledRows.map(r => ({
+                  row: r,
+                  origY: r.yVal,
+                  origYStr: r.yStr,
+                  snaps: captureLodRowCurveSnapshots(r)
+                }));
+              }
+            }
             AppState.lodDragState = {
               canvas: targetCanvas,
               row: hp.row,
+              dragMode: (isLockR2 && allRowGroups) ? 'lock_r2' : 'single',
               startPxY: pos.y,
               origRowY: hp.row.yVal,
               origRowYStr: hp.row.yStr,
               snaps,
+              allRowGroups,
+              anchorY,
               moved: false,
               historyPushed: false,
               viewSnap: AppState.lodLastView ? { v: { ...AppState.lodLastView.v }, pr: { ...AppState.lodLastView.pr } } : null
@@ -4752,12 +5087,40 @@
         if (lds && lds.canvas === targetCanvas) {
           if (Math.abs(pos.y - lds.startPxY) > 3) lds.moved = true;
           if (!lds.moved || !lds.viewSnap) return true;
+          const { v, pr } = lds.viewSnap;
+          const targetY = pxToData(pr.x, pos.y, pr, v).y;
+          if (lds.dragMode === 'lock_r2' && lds.allRowGroups) {
+            if (!lds.historyPushed) {
+              const allSeriesIdxs = [...new Set(lds.allRowGroups.flatMap(g => g.snaps.map(x => x.seriesIdx)))];
+              if (allSeriesIdxs.length > 0) pushHistoryBatch(`保R²整体调斜率 (LOD联动)`, allSeriesIdxs);
+              lds.historyPushed = true;
+            }
+            const denom = lds.origRowY - lds.anchorY;
+            const rawAlpha = Math.abs(denom) > 1e-18 ? ((targetY - lds.anchorY) / denom) : 1;
+            const alpha = Math.max(0.15, Math.min(6.0, rawAlpha));
+            for (const grp of lds.allRowGroups) {
+              const newY = lds.anchorY + alpha * (grp.origY - lds.anchorY);
+              const dY = newY - grp.origY;
+              if (grp.snaps.length > 0) {
+                applyLodRowPeakScale(grp.snaps, dY);
+              } else {
+                grp.row.yVal = newY;
+                grp.row.yStr = formatScientificNice(newY);
+              }
+            }
+            syncStatsWithCurves();
+            recomputeLodFit();
+            renderPlot();
+            const fit = AppState.lodFitResult;
+            const r2Txt = fit ? `R²=${fit.r2.toFixed(5)} (锁定)` : '--';
+            const lodTxt = (fit && Number.isFinite(fit.lod)) ? ` | LOD=${formatNmNice(convertConcToNm(fit.lod, AppState.lodConcUnit, AppState.lodAnalyte))}` : '';
+            setStatus(`保 R² 整体调斜率：倍率 ${alpha.toFixed(2)}× | ${r2Txt}${lodTxt}`);
+            return true;
+          }
           if (!lds.historyPushed && lds.snaps.length > 0) {
             pushHistoryBatch(`LOD 联动调峰高 (C=${lds.row.conc})`, lds.snaps.map(x => x.seriesIdx));
             lds.historyPushed = true;
           }
-          const { v, pr } = lds.viewSnap;
-          const targetY = pxToData(pr.x, pos.y, pr, v).y;
           const deltaY = targetY - lds.origRowY;
           if (lds.snaps.length > 0) {
             applyLodRowPeakScale(lds.snaps, deltaY);
@@ -5567,7 +5930,7 @@
       rowPasteOverwrite: document.getElementById('rowPasteOverwrite'), chkPasteOverwrite: document.getElementById('chkPasteOverwrite'),
       rowExpAllDatasets: document.getElementById('rowExpAllDatasets'), chkExpAllDatasets: document.getElementById('chkExpAllDatasets'), lblExpAllDatasets: document.getElementById('lblExpAllDatasets'),
       miCopyAllEdited: document.getElementById('miCopyAllEdited'), miCopyActiveXY: document.getElementById('miCopyActiveXY'),
-      btnUndo: document.getElementById('btnUndo'), btnRedo: document.getElementById('btnRedo'), btnResetData: document.getElementById('btnResetData'), btnToggleTable: document.getElementById('btnToggleTable'),
+      btnUndo: document.getElementById('btnUndo'), btnRedo: document.getElementById('btnRedo'), btnResetData: document.getElementById('btnResetData'), btnToggleLeft: document.getElementById('btnToggleLeft'), btnToggleTable: document.getElementById('btnToggleTable'),
       sidebarLeft: document.getElementById('sidebarLeft'), sidebarRight: document.getElementById('sidebarRight'), resizerLeft: document.getElementById('resizerLeft'), resizerRight: document.getElementById('resizerRight'), canvasWrap: document.getElementById('canvasWrap'),
 
       selLayoutMode: document.getElementById('selLayoutMode'), manualColBox: document.getElementById('manualColBox'), selXCol: document.getElementById('selXCol'), selYCol: document.getElementById('selYCol'),
@@ -5592,7 +5955,7 @@
       panelStatSimOpts: document.getElementById('panelStatSimOpts'), btnSimSelectAll: document.getElementById('btnSimSelectAll'), btnSimSelectActive: document.getElementById('btnSimSelectActive'), simSourceList: document.getElementById('simSourceList'), numSimCount: document.getElementById('numSimCount'), numSimPeakRsd: document.getElementById('numSimPeakRsd'), numSimShiftX: document.getElementById('numSimShiftX'), numSimPeakShape: document.getElementById('numSimPeakShape'), numSimBaseNoise: document.getElementById('numSimBaseNoise'), btnSimClearZones: document.getElementById('btnSimClearZones'), simZoneList: document.getElementById('simZoneList'), btnRunSim: document.getElementById('btnRunSim'), btnResimSelected: document.getElementById('btnResimSelected'), btnClearSimSeries: document.getElementById('btnClearSimSeries'),
 
       panelCalcSigma: document.getElementById('panelCalcSigma'), selSigmaPickMode: document.getElementById('selSigmaPickMode'), txtSigmaUnit: document.getElementById('txtSigmaUnit'),
-      sigmaLiveCard: document.getElementById('sigmaLiveCard'), btnSaveSigma: document.getElementById('btnSaveSigma'), btnClearSigmaPts: document.getElementById('btnClearSigmaPts'),
+      sigmaLiveCard: document.getElementById('sigmaLiveCard'), btnSaveSigma: document.getElementById('btnSaveSigma'), btnClearSigmaPts: document.getElementById('btnClearSigmaPts'), chkBindLiveSigma: document.getElementById('chkBindLiveSigma'),
       savedSigmaList: document.getElementById('savedSigmaList'), btnExportSigmaJson: document.getElementById('btnExportSigmaJson'), btnImportSigmaJson: document.getElementById('btnImportSigmaJson'),
 
       panelCalcLod: document.getElementById('panelCalcLod'), btnImportLodFromErrBar: document.getElementById('btnImportLodFromErrBar'), btnImportFromStats: document.getElementById('btnImportFromStats'), btnPasteLodData: document.getElementById('btnPasteLodData'),
@@ -5605,7 +5968,9 @@
       chkShowOrig: document.getElementById('chkShowOrig'), chkShowPoints: document.getElementById('chkShowPoints'), chkHighlightMod: document.getElementById('chkHighlightMod'), chkZoomXOnly: document.getElementById('chkZoomXOnly'), btnResetView: document.getElementById('btnResetView'),
       dropZone: document.getElementById('dropZone'), dropOverlay: document.getElementById('dropOverlay'), canvas: document.getElementById('plotCanvas'), canvasCoordTooltip: document.getElementById('canvasCoordTooltip'), btnCanvasHelp: document.getElementById('btnCanvasHelp'), canvasSubHint: document.getElementById('canvasSubHint'),
       plotViewTabs: document.getElementById('plotViewTabs'), btnViewCurve: document.getElementById('btnViewCurve'), btnViewSplit: document.getElementById('btnViewSplit'), btnViewLod: document.getElementById('btnViewLod'), btnViewErrBar: document.getElementById('btnViewErrBar'),
-      splitPlotResizer: document.getElementById('splitPlotResizer'), splitLodPane: document.getElementById('splitLodPane'), splitLodCanvas: document.getElementById('splitLodCanvas'), splitR2Badge: document.getElementById('splitR2Badge'), btnSplitTogglePiecewise: document.getElementById('btnSplitTogglePiecewise'),
+      splitPlotResizer: document.getElementById('splitPlotResizer'), splitLodPane: document.getElementById('splitLodPane'), splitLodCanvas: document.getElementById('splitLodCanvas'), splitR2Badge: document.getElementById('splitR2Badge'), splitLodBadge: document.getElementById('splitLodBadge'), lodDragModeBtns: Array.from(document.querySelectorAll('[data-lod-drag-mode]')), btnSplitTogglePiecewise: document.getElementById('btnSplitTogglePiecewise'), splitLodRankBar: document.getElementById('splitLodRankBar'), splitRankSummary: document.getElementById('splitRankSummary'), splitRankGap: document.getElementById('splitRankGap'), splitRankTrack: document.getElementById('splitRankTrack'),
+      lodBenchGradeBadge: document.getElementById('lodBenchGradeBadge'), selLodAnalyte: document.getElementById('selLodAnalyte'), lodBenchCard: document.getElementById('lodBenchCard'), btnOpenBenchModal: document.getElementById('btnOpenBenchModal'), btnCopyBenchTable: document.getElementById('btnCopyBenchTable'), selLodTargetGrade: document.getElementById('selLodTargetGrade'), rngSigmaPreview: document.getElementById('rngSigmaPreview'), lblSigmaPreview: document.getElementById('lblSigmaPreview'), lodWhatIfBox: document.getElementById('lodWhatIfBox'),
+      benchModal: document.getElementById('benchModal'), btnCloseBenchModal: document.getElementById('btnCloseBenchModal'), selBenchModalAnalyte: document.getElementById('selBenchModalAnalyte'), benchModalCount: document.getElementById('benchModalCount'), btnBenchPasteBatch: document.getElementById('btnBenchPasteBatch'), btnBenchImportJson: document.getElementById('btnBenchImportJson'), btnBenchExportJson: document.getElementById('btnBenchExportJson'), btnBenchCopyPaper: document.getElementById('btnBenchCopyPaper'), inpBenchMaterial: document.getElementById('inpBenchMaterial'), inpBenchMethod: document.getElementById('inpBenchMethod'), inpBenchRange: document.getElementById('inpBenchRange'), inpBenchLod: document.getElementById('inpBenchLod'), selBenchUnit: document.getElementById('selBenchUnit'), inpBenchSource: document.getElementById('inpBenchSource'), btnAddBenchRow: document.getElementById('btnAddBenchRow'), benchTableWrap: document.getElementById('benchTableWrap'), benchJsonInput: document.getElementById('benchJsonInput'),
       lodFitModeBtns: Array.from(document.querySelectorAll('[data-lod-fit-mode]')), lodSplitConcWrap: document.getElementById('lodSplitConcWrap'), selLodSplitConc: document.getElementById('selLodSplitConc'),
       canvasNavTools: document.getElementById('canvasNavTools'), btnQuickPan: document.getElementById('btnQuickPan'), btnZoomIn: document.getElementById('btnZoomIn'), btnZoomOut: document.getElementById('btnZoomOut'), btnQuickResetView: document.getElementById('btnQuickResetView'),
 
@@ -5764,6 +6129,9 @@
       } else {
         dom.sigmaLiveCard.innerHTML = `<div>样本数 N: <strong>${stats.n}</strong>${stats.n < 10 ? ' <span style="color:#d97706;">(建议≥10次)</span>' : ''}</div><div>均值 ȳ: ${formatScientificNice(stats.mean)} ${AppState.sigmaUnit}</div><div>标准偏差 σ: <span class="big-val">${formatScientificNice(stats.sigma)}</span> ${AppState.sigmaUnit}</div><div>RSD: ${stats.rsd.toFixed(2)}%</div>`;
       }
+
+      if (dom.chkBindLiveSigma) dom.chkBindLiveSigma.checked = (AppState.liveSigmaDatasetId === AppState.activeDatasetId && AppState.activeDatasetId !== '');
+      if (AppState.liveSigmaDatasetId === AppState.activeDatasetId) syncLiveSigmaFromBoundDataset();
 
       // 渲染已保存 σ 库 + 更新 LOD 下拉框
       dom.savedSigmaList.innerHTML = '';
@@ -5975,7 +6343,7 @@
           kinds.push({ kind: 'editX', sub: '模拟 X', isOrig: false }, { kind: 'editY', sub: '模拟 Y', isOrig: false });
         } else {
           if (showOrig) kinds.push({ kind: 'origX', sub: '原 X', isOrig: true }, { kind: 'origY', sub: '原 Y', isOrig: true });
-          if (showEdit) kinds.push({ kind: 'editX', sub: '改 X', isOrig: false }, { kind: 'editY', sub: '改 Y', isOrig: false });
+          if (showEdit) kinds.push({ kind: 'editX', sub: '副 X', isOrig: false }, { kind: 'editY', sub: '副 Y', isOrig: false });
         }
         gCells.push(`<th colspan="${kinds.length}" data-gidx="${sIdx}" class="${isAct ? 'th-group-active' : ''}${sepG}" title="点分组头选中该组全部可见列">${s.name}${isAct ? ' ★' : ''}</th>`);
         kinds.forEach((item, localIdx) => {
@@ -6214,7 +6582,7 @@
     async function pasteIntoSelectedEditCol() {
       if (AppState.rightTab !== 'data') return;
       const editCols = Array.from(AppState.selectedTableCols).sort((a, b) => a - b).filter(ci => AppState.tableCols[ci] && !AppState.tableCols[ci].isOrig);
-      if (editCols.length === 0) { alert('请先选中至少一个“修改列（改 X / 改 Y）”。'); return; }
+      if (editCols.length === 0) { alert('请先选中至少一个“副列（副 X / 副 Y）”。'); return; }
       let text = '';
       try { text = await navigator.clipboard.readText(); } catch { text = prompt('请直接粘贴数值列：') || ''; }
       if (!text.trim()) return;
@@ -6614,6 +6982,12 @@
         const s = getActiveSeries(); if (!s) return;
         pushHistory(`还原曲线 (${s.name})`); s.curX = new Float64Array(s.origX); s.curY = new Float64Array(s.origY);
         setStatus(`已将「${s.name}」还原为原始 XY。`); refreshAll();
+      });
+      dom.btnToggleLeft.addEventListener('click', () => {
+        const collapsed = dom.sidebarLeft.classList.toggle('collapsed');
+        dom.resizerLeft.style.display = collapsed ? 'none' : '';
+        dom.btnToggleLeft.textContent = collapsed ? '展开功能区' : '收起功能区';
+        renderPlot();
       });
       dom.btnToggleTable.addEventListener('click', () => {
         const collapsed = dom.sidebarRight.classList.toggle('collapsed');
@@ -7312,6 +7686,209 @@
         AppState.lodSplitConc = v === 'auto' ? NaN : Number(v);
         recomputeLodFit(); renderPlot(); if (AppState.rightTab === 'lod') renderDataTable();
       });
+
+      // 跨数据集绑定空白 σ 源 + 双拖动模式 + 文献对标库管理 (v6.4)
+      if (dom.chkBindLiveSigma) {
+        dom.chkBindLiveSigma.addEventListener('change', () => {
+          AppState.liveSigmaDatasetId = dom.chkBindLiveSigma.checked ? AppState.activeDatasetId : '';
+          if (AppState.liveSigmaDatasetId) {
+            syncLiveSigmaFromBoundDataset();
+            recomputeLodFit(); renderPlot();
+            setStatus('已将当前数据集绑定为 LOD 实时 σ 源：后续调整空白曲线或空白点时，LOD 与文献对标分级将自动实时更新。');
+          } else {
+            setStatus('已取消绑定实时 σ 源。');
+          }
+        });
+      }
+      if (dom.lodDragModeBtns) {
+        dom.lodDragModeBtns.forEach(btn => btn.addEventListener('click', () => {
+          AppState.lodDragMode = btn.dataset.lodDragMode || 'single';
+          dom.lodDragModeBtns.forEach(b => b.classList.toggle('btn-primary', b.dataset.lodDragMode === AppState.lodDragMode));
+          setStatus(AppState.lodDragMode === 'lock_r2'
+            ? '已切换为「保 R² 调斜率」：按住右图任意浓度紫点上下拖，所有浓度曲线同步等比拉伸，R² 严格不变、LOD 实时下降。'
+            : '已切换为「单点微调」：按住右图单个紫点上下拖仅调整该浓度曲线（用于修正 R²）。');
+        }));
+      }
+      if (dom.selLodAnalyte) {
+        dom.selLodAnalyte.addEventListener('change', () => {
+          AppState.lodAnalyte = dom.selLodAnalyte.value;
+          renderLodBenchmarkUI();
+        });
+      }
+      if (dom.selLodTargetGrade) {
+        dom.selLodTargetGrade.addEventListener('change', () => {
+          AppState.lodTargetGrade = dom.selLodTargetGrade.value;
+          renderLodBenchmarkUI();
+        });
+      }
+      if (dom.rngSigmaPreview) {
+        dom.rngSigmaPreview.addEventListener('input', () => {
+          AppState.sigmaPreviewMul = Number(dom.rngSigmaPreview.value) || 1.0;
+          if (dom.lblSigmaPreview) dom.lblSigmaPreview.textContent = `${AppState.sigmaPreviewMul.toFixed(2)}×`;
+          recomputeLodFit(); renderPlot();
+        });
+      }
+
+      function renderBenchModalTable() {
+        if (!dom.benchTableWrap || !dom.selBenchModalAnalyte) return;
+        const ak = dom.selBenchModalAnalyte.value || AppState.lodAnalyte;
+        const meta = ANALYTE_META[ak] || ANALYTE_META['Pb2+'];
+        const whoNm = getAnalyteWhoNm(ak);
+        const fit = AppState.lodFitResult;
+        const selfNm = (ak === AppState.lodAnalyte && fit && Number.isFinite(fit.lod)) ? convertConcToNm(fit.lod, AppState.lodConcUnit, ak) : NaN;
+        const rows = AppState.lodBenchmarks
+          .filter(b => b.analyte === ak)
+          .map(b => ({ ...b, lodNm: convertConcToNm(Number(b.lodVal), b.unit, ak) }))
+          .sort((a, b) => (a.lodNm || Infinity) - (b.lodNm || Infinity));
+        if (dom.benchModalCount) dom.benchModalCount.textContent = `${rows.length} 条文献 · 权威限值: ${meta.whoLabel} (≈ ${formatNmNice(whoNm)})`;
+        const allDisplay = [...rows];
+        if (Number.isFinite(selfNm) && selfNm > 0) {
+          const enabledCs = AppState.lodRows.filter(r => r.enabled && Number.isFinite(r.conc)).map(r => r.conc);
+          const rangeStr = enabledCs.length >= 2 ? `${Math.min(...enabledCs)}–${Math.max(...enabledCs)} ${AppState.lodConcUnit}` : '--';
+          allDisplay.push({ id: '__self__', isSelf: true, material: 'This work (当前拟合)', method: 'SWASV', linearRange: rangeStr, lodVal: Number(fit.lod.toPrecision(4)), unit: AppState.lodConcUnit, lodNm: selfNm, source: `R²=${fit.r2.toFixed(4)}` });
+          allDisplay.sort((a, b) => (a.lodNm || Infinity) - (b.lodNm || Infinity));
+        }
+        if (allDisplay.length === 0) {
+          dom.benchTableWrap.innerHTML = '<div style="padding:18px;text-align:center;color:#64748b;font-size:12px;">当前分析物暂无录入文献（系统已内置 WHO / GB 5749 权威限值用于自动分级）。可在上方新增、批量粘贴或导入 JSON 文献库。</div>';
+          return;
+        }
+        const trs = allDisplay.map((r, i) => `
+          <tr class="${r.isSelf ? 'bench-row-self' : ''}">
+            <td>${i + 1}</td>
+            <td>${escapeHtml(r.material)}</td>
+            <td>${escapeHtml(r.method || 'SWASV')}</td>
+            <td>${escapeHtml(r.linearRange || '--')}</td>
+            <td>${escapeHtml(r.lodVal)} ${escapeHtml(r.unit || 'nM')}</td>
+            <td><strong>${formatNmNice(r.lodNm)}</strong></td>
+            <td>${escapeHtml(r.source || '')}</td>
+            <td style="text-align:center;">${r.isSelf ? '当前' : `<button class="btn btn-xs btn-danger" data-del-bench="${r.id}">删</button>`}</td>
+          </tr>
+        `).join('');
+        dom.benchTableWrap.innerHTML = `<table class="bench-table"><thead><tr><th>#</th><th>电极材料</th><th>方法</th><th>线性范围</th><th>LOD (原值)</th><th>换算 (nM)</th><th>文献/来源</th><th>操作</th></tr></thead><tbody>${trs}</tbody></table>`;
+        dom.benchTableWrap.querySelectorAll('[data-del-bench]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            AppState.lodBenchmarks = AppState.lodBenchmarks.filter(x => x.id !== btn.dataset.delBench);
+            persistLodBenchmarks();
+            renderBenchModalTable();
+            renderLodBenchmarkUI();
+          });
+        });
+      }
+
+      function copyPaperBenchmarkTable(analyteKey) {
+        const ak = analyteKey || AppState.lodAnalyte;
+        const meta = ANALYTE_META[ak] || ANALYTE_META['Pb2+'];
+        const fit = AppState.lodFitResult;
+        const selfNm = (ak === AppState.lodAnalyte && fit && Number.isFinite(fit.lod)) ? convertConcToNm(fit.lod, AppState.lodConcUnit, ak) : NaN;
+        const rows = AppState.lodBenchmarks
+          .filter(b => b.analyte === ak)
+          .map(b => ({ ...b, lodNm: convertConcToNm(Number(b.lodVal), b.unit, ak) }));
+        if (Number.isFinite(selfNm) && selfNm > 0) {
+          const enabledCs = AppState.lodRows.filter(r => r.enabled && Number.isFinite(r.conc)).map(r => r.conc);
+          const rangeStr = enabledCs.length >= 2 ? `${Math.min(...enabledCs)}–${Math.max(...enabledCs)} ${AppState.lodConcUnit}` : '--';
+          rows.push({ material: 'This work', method: 'SWASV', linearRange: rangeStr, lodVal: Number(fit.lod.toPrecision(4)), unit: AppState.lodConcUnit, lodNm: selfNm, source: 'This work' });
+        }
+        rows.sort((a, b) => (a.lodNm || Infinity) - (b.lodNm || Infinity));
+        const lines = [`Electrode Material\tMethod\tLinear Range\tLOD (${meta.label})\tLOD (nM)\tReference`];
+        for (const r of rows) {
+          lines.push(`${r.material}\t${r.method || 'SWASV'}\t${r.linearRange || '--'}\t${r.lodVal} ${r.unit || 'nM'}\t${Number.isFinite(r.lodNm) ? Number(r.lodNm.toPrecision(4)) : '--'}\t${r.source || ''}`);
+        }
+        copyToClipboard(lines.join('\r\n'), `已复制 ${meta.label} 论文对比三线表（共 ${rows.length} 行，可直接粘贴至 Word / Excel）。`);
+      }
+
+      if (dom.btnOpenBenchModal) {
+        dom.btnOpenBenchModal.addEventListener('click', () => {
+          if (dom.selBenchModalAnalyte) {
+            dom.selBenchModalAnalyte.innerHTML = Object.entries(ANALYTE_META).map(([k, v]) => `<option value="${k}">${v.label} (${k})</option>`).join('');
+            dom.selBenchModalAnalyte.value = AppState.lodAnalyte;
+          }
+          renderBenchModalTable();
+          if (dom.benchModal) dom.benchModal.classList.add('open');
+        });
+      }
+      if (dom.btnCloseBenchModal) dom.btnCloseBenchModal.addEventListener('click', () => dom.benchModal.classList.remove('open'));
+      if (dom.selBenchModalAnalyte) dom.selBenchModalAnalyte.addEventListener('change', renderBenchModalTable);
+      if (dom.btnAddBenchRow) {
+        dom.btnAddBenchRow.addEventListener('click', () => {
+          const mat = (dom.inpBenchMaterial.value || '').trim();
+          const lodV = Number(dom.inpBenchLod.value);
+          if (!mat || !Number.isFinite(lodV) || lodV <= 0) { alert('请填写电极材料与大于 0 的 LOD 数值。'); return; }
+          AppState.lodBenchmarks.push({
+            id: `bench_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            analyte: dom.selBenchModalAnalyte.value || AppState.lodAnalyte,
+            material: mat,
+            method: (dom.inpBenchMethod.value || 'SWASV').trim(),
+            linearRange: (dom.inpBenchRange.value || '--').trim(),
+            lodVal: lodV,
+            unit: dom.selBenchUnit.value || 'nM',
+            source: (dom.inpBenchSource.value || '').trim()
+          });
+          dom.inpBenchMaterial.value = ''; dom.inpBenchLod.value = ''; dom.inpBenchSource.value = '';
+          persistLodBenchmarks();
+          renderBenchModalTable();
+          renderLodBenchmarkUI();
+        });
+      }
+      if (dom.btnBenchPasteBatch) {
+        dom.btnBenchPasteBatch.addEventListener('click', () => {
+          const txt = prompt('请粘贴文献对比行（每行 Tab 或逗号分隔：电极材料  方法  线性范围  LOD数值  单位  文献来源）：');
+          if (!txt || !txt.trim()) return;
+          const ak = dom.selBenchModalAnalyte.value || AppState.lodAnalyte;
+          let added = 0;
+          for (const line of txt.split(/\r?\n/)) {
+            const parts = line.trim().split(/\t|,/).map(x => x.trim()).filter(Boolean);
+            if (parts.length < 2) continue;
+            // 兼容 6 列 (材料 方法 范围 LOD 单位 来源) 或简写 3 列 (材料 LOD 单位)
+            let material = parts[0], method = 'SWASV', linearRange = '--', lodVal = NaN, unit = 'nM', source = '';
+            if (parts.length >= 5 && Number.isFinite(Number(parts[3]))) {
+              method = parts[1]; linearRange = parts[2]; lodVal = Number(parts[3]); unit = parts[4]; source = parts[5] || '';
+            } else if (Number.isFinite(Number(parts[1]))) {
+              lodVal = Number(parts[1]); unit = parts[2] || 'nM'; source = parts[3] || '';
+            }
+            if (Number.isFinite(lodVal) && lodVal > 0) {
+              AppState.lodBenchmarks.push({ id: `bench_${Date.now()}_${added}_${Math.random().toString(36).slice(2, 5)}`, analyte: ak, material, method, linearRange, lodVal, unit, source });
+              added++;
+            }
+          }
+          if (added > 0) {
+            persistLodBenchmarks(); renderBenchModalTable(); renderLodBenchmarkUI();
+            setStatus(`已批量导入 ${added} 条 ${ak} 文献对标记录并触发云同步。`);
+          } else {
+            alert('未识别到有效行，请确认每行至少包含「材料」与「LOD数值」。');
+          }
+        });
+      }
+      if (dom.btnBenchExportJson) {
+        dom.btnBenchExportJson.addEventListener('click', () => {
+          const payload = JSON.stringify({ schema: 'wk-dataproc-lod-benchmarks-v1', exportedAt: new Date().toISOString(), benchmarks: AppState.lodBenchmarks }, null, 2);
+          triggerDownload(new Blob([payload], { type: 'application/json;charset=utf-8;' }), `WK-DataProc_LOD对标库_${getTodayDateStr()}.json`, `已导出 ${AppState.lodBenchmarks.length} 条 LOD 文献对标记录。`);
+        });
+      }
+      if (dom.btnBenchImportJson && dom.benchJsonInput) {
+        dom.btnBenchImportJson.addEventListener('click', () => dom.benchJsonInput.click());
+        dom.benchJsonInput.addEventListener('change', async () => {
+          const f = dom.benchJsonInput.files && dom.benchJsonInput.files[0]; dom.benchJsonInput.value = '';
+          if (!f) return;
+          try {
+            const parsed = JSON.parse(await f.text());
+            const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.benchmarks) ? parsed.benchmarks : []);
+            const existIds = new Set(AppState.lodBenchmarks.map(x => x.id));
+            let added = 0;
+            for (const item of arr) {
+              if (!item || !item.material || !Number.isFinite(Number(item.lodVal))) continue;
+              const id = item.id || `bench_${Date.now()}_${added}_${Math.random().toString(36).slice(2, 5)}`;
+              if (!existIds.has(id)) {
+                AppState.lodBenchmarks.push({ id, analyte: item.analyte || AppState.lodAnalyte, material: item.material, method: item.method || 'SWASV', linearRange: item.linearRange || '--', lodVal: Number(item.lodVal), unit: item.unit || 'nM', source: item.source || '' });
+                existIds.add(id); added++;
+              }
+            }
+            persistLodBenchmarks(); renderBenchModalTable(); renderLodBenchmarkUI();
+            setStatus(`已导入 ${added} 条 LOD 文献对标记录（共 ${AppState.lodBenchmarks.length} 条）并触发云同步。`);
+          } catch (err) { alert(`导入 JSON 失败：${err.message}`); }
+        });
+      }
+      if (dom.btnCopyBenchTable) dom.btnCopyBenchTable.addEventListener('click', () => copyPaperBenchmarkTable(AppState.lodAnalyte));
+      if (dom.btnBenchCopyPaper) dom.btnBenchCopyPaper.addEventListener('click', () => copyPaperBenchmarkTable(dom.selBenchModalAnalyte ? dom.selBenchModalAnalyte.value : AppState.lodAnalyte));
       dom.btnSaveLod.addEventListener('click', () => {
         const fit = AppState.lodFitResult;
         if (!fit || AppState.lodRows.length < 2) return;
@@ -7812,6 +8389,7 @@
         syncedAt: new Date().toISOString(),
         savedSigmas: strategy === 'push' ? [...(localData.savedSigmas || [])] : mergeById(localData.savedSigmas, remoteData.savedSigmas),
         savedLods: strategy === 'push' ? [...(localData.savedLods || [])] : mergeById(localData.savedLods, remoteData.savedLods),
+        lodBenchmarks: strategy === 'push' ? [...(localData.lodBenchmarks || [])] : mergeById(localData.lodBenchmarks, remoteData.lodBenchmarks),
         preferences: mergedPrefs
       };
     }
@@ -7945,6 +8523,7 @@
         const localData = {
           savedSigmas: AppState.savedSigmas,
           savedLods: AppState.savedLods,
+          lodBenchmarks: AppState.lodBenchmarks,
           preferences: collectUserPreferences()
         };
         const merged = mergeCloudPayload(localData, remoteData, strategy);
@@ -7965,9 +8544,11 @@
         persistCloudAuth();
         AppState.savedSigmas = merged.savedSigmas;
         AppState.savedLods = merged.savedLods;
+        if (Array.isArray(merged.lodBenchmarks)) AppState.lodBenchmarks = merged.lodBenchmarks;
         try {
           localStorage.setItem(SIGMA_STORAGE_KEY, JSON.stringify(AppState.savedSigmas));
           localStorage.setItem(LOD_STORAGE_KEY, JSON.stringify(AppState.savedLods));
+          localStorage.setItem(BENCH_STORAGE_KEY, JSON.stringify(AppState.lodBenchmarks));
           localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(merged.preferences));
         } catch {}
         applyUserPreferencesToUI(merged.preferences);
