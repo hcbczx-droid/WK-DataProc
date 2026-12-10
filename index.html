@@ -447,7 +447,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.4.1</span>
+        <span class="ver">v6.4.2</span>
         <button type="button" class="sidebar-icon-btn is-open" id="btnToggleLeft" title="收起左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -1321,14 +1321,14 @@
   <!-- GitHub 私有 Gist 云同步弹窗 (v5.0.3) -->
   <!-- LOD 文献对标数据库管理弹窗 (v6.4) -->
   <div class="modal-backdrop" id="benchModal">
-    <div class="modal" style="width:740px;max-width:96vw;">
-      <div class="modal-header">
-        <span>LOD 文献对标数据库管理（自动接入 GitHub 云同步）</span>
+    <div class="modal-card" style="width:min(840px, 95vw);max-height:86vh;display:flex;flex-direction:column;gap:10px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--border);padding-bottom:8px;">
+        <h3 style="margin:0;">LOD 文献对标数据库管理（自动接入 GitHub 云同步）</h3>
         <button class="btn btn-xs" id="btnCloseBenchModal">关闭</button>
       </div>
-      <div class="modal-body" style="max-height:72vh;overflow-y:auto;">
+      <div style="overflow-y:auto;flex:1;min-height:0;padding-right:2px;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-          <div style="display:flex;align-items:center;gap:6px;">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
             <label style="font-size:12px;color:#475569;">查看分析物:</label>
             <select id="selBenchModalAnalyte" style="padding:3px 8px;border:1px solid #cbd5e1;border-radius:5px;font-size:12px;"></select>
             <span id="benchModalCount" style="font-size:11.5px;color:#64748b;">0 条记录</span>
@@ -1340,24 +1340,26 @@
             <button class="btn btn-xs btn-primary" id="btnBenchCopyPaper">复制论文三线表</button>
           </div>
         </div>
-        <div style="background:#f8fafc;border:1px solid var(--border);border-radius:6px;padding:8px;margin-bottom:10px;">
-          <div style="font-size:11.5px;font-weight:600;color:#334155;margin-bottom:5px;">+ 新增一条文献/标准对标记录</div>
-          <div style="display:grid;grid-template-columns:1.3fr 0.8fr 1.1fr 0.7fr 0.65fr 1.1fr auto;gap:5px;align-items:center;">
-            <input type="text" id="inpBenchMaterial" placeholder="电极材料 (如 Bi2WO6/GCE)" style="padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;" />
-            <input type="text" id="inpBenchMethod" placeholder="方法 (SWASV)" value="SWASV" style="padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;" />
-            <input type="text" id="inpBenchRange" placeholder="线性范围 (0.1-10 μM)" style="padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;" />
-            <input type="number" id="inpBenchLod" step="any" placeholder="LOD值" style="padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;" />
-            <select id="selBenchUnit" style="padding:4px 4px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;">
+        <div style="background:#f8fafc;border:1px solid var(--border);border-radius:6px;padding:8px 10px;margin-bottom:10px;">
+          <div style="font-size:11.5px;font-weight:600;color:#334155;margin-bottom:6px;">+ 新增一条文献/标准对标记录</div>
+          <div style="display:grid;grid-template-columns:1.4fr 0.8fr 1.2fr;gap:6px;margin-bottom:6px;">
+            <input type="text" id="inpBenchMaterial" placeholder="电极材料 (如 Bi2WO6/GCE)" style="padding:5px 7px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;background:#fff;" />
+            <input type="text" id="inpBenchMethod" placeholder="方法 (SWASV)" value="SWASV" style="padding:5px 7px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;background:#fff;" />
+            <input type="text" id="inpBenchRange" placeholder="线性范围 (如 0.1–10 μM)" style="padding:5px 7px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;background:#fff;" />
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 0.65fr 1.8fr auto;gap:6px;align-items:center;">
+            <input type="number" id="inpBenchLod" step="any" placeholder="LOD 数值" style="padding:5px 7px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;background:#fff;" />
+            <select id="selBenchUnit" style="padding:5px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;background:#fff;">
               <option value="nM">nM</option>
               <option value="μM">μM</option>
               <option value="μg/L">μg/L</option>
               <option value="pM">pM</option>
             </select>
-            <input type="text" id="inpBenchSource" placeholder="文献/期刊年份" style="padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;" />
-            <button class="btn btn-sm btn-calc" id="btnAddBenchRow">添加</button>
+            <input type="text" id="inpBenchSource" placeholder="文献/期刊年份 (如 Sens. Actuators B 2026)" style="padding:5px 7px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;background:#fff;" />
+            <button class="btn btn-sm btn-calc" id="btnAddBenchRow" style="padding:5px 14px;">添加</button>
           </div>
         </div>
-        <div id="benchTableWrap" style="overflow-x:auto;"></div>
+        <div id="benchTableWrap" style="overflow-x:auto;background:#fff;"></div>
         <input type="file" id="benchJsonInput" accept=".json" style="display:none;" />
       </div>
     </div>
