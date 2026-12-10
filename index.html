@@ -265,8 +265,19 @@
     }
     .canvas-coord-tooltip .tt-title { font-family: var(--font-sans); font-weight: 600; color: var(--primary); margin-bottom: 2px; }
     .canvas-coord-tooltip .tt-sub { color: var(--text-muted); }
-    .canvas-wrap { flex: 1; position: relative; min-height: 0; overflow: hidden; }
+    .canvas-wrap { flex: 1; position: relative; min-height: 0; overflow: hidden; display: flex; flex-direction: row; }
+    .canvas-pane-main { flex: 1; position: relative; min-width: 220px; height: 100%; overflow: hidden; }
     #plotCanvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+    .split-plot-resizer { width: 5px; flex-shrink: 0; background: var(--border); cursor: col-resize; transition: background .15s; }
+    .split-plot-resizer:hover, .split-plot-resizer.dragging { background: var(--primary); }
+    .split-lod-pane { width: 42%; min-width: 240px; max-width: 68%; flex-shrink: 0; display: none; flex-direction: column; background: #fff; border-left: 1px solid var(--border); position: relative; overflow: hidden; }
+    .split-lod-hdr { padding: 5px 10px; background: #faf5ff; border-bottom: 1px solid #e9d5ff; display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11.5px; flex-shrink: 0; flex-wrap: wrap; }
+    .r2-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-family: var(--font-mono); font-weight: 700; font-size: 12px; }
+    .r2-badge.r2-good { background: #dcfce7; color: #15803d; border: 1px solid #86efac; }
+    .r2-badge.r2-mid  { background: #ffedd5; color: #c2410c; border: 1px solid #fdba74; }
+    .r2-badge.r2-low  { background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
+    .r2-badge.r2-none { background: #f1f5f9; color: #64748b; border: 1px solid #cbd5e1; }
+    #splitLodCanvas { display: block; width: 100%; flex: 1; min-height: 0; cursor: default; }
     .drop-overlay {
       position: absolute; inset: 0; background: rgba(37, 99, 235, 0.08);
       border: 2px dashed var(--primary); display: none;
@@ -411,7 +422,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.2.0</span>
+        <span class="ver">v6.3.0</span>
       </div>
 
       <div class="toolbar-group">
@@ -943,6 +954,17 @@
             <label for="txtConcUnit">浓度 C 单位</label>
             <input type="text" id="txtConcUnit" value="μM" placeholder="如 μM / nM" />
           </div>
+          <div style="font-size:11.5px;color:#475569;margin-top:6px;margin-bottom:4px;">线性拟合模式</div>
+          <div class="submode-grid" style="margin-bottom:5px;">
+            <button class="submode-btn active" data-lod-fit-mode="single">单段线性</button>
+            <button class="submode-btn" data-lod-fit-mode="piecewise">双段线性</button>
+          </div>
+          <div class="field-row" id="lodSplitConcWrap" style="display:none;">
+            <label for="selLodSplitConc">分界浓度 C</label>
+            <select id="selLodSplitConc">
+              <option value="auto">自动最优分界</option>
+            </select>
+          </div>
           <div class="metric-card" id="lodLiveCard">
             <div>拟合方程: --</div>
             <div>斜率 S: -- | R²: --</div>
@@ -1013,6 +1035,7 @@
         <div class="canvas-subbar">
           <div class="seg-tabs" id="plotViewTabs" style="flex-shrink:0;">
             <button class="seg-tab active" data-pview="curve" id="btnViewCurve" title="查看原始/编辑曲线图">曲线图</button>
+            <button class="seg-tab" data-pview="split" id="btnViewSplit" title="左曲线图 + 右实时 LOD 拟合图同屏联动（边调曲线边看 R²，右图支持直拖散点调峰高）">分屏联动</button>
             <button class="seg-tab" data-pview="lod" id="btnViewLod" title="查看 LOD 校准散点与线性拟合图">LOD拟合图</button>
             <button class="seg-tab" data-pview="errbar" id="btnViewErrBar" title="查看 Mean ± SD 误差棒图">误差棒图</button>
           </div>
@@ -1030,8 +1053,24 @@
           </div>
         </div>
         <div class="canvas-wrap" id="canvasWrap">
-          <canvas id="plotCanvas"></canvas>
-          <div class="canvas-coord-tooltip" id="canvasCoordTooltip"></div>
+          <div class="canvas-pane-main" id="canvasPaneMain">
+            <canvas id="plotCanvas"></canvas>
+            <div class="canvas-coord-tooltip" id="canvasCoordTooltip"></div>
+          </div>
+          <div class="split-plot-resizer" id="splitPlotResizer" title="左右拖动调整分屏比例"></div>
+          <div class="split-lod-pane" id="splitLodPane">
+            <div class="split-lod-hdr">
+              <div style="display:flex;align-items:center;gap:6px;">
+                <strong style="color:#6d28d9;">LOD 实时拟合</strong>
+                <span class="r2-badge r2-none" id="splitR2Badge">R² = --</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:4px;">
+                <button type="button" class="btn btn-xs" id="btnSplitTogglePiecewise" title="切换单段 / 双段线性拟合">单段</button>
+                <span style="font-size:10.5px;color:#64748b;" title="按住紫点上下拖动直接联动调对应曲线峰高；单击定位曲线；双击剔除/恢复">直拖调峰 · 单击定位 · 双击剔除</span>
+              </div>
+            </div>
+            <canvas id="splitLodCanvas"></canvas>
+          </div>
           <div class="drop-overlay" id="dropOverlay">释放文件以导入曲线数据</div>
         </div>
       </main>
@@ -1331,7 +1370,11 @@
       lodManualSigma: NaN,
       lodFactor: 3,
       lodConcUnit: 'μM',
-      lodFitResult: null,       // { slope, intercept, r2, n, lod, loq, sigmaUsed }
+      lodFitResult: null,       // { slope, intercept, r2, n, lod, loq, sigmaUsed, piecewise?, splitConc?, seg1?, seg2? }
+      lodPiecewise: false,
+      lodSplitConc: NaN,
+      lodLastView: null,
+      lodDragState: null,
       savedLods: loadSavedLodsFromStorage(),
       prefsUpdatedAt: 0,
       cloudAuth: loadCloudAuthFromStorage(),
@@ -2620,22 +2663,225 @@
       return { n, slope, intercept, r2 };
     }
 
+    function evalLodYHat(fit, conc) {
+      if (!fit || !Number.isFinite(conc)) return NaN;
+      if (fit.piecewise && fit.seg1 && fit.seg2) {
+        const seg = conc <= fit.splitConc ? fit.seg1 : fit.seg2;
+        return seg.slope * conc + seg.intercept;
+      }
+      return fit.slope * conc + fit.intercept;
+    }
+
+    function updateSplitR2Badge() {
+      if (!dom.splitR2Badge) return;
+      const fit = AppState.lodFitResult;
+      if (!fit) {
+        dom.splitR2Badge.className = 'r2-badge r2-none';
+        dom.splitR2Badge.textContent = 'R² = --';
+      } else if (fit.piecewise && fit.seg1 && fit.seg2) {
+        const minR2 = Math.min(fit.seg1.r2, fit.seg2.r2);
+        const cls = minR2 >= 0.995 ? 'r2-good' : (minR2 >= 0.99 ? 'r2-mid' : 'r2-low');
+        dom.splitR2Badge.className = `r2-badge ${cls}`;
+        dom.splitR2Badge.textContent = `R₁²=${fit.seg1.r2.toFixed(4)} · R₂²=${fit.seg2.r2.toFixed(4)}`;
+      } else {
+        const cls = fit.r2 >= 0.995 ? 'r2-good' : (fit.r2 >= 0.99 ? 'r2-mid' : 'r2-low');
+        dom.splitR2Badge.className = `r2-badge ${cls}`;
+        dom.splitR2Badge.textContent = `R² = ${fit.r2.toFixed(5)}`;
+      }
+      if (dom.btnSplitTogglePiecewise) {
+        dom.btnSplitTogglePiecewise.textContent = AppState.lodPiecewise ? '双段' : '单段';
+        dom.btnSplitTogglePiecewise.classList.toggle('btn-calc', AppState.lodPiecewise);
+      }
+    }
+
+    function refreshLodSplitConcOptions(uniqueCs) {
+      if (!dom.selLodSplitConc) return;
+      const curVal = Number.isFinite(AppState.lodSplitConc) ? String(AppState.lodSplitConc) : 'auto';
+      const opts = ['<option value="auto">自动最优分界</option>'];
+      if (uniqueCs.length >= 3) {
+        for (let i = 1; i < uniqueCs.length - 1; i++) {
+          const c = uniqueCs[i];
+          opts.push(`<option value="${c}">C = ${c} ${AppState.lodConcUnit}</option>`);
+        }
+      }
+      dom.selLodSplitConc.innerHTML = opts.join('');
+      if ([...dom.selLodSplitConc.options].some(o => o.value === curVal)) dom.selLodSplitConc.value = curVal;
+      else dom.selLodSplitConc.value = 'auto';
+    }
+
+    function computePiecewiseLinearFit(enabledPts, forcedSplitConc) {
+      const valid = enabledPts.filter(p => Number.isFinite(p.c) && Number.isFinite(p.y)).sort((a, b) => a.c - b.c);
+      const uniqueCs = [...new Set(valid.map(p => p.c))];
+      if (uniqueCs.length < 3 || valid.length < 4) return null;
+      const candidates = uniqueCs.slice(1, uniqueCs.length - 1);
+      const evalSplit = (splitC) => {
+        const p1 = valid.filter(p => p.c <= splitC);
+        const p2 = valid.filter(p => p.c >= splitC);
+        if (p1.length < 2 || p2.length < 2) return null;
+        const r1 = computeLinearRegression(p1), r2 = computeLinearRegression(p2);
+        if (!r1 || !r2) return null;
+        let ssRes = 0;
+        for (const p of p1) ssRes += (p.y - (r1.slope * p.c + r1.intercept)) ** 2;
+        for (const p of p2) ssRes += (p.y - (r2.slope * p.c + r2.intercept)) ** 2;
+        return {
+          splitConc: splitC, ssRes,
+          seg1: { ...r1, cMin: p1[0].c, cMax: p1[p1.length - 1].c },
+          seg2: { ...r2, cMin: p2[0].c, cMax: p2[p2.length - 1].c }
+        };
+      };
+      if (Number.isFinite(forcedSplitConc) && candidates.includes(forcedSplitConc)) {
+        const res = evalSplit(forcedSplitConc);
+        if (res) return { ...res, uniqueCs };
+      }
+      let best = null;
+      for (const sc of candidates) {
+        const res = evalSplit(sc);
+        if (res && (!best || res.ssRes < best.ssRes)) best = res;
+      }
+      return best ? { ...best, uniqueCs } : null;
+    }
+
     function recomputeLodFit() {
       const enabledPts = AppState.lodRows.filter(r => r.enabled).map(r => ({ c: r.conc, y: r.yVal }));
+      const uniqueCs = [...new Set(enabledPts.filter(p => Number.isFinite(p.c) && Number.isFinite(p.y)).map(p => p.c))].sort((a, b) => a - b);
+      refreshLodSplitConcOptions(uniqueCs);
       const reg = computeLinearRegression(enabledPts);
       if (!reg) {
         AppState.lodFitResult = null;
         renderLodLiveCard();
+        updateSplitR2Badge();
         if (dom.btnSaveLod) dom.btnSaveLod.disabled = true;
         return;
       }
       const sigmaUsed = AppState.lodManualSigma;
+      if (AppState.lodPiecewise) {
+        const pw = computePiecewiseLinearFit(enabledPts, AppState.lodSplitConc);
+        if (pw) {
+          const S1 = Math.abs(pw.seg1.slope);
+          const lod = (Number.isFinite(sigmaUsed) && sigmaUsed > 0 && S1 > 1e-24) ? (AppState.lodFactor * sigmaUsed / S1) : NaN;
+          const loq = (Number.isFinite(sigmaUsed) && sigmaUsed > 0 && S1 > 1e-24) ? (10 * sigmaUsed / S1) : NaN;
+          AppState.lodFitResult = {
+            ...pw.seg1, n: reg.n, piecewise: true,
+            splitConc: pw.splitConc, seg1: pw.seg1, seg2: pw.seg2,
+            sigmaUsed, lod, loq
+          };
+          renderLodLiveCard();
+          updateSplitR2Badge();
+          if (dom.btnSaveLod) dom.btnSaveLod.disabled = false;
+          return;
+        }
+      }
       const S = Math.abs(reg.slope);
       const lod = (Number.isFinite(sigmaUsed) && sigmaUsed > 0 && S > 1e-24) ? (AppState.lodFactor * sigmaUsed / S) : NaN;
       const loq = (Number.isFinite(sigmaUsed) && sigmaUsed > 0 && S > 1e-24) ? (10 * sigmaUsed / S) : NaN;
-      AppState.lodFitResult = { ...reg, sigmaUsed, lod, loq };
+      AppState.lodFitResult = { ...reg, piecewise: false, sigmaUsed, lod, loq };
       renderLodLiveCard();
+      updateSplitR2Badge();
       if (dom.btnSaveLod) dom.btnSaveLod.disabled = false;
+    }
+
+    /** 定位某条 LOD 行关联的所有曲线与峰区快照，供右图直拖散点时反向保形缩放曲线峰高 */
+    function captureLodRowCurveSnapshots(lodRow) {
+      const seriesMap = new Map();
+      const registerSeries = (sIdx, xMinSel, xMaxSel, peakRowIdx) => {
+        if (sIdx < 0 || sIdx >= AppState.series.length) return;
+        const ser = AppState.series[sIdx];
+        if (!ser || !ser.curX || ser.curX.length < 3) return;
+        if (seriesMap.has(sIdx)) return;
+        const n = ser.curX.length;
+        let idxStart = 0, idxEnd = n - 1, bestRow = peakRowIdx;
+        if (Number.isFinite(xMinSel) && Number.isFinite(xMaxSel)) {
+          const rg = findIndexRangeByX(ser.curX, xMinSel, xMaxSel);
+          if (rg.idxStart >= 0 && rg.idxEnd > rg.idxStart + 1) { idxStart = rg.idxStart; idxEnd = rg.idxEnd; }
+        }
+        if (!(bestRow >= idxStart && bestRow <= idxEnd)) {
+          let maxY = -Infinity; bestRow = idxStart;
+          for (let i = idxStart; i <= idxEnd; i++) {
+            if (!Number.isNaN(ser.curY[i]) && ser.curY[i] > maxY) { maxY = ser.curY[i]; bestRow = i; }
+          }
+        }
+        // 若未记录精确峰区，围绕峰顶左右寻找局部峰脚
+        if (!(Number.isFinite(xMinSel) && Number.isFinite(xMaxSel))) {
+          const halfSpan = Math.max(6, Math.round(n * 0.14));
+          idxStart = Math.max(0, bestRow - halfSpan);
+          idxEnd = Math.min(n - 1, bestRow + halfSpan);
+        }
+        const yL = ser.curY[idxStart], yR = ser.curY[idxEnd];
+        const baseY = (Number.isFinite(yL) && Number.isFinite(yR)) ? 0.5 * (yL + yR) : (Number.isFinite(yL) ? yL : (Number.isFinite(yR) ? yR : 0));
+        const peakY = Number.isFinite(ser.curY[bestRow]) ? ser.curY[bestRow] : baseY;
+        seriesMap.set(sIdx, {
+          seriesIdx: sIdx, idxStart, idxEnd, peakIdx: bestRow, baseY, peakY,
+          baseYArr: new Float64Array(ser.curY)
+        });
+      };
+
+      // 1) 优先经由 errBarRow -> statUids -> peakStats 精准匹配
+      const ebRow = lodRow.errBarUid ? AppState.errBarRows.find(r => r.uid === lodRow.errBarUid) : null;
+      if (ebRow && Array.isArray(ebRow.statUids) && ebRow.statUids.length > 0) {
+        for (const suid of ebRow.statUids) {
+          const st = AppState.peakStats.find(p => p.uid === suid);
+          if (st) registerSeries(st.seriesIdx, st.xMinSel, st.xMaxSel, st.rowIdx);
+        }
+      }
+      // 2) 若通过单点 statUid 关联
+      if (seriesMap.size === 0 && lodRow.statUid) {
+        const st = AppState.peakStats.find(p => p.uid === lodRow.statUid);
+        if (st) registerSeries(st.seriesIdx, st.xMinSel, st.xMaxSel, st.rowIdx);
+      }
+      // 3) 兜底按条件名 / 浓度数值匹配所有同名主曲线与 [模拟_k] 平行曲线
+      if (seriesMap.size === 0 && Number.isFinite(lodRow.conc)) {
+        for (let i = 0; i < AppState.series.length; i++) {
+          const ser = AppState.series[i];
+          const cond = extractConditionNameFromSeries(ser.name);
+          const cVal = extractNumericConcentration(cond);
+          if (Number.isFinite(cVal) && Math.abs(cVal - lodRow.conc) <= Math.max(1e-9, Math.abs(lodRow.conc) * 1e-6)) {
+            const st = AppState.peakStats.find(p => p.seriesIdx === i);
+            registerSeries(i, st ? st.xMinSel : NaN, st ? st.xMaxSel : NaN, st ? st.rowIdx : -1);
+          }
+        }
+      }
+      return Array.from(seriesMap.values());
+    }
+
+    function applyLodRowPeakScale(snapshots, deltaY) {
+      const errScale = Number(AppState.errBarScale) || 1;
+      const rawDelta = deltaY / errScale;
+      for (const snap of snapshots) {
+        const ser = AppState.series[snap.seriesIdx];
+        if (!ser || !ser.curY || ser.curY.length !== snap.baseYArr.length) continue;
+        const out = new Float64Array(snap.baseYArr);
+        const h0 = snap.peakY - snap.baseY;
+        const len = Math.max(1, snap.idxEnd - snap.idxStart);
+        const useScale = Math.abs(h0) > 1e-15 && (h0 + rawDelta) * h0 > 0;
+        const scale = useScale ? Math.max(0.05, (h0 + rawDelta) / h0) : 1;
+        for (let i = snap.idxStart; i <= snap.idxEnd; i++) {
+          const orig = snap.baseYArr[i];
+          if (Number.isNaN(orig)) continue;
+          const u = (i - snap.idxStart) / len;
+          // 边界为 0、峰区内部平滑为 1 的 C1 窗函数，确保基线端点零台阶
+          const w = Math.sin(Math.PI * u);
+          const wSmooth = w * w;
+          if (useScale) {
+            out[i] = snap.baseY + (orig - snap.baseY) * ((1 - wSmooth) + wSmooth * scale);
+          } else {
+            out[i] = orig + rawDelta * wSmooth;
+          }
+        }
+        ser.curY = out;
+      }
+    }
+
+    function focusCurveByLodRow(lodRow) {
+      const snaps = captureLodRowCurveSnapshots(lodRow);
+      if (snaps.length === 0) return false;
+      const primaryIdx = snaps.find(s => !AppState.series[s.seriesIdx].isSimulated)?.seriesIdx ?? snaps[0].seriesIdx;
+      AppState.activeSeriesIdx = primaryIdx;
+      AppState.selectedSeriesIds = new Set(snaps.map(s => AppState.series[s.seriesIdx].id));
+      AppState.lastSeriesAnchorIdx = primaryIdx;
+      renderSeriesList();
+      renderPlot();
+      setStatus(`已定位到浓度 C = ${lodRow.conc} ${AppState.lodConcUnit} 对应的 ${snaps.length} 条曲线（${AppState.series[primaryIdx].name}）。`);
+      return true;
     }
 
     function computePeakErase(xArr, yArr, idxStart, idxEnd, method, anchorSpan, keepNoise) {
@@ -3696,6 +3942,9 @@
       const xp = (xMax - xMin) * 0.12 || 1, yp = (yMax - yMin) * 0.14 || 1;
       const v = { xMin: xMin - xp, xMax: xMax + xp, yMin: yMin - yp, yMax: yMax + yp };
 
+      // 记录当前 LOD 视口供鼠标直拖散点反算数据 Y
+      AppState.lodLastView = { v, pr, canvas: ctx.canvas };
+
       // 网格与坐标轴
       const xTicks = niceTicks(v.xMin, v.xMax, Math.max(4, Math.floor(pr.pw / 110)));
       const yTicks = niceTicks(v.yMin, v.yMax, Math.max(4, Math.floor(pr.ph / 75)));
@@ -3706,23 +3955,46 @@
 
       ctx.save(); ctx.beginPath(); ctx.rect(pr.x, pr.y, pr.pw, pr.ph); ctx.clip();
 
-      // 拟合直线
+      // 拟合直线（支持单段 / 双段线性）
       const fit = AppState.lodFitResult;
       if (fit) {
-        const enabledCs = validRows.filter(r => r.enabled).map(r => r.conc);
-        const cx0 = Math.min(...enabledCs), cx1 = Math.max(...enabledCs);
-        const p0 = dataToPx(cx0, fit.slope * cx0 + fit.intercept, pr, v);
-        const p1 = dataToPx(cx1, fit.slope * cx1 + fit.intercept, pr, v);
-        ctx.strokeStyle = '#e11d48'; ctx.lineWidth = 2.4;
-        ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+        if (fit.piecewise && fit.seg1 && fit.seg2) {
+          const pSplit = dataToPx(fit.splitConc, 0, pr, v);
+          ctx.save();
+          ctx.strokeStyle = 'rgba(100,116,139,0.5)'; ctx.lineWidth = 1.2; ctx.setLineDash([4, 3]);
+          ctx.beginPath(); ctx.moveTo(pSplit.x, pr.y); ctx.lineTo(pSplit.x, pr.y + pr.ph); ctx.stroke();
+          ctx.restore();
+          const a0 = dataToPx(fit.seg1.cMin, fit.seg1.slope * fit.seg1.cMin + fit.seg1.intercept, pr, v);
+          const a1 = dataToPx(fit.seg1.cMax, fit.seg1.slope * fit.seg1.cMax + fit.seg1.intercept, pr, v);
+          ctx.strokeStyle = '#e11d48'; ctx.lineWidth = 2.4;
+          ctx.beginPath(); ctx.moveTo(a0.x, a0.y); ctx.lineTo(a1.x, a1.y); ctx.stroke();
+          const b0 = dataToPx(fit.seg2.cMin, fit.seg2.slope * fit.seg2.cMin + fit.seg2.intercept, pr, v);
+          const b1 = dataToPx(fit.seg2.cMax, fit.seg2.slope * fit.seg2.cMax + fit.seg2.intercept, pr, v);
+          ctx.strokeStyle = '#0284c7'; ctx.lineWidth = 2.4;
+          ctx.beginPath(); ctx.moveTo(b0.x, b0.y); ctx.lineTo(b1.x, b1.y); ctx.stroke();
+        } else {
+          const enabledCs = validRows.filter(r => r.enabled).map(r => r.conc);
+          const cx0 = Math.min(...enabledCs), cx1 = Math.max(...enabledCs);
+          const p0 = dataToPx(cx0, fit.slope * cx0 + fit.intercept, pr, v);
+          const p1 = dataToPx(cx1, fit.slope * cx1 + fit.intercept, pr, v);
+          ctx.strokeStyle = '#e11d48'; ctx.lineWidth = 2.4;
+          ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+        }
       }
 
-      // 散点 + 误差棒（记录像素坐标支持悬停提示与点击直接剔除/恢复参与拟合）
+      // 散点 + 误差棒（支持悬停提示、直拖调峰高、单击定位/剔除）
       AppState.lodScatterHitPoints = [];
+      const dragUid = AppState.lodDragState ? AppState.lodDragState.row.uid : null;
       for (const r of validRows) {
         const pt = dataToPx(r.conc, r.yVal, pr, v);
-        const isHov = r.uid === AppState.lodHoverUid;
+        const isHov = r.uid === AppState.lodHoverUid || r.uid === dragUid;
         AppState.lodScatterHitPoints.push({ uid: r.uid, x: pt.x, y: pt.y, row: r });
+        if (r.uid === dragUid) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(245,158,11,0.75)'; ctx.lineWidth = 1.2; ctx.setLineDash([4, 3]);
+          ctx.beginPath(); ctx.moveTo(pr.x, pt.y); ctx.lineTo(pr.x + pr.pw, pt.y); ctx.stroke();
+          ctx.restore();
+        }
         if (Number.isFinite(r.sd) && r.sd > 0) {
           const pyHi = dataToPx(r.conc, r.yVal + r.sd, pr, v).y;
           const pyLo = dataToPx(r.conc, r.yVal - r.sd, pr, v).y;
@@ -3738,19 +4010,21 @@
           ctx.restore();
         }
         ctx.beginPath(); ctx.arc(pt.x, pt.y, isHov ? 7.5 : (r.enabled ? 5.5 : 4.5), 0, Math.PI * 2);
-        ctx.fillStyle = r.enabled ? '#7c3aed' : '#cbd5e1';
+        ctx.fillStyle = r.uid === dragUid ? '#f59e0b' : (r.enabled ? '#7c3aed' : '#cbd5e1');
         ctx.fill();
         ctx.lineWidth = isHov ? 2.5 : 1.8; ctx.strokeStyle = isHov ? '#f59e0b' : (r.enabled ? '#ffffff' : '#64748b'); ctx.stroke();
       }
-      if (AppState.lodHoverUid !== null) {
-        const hp = AppState.lodScatterHitPoints.find(p => p.uid === AppState.lodHoverUid);
+      const tipUid = dragUid !== null ? dragUid : AppState.lodHoverUid;
+      if (tipUid !== null) {
+        const hp = AppState.lodScatterHitPoints.find(p => p.uid === tipUid);
         if (hp) {
           const r = hp.row;
-          const yHat = fit ? (fit.slope * r.conc + fit.intercept) : NaN;
+          const yHat = evalLodYHat(fit, r.conc);
           const res = Number.isFinite(yHat) ? (r.yVal - yHat) : NaN;
           const sdTxt = (Number.isFinite(r.sd) && r.sd > 0) ? ` ± ${formatScientificNice(r.sd)}` : '';
-          const tip = `C=${r.conc}, Y=${formatScientificNice(r.yVal)}${sdTxt}${Number.isFinite(res) ? `, 残差=${formatScientificNice(res)}` : ''} (${r.enabled ? '点击剔除' : '点击恢复'})`;
-          ctx.font = '11.5px Consolas, "Microsoft YaHei", sans-serif';
+          const actTxt = dragUid !== null ? '拖动中·松手定稿' : (AppState.plotView === 'split' ? '上下拖调峰 · 单击定位 · 双击剔除' : `上下拖调峰 · 单击${r.enabled ? '剔除' : '恢复'}`);
+          const tip = `C=${r.conc}, Y=${formatScientificNice(r.yVal)}${sdTxt}${Number.isFinite(res) ? `, 残差=${formatScientificNice(res)}` : ''} (${actTxt})`;
+          ctx.font = '11px Consolas, "Microsoft YaHei", sans-serif';
           const tw = ctx.measureText(tip).width + 14;
           const tx = Math.min(pr.x + pr.pw - tw - 6, Math.max(pr.x + 6, hp.x + 10));
           const ty = Math.max(pr.y + 6, hp.y - 28);
@@ -3760,23 +4034,42 @@
         }
       }
 
-      // 左上角拟合方程与 LOD 信息框
+      // 左上角拟合方程与 LOD 信息框（含 R² 达标分色提示）
       if (fit) {
-        const sign = fit.intercept >= 0 ? '+' : '-';
-        const line1 = `Y = ${formatScientificNice(fit.slope)} · C ${sign} ${formatScientificNice(Math.abs(fit.intercept))}`;
-        const line2 = `R² = ${fit.r2.toFixed(5)}   (N = ${fit.n})`;
-        const line3 = Number.isFinite(fit.lod)
-          ? `LOD (${AppState.lodFactor}σ/S) = ${formatScientificNice(fit.lod)} ${AppState.lodConcUnit}`
-          : '请先在左侧选择或输入 σ 以计算 LOD';
-        ctx.font = '600 12.5px Consolas, "Microsoft YaHei", sans-serif';
-        const bw = Math.max(ctx.measureText(line1).width, ctx.measureText(line2).width, ctx.measureText(line3).width) + 24;
-        const bx = pr.x + 14, by = pr.y + 12, bh = 72;
-        ctx.fillStyle = 'rgba(255,255,255,0.94)'; ctx.strokeStyle = '#c4b5fd'; ctx.lineWidth = 1.2;
-        ctx.fillRect(bx, by, bw, bh); ctx.strokeRect(bx, by, bw, bh);
-        ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-        ctx.fillStyle = '#1e293b'; ctx.fillText(line1, bx + 12, by + 10);
-        ctx.fillStyle = '#475569'; ctx.fillText(line2, bx + 12, by + 30);
-        ctx.fillStyle = '#7c3aed'; ctx.fillText(line3, bx + 12, by + 50);
+        ctx.font = '600 11.5px Consolas, "Microsoft YaHei", sans-serif';
+        if (fit.piecewise && fit.seg1 && fit.seg2) {
+          const s1 = fit.seg1.intercept >= 0 ? '+' : '-';
+          const s2 = fit.seg2.intercept >= 0 ? '+' : '-';
+          const l1 = `低段[${fit.seg1.cMin}~${fit.seg1.cMax}]: Y=${formatScientificNice(fit.seg1.slope)}C ${s1} ${formatScientificNice(Math.abs(fit.seg1.intercept))}  R₁²=${fit.seg1.r2.toFixed(4)}`;
+          const l2 = `高段[${fit.seg2.cMin}~${fit.seg2.cMax}]: Y=${formatScientificNice(fit.seg2.slope)}C ${s2} ${formatScientificNice(Math.abs(fit.seg2.intercept))}  R₂²=${fit.seg2.r2.toFixed(4)}`;
+          const l3 = Number.isFinite(fit.lod)
+            ? `LOD(低段 ${AppState.lodFactor}σ/S₁) = ${formatScientificNice(fit.lod)} ${AppState.lodConcUnit}`
+            : '请先在左侧选择或输入 σ 以计算低段 LOD';
+          const bw = Math.min(pr.pw - 16, Math.max(ctx.measureText(l1).width, ctx.measureText(l2).width, ctx.measureText(l3).width) + 20);
+          const bx = pr.x + 10, by = pr.y + 10, bh = 68;
+          ctx.fillStyle = 'rgba(255,255,255,0.94)'; ctx.strokeStyle = '#c4b5fd'; ctx.lineWidth = 1.2;
+          ctx.fillRect(bx, by, bw, bh); ctx.strokeRect(bx, by, bw, bh);
+          ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+          ctx.fillStyle = '#be123c'; ctx.fillText(l1, bx + 10, by + 8);
+          ctx.fillStyle = '#0369a1'; ctx.fillText(l2, bx + 10, by + 27);
+          ctx.fillStyle = '#7c3aed'; ctx.fillText(l3, bx + 10, by + 46);
+        } else {
+          const sign = fit.intercept >= 0 ? '+' : '-';
+          const line1 = `Y = ${formatScientificNice(fit.slope)} · C ${sign} ${formatScientificNice(Math.abs(fit.intercept))}`;
+          const line2 = `R² = ${fit.r2.toFixed(5)}   (N = ${fit.n})`;
+          const line3 = Number.isFinite(fit.lod)
+            ? `LOD (${AppState.lodFactor}σ/S) = ${formatScientificNice(fit.lod)} ${AppState.lodConcUnit}`
+            : '请先在左侧选择或输入 σ 以计算 LOD';
+          const bw = Math.min(pr.pw - 16, Math.max(ctx.measureText(line1).width, ctx.measureText(line2).width, ctx.measureText(line3).width) + 24);
+          const bx = pr.x + 12, by = pr.y + 10, bh = 68;
+          ctx.fillStyle = 'rgba(255,255,255,0.94)'; ctx.strokeStyle = '#c4b5fd'; ctx.lineWidth = 1.2;
+          ctx.fillRect(bx, by, bw, bh); ctx.strokeRect(bx, by, bw, bh);
+          ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+          ctx.fillStyle = '#1e293b'; ctx.fillText(line1, bx + 10, by + 8);
+          ctx.fillStyle = fit.r2 >= 0.995 ? '#15803d' : (fit.r2 >= 0.99 ? '#c2410c' : '#dc2626');
+          ctx.fillText(line2, bx + 10, by + 27);
+          ctx.fillStyle = '#7c3aed'; ctx.fillText(line3, bx + 10, by + 46);
+        }
       }
       ctx.restore();
 
@@ -3911,6 +4204,24 @@
       ctx.fillText('Error bars = Mean ± SD (STDEV.S, n-1)', pr.x + pr.pw - 10, pr.y + 8);
     }
 
+    function renderSplitLodPane() {
+      if (AppState.plotView !== 'split' || !dom.splitLodCanvas) return;
+      const canvas = dom.splitLodCanvas;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 10 || rect.height <= 10) return;
+      const dpr = window.devicePixelRatio || 1;
+      if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
+        canvas.width = Math.round(rect.width * dpr); canvas.height = Math.round(rect.height * dpr);
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, rect.width, rect.height);
+      const padL = Math.min(68, Math.max(54, rect.width * 0.14));
+      const pr = { w: rect.width, h: rect.height, x: padL, y: 16, pw: Math.max(10, rect.width - padL - 16), ph: Math.max(10, rect.height - 54) };
+      renderLodScatterPlot(ctx, pr);
+      updateSplitR2Badge();
+    }
+
     function renderPlot() {
       const canvas = dom.canvas, pr = getPlotRect();
       if (pr.w <= 0 || pr.h <= 0) return;
@@ -3930,6 +4241,9 @@
       if (AppState.plotView === 'errbar') {
         renderErrBarPlot(ctx, pr);
         return;
+      }
+      if (AppState.plotView === 'split') {
+        renderSplitLodPane();
       }
 
       const n = getRowCount(), activeS = getActiveSeries();
@@ -4250,26 +4564,146 @@
     }
     function getCanvasMousePos(e) { const r = dom.canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
 
+    function isCurveCanvasActive() {
+      return AppState.plotView === 'curve' || AppState.plotView === 'split';
+    }
+    let _lastLiveLodSyncTs = 0;
+    function syncLodLiveDuringDrag() {
+      if (AppState.plotView !== 'split') return;
+      const now = performance.now();
+      if (now - _lastLiveLodSyncTs < 38) return;
+      _lastLiveLodSyncTs = now;
+      syncStatsWithCurves();
+      recomputeLodFit();
+    }
+
     function setupCanvasEvents() {
       const canvas = dom.canvas;
       canvas.addEventListener('contextmenu', e => e.preventDefault());
 
-      canvas.addEventListener('mousedown', e => {
-        hideCoordTooltip();
-        const pos = getCanvasMousePos(e);
-        if (AppState.plotView === 'lod') {
-          if (e.button !== 0) return;
+      const handleLodMouseDown = (targetCanvas, pos, e) => {
+        if (e.button !== 0) return false;
+        for (const hp of AppState.lodScatterHitPoints) {
+          if ((hp.x - pos.x) ** 2 + (hp.y - pos.y) ** 2 <= 121) {
+            const snaps = captureLodRowCurveSnapshots(hp.row);
+            AppState.lodDragState = {
+              canvas: targetCanvas,
+              row: hp.row,
+              startPxY: pos.y,
+              origRowY: hp.row.yVal,
+              origRowYStr: hp.row.yStr,
+              snaps,
+              moved: false,
+              historyPushed: false,
+              viewSnap: AppState.lodLastView ? { v: { ...AppState.lodLastView.v }, pr: { ...AppState.lodLastView.pr } } : null
+            };
+            targetCanvas.style.cursor = 'ns-resize';
+            return true;
+          }
+        }
+        return false;
+      };
+
+      const handleLodMouseMove = (targetCanvas, pos) => {
+        const lds = AppState.lodDragState;
+        if (lds && lds.canvas === targetCanvas) {
+          if (Math.abs(pos.y - lds.startPxY) > 3) lds.moved = true;
+          if (!lds.moved || !lds.viewSnap) return true;
+          if (!lds.historyPushed && lds.snaps.length > 0) {
+            pushHistoryBatch(`LOD 联动调峰高 (C=${lds.row.conc})`, lds.snaps.map(x => x.seriesIdx));
+            lds.historyPushed = true;
+          }
+          const { v, pr } = lds.viewSnap;
+          const targetY = pxToData(pr.x, pos.y, pr, v).y;
+          const deltaY = targetY - lds.origRowY;
+          if (lds.snaps.length > 0) {
+            applyLodRowPeakScale(lds.snaps, deltaY);
+            syncStatsWithCurves();
+          } else {
+            lds.row.yVal = targetY;
+            lds.row.yStr = formatScientificNice(targetY);
+          }
+          recomputeLodFit();
+          renderPlot();
+          const fit = AppState.lodFitResult;
+          const r2Txt = fit ? (fit.piecewise && fit.seg1 && fit.seg2 ? `R₁²=${fit.seg1.r2.toFixed(4)}, R₂²=${fit.seg2.r2.toFixed(4)}` : `R²=${fit.r2.toFixed(5)}`) : '--';
+          setStatus(`LOD 联动调峰高：C=${lds.row.conc} → Y=${formatScientificNice(lds.row.yVal)} | ${r2Txt}${lds.snaps.length > 0 ? `（同步缩放 ${lds.snaps.length} 条曲线）` : ''}`);
+          return true;
+        }
+        const inCanvas = pos.x >= 0 && pos.x <= targetCanvas.clientWidth && pos.y >= 0 && pos.y <= targetCanvas.clientHeight;
+        let hitUid = null;
+        for (const hp of AppState.lodScatterHitPoints) {
+          if ((hp.x - pos.x) ** 2 + (hp.y - pos.y) ** 2 <= 121) { hitUid = hp.uid; break; }
+        }
+        if (hitUid !== AppState.lodHoverUid) {
+          AppState.lodHoverUid = hitUid;
+          targetCanvas.style.cursor = hitUid !== null ? 'ns-resize' : 'default';
+          if (AppState.plotView === 'split') renderSplitLodPane();
+          else renderPlot();
+        }
+        if (!inCanvas && AppState.lodHoverUid !== null) {
+          AppState.lodHoverUid = null;
+          if (AppState.plotView === 'split') renderSplitLodPane();
+          else renderPlot();
+        }
+        return false;
+      };
+
+      const finishLodDrag = () => {
+        const lds = AppState.lodDragState;
+        if (!lds) return false;
+        AppState.lodDragState = null;
+        lds.canvas.style.cursor = 'default';
+        if (lds.moved) {
+          refreshAll();
+          const fit = AppState.lodFitResult;
+          const r2Txt = fit ? (fit.piecewise && fit.seg1 && fit.seg2 ? `R₁²=${fit.seg1.r2.toFixed(4)}, R₂²=${fit.seg2.r2.toFixed(4)}` : `R²=${fit.r2.toFixed(5)}`) : '--';
+          setStatus(`已完成 LOD 联动调峰高（C=${lds.row.conc}，当前 ${r2Txt}，Ctrl+Z 可撤销）。`);
+        } else {
+          if (AppState.plotView === 'split') {
+            if (!focusCurveByLodRow(lds.row)) {
+              lds.row.enabled = !lds.row.enabled;
+              recomputeLodFit(); renderPlot(); renderDataTable();
+            }
+          } else {
+            lds.row.enabled = !lds.row.enabled;
+            recomputeLodFit(); renderPlot(); renderDataTable();
+            setStatus(`已${lds.row.enabled ? '恢复' : '剔除'}浓度 C=${lds.row.conc} 参与线性拟合。`);
+          }
+        }
+        return true;
+      };
+
+      if (dom.splitLodCanvas) {
+        dom.splitLodCanvas.addEventListener('contextmenu', e => e.preventDefault());
+        dom.splitLodCanvas.addEventListener('mousedown', e => {
+          if (AppState.plotView !== 'split') return;
+          const r = dom.splitLodCanvas.getBoundingClientRect();
+          handleLodMouseDown(dom.splitLodCanvas, { x: e.clientX - r.left, y: e.clientY - r.top }, e);
+        });
+        dom.splitLodCanvas.addEventListener('dblclick', e => {
+          if (AppState.plotView !== 'split') return;
+          const r = dom.splitLodCanvas.getBoundingClientRect();
+          const pos = { x: e.clientX - r.left, y: e.clientY - r.top };
           for (const hp of AppState.lodScatterHitPoints) {
-            if ((hp.x - pos.x) ** 2 + (hp.y - pos.y) ** 2 <= 100) {
+            if ((hp.x - pos.x) ** 2 + (hp.y - pos.y) ** 2 <= 121) {
               hp.row.enabled = !hp.row.enabled;
               recomputeLodFit(); renderPlot(); renderDataTable();
               setStatus(`已${hp.row.enabled ? '恢复' : '剔除'}浓度 C=${hp.row.conc} 参与线性拟合。`);
               return;
             }
           }
+        });
+      }
+
+      canvas.addEventListener('mousedown', e => {
+        hideCoordTooltip();
+        const pos = getCanvasMousePos(e);
+        if (AppState.plotView === 'lod') {
+          handleLodMouseDown(canvas, pos, e);
           return;
         }
-        if (AppState.plotView !== 'curve') return;
+        if (!isCurveCanvasActive()) return;
         const s = getActiveSeries(); if (getRowCount() === 0 || !s) return;
 
         if (e.button === 0 && !AppState.spaceDown) {
@@ -4482,23 +4916,29 @@
       });
 
       window.addEventListener('mousemove', e => {
-        if (AppState.plotView === 'lod') {
-          const pos = getCanvasMousePos(e);
-          const inCanvas = pos.x >= 0 && pos.x <= dom.canvas.clientWidth && pos.y >= 0 && pos.y <= dom.canvas.clientHeight;
-          let hitUid = null;
-          for (const hp of AppState.lodScatterHitPoints) {
-            if ((hp.x - pos.x) ** 2 + (hp.y - pos.y) ** 2 <= 100) { hitUid = hp.uid; break; }
-          }
-          if (hitUid !== AppState.lodHoverUid) {
-            AppState.lodHoverUid = hitUid;
-            dom.canvas.style.cursor = hitUid !== null ? 'pointer' : 'default';
-            renderPlot();
-          }
-          if (inCanvas && hitUid !== null) scheduleCoordTooltip(pos);
-          else hideCoordTooltip();
+        if (AppState.lodDragState) {
+          const tc = AppState.lodDragState.canvas;
+          const r = tc.getBoundingClientRect();
+          handleLodMouseMove(tc, { x: e.clientX - r.left, y: e.clientY - r.top });
           return;
         }
-        if (AppState.plotView !== 'curve') { hideCoordTooltip(); return; }
+        if (AppState.plotView === 'lod') {
+          handleLodMouseMove(dom.canvas, getCanvasMousePos(e));
+          return;
+        }
+        if (AppState.plotView === 'split' && dom.splitLodCanvas && !AppState.dragState) {
+          const r = dom.splitLodCanvas.getBoundingClientRect();
+          const sp = { x: e.clientX - r.left, y: e.clientY - r.top };
+          if (sp.x >= 0 && sp.x <= r.width && sp.y >= 0 && sp.y <= r.height) {
+            handleLodMouseMove(dom.splitLodCanvas, sp);
+            hideCoordTooltip();
+            return;
+          } else if (AppState.lodHoverUid !== null) {
+            AppState.lodHoverUid = null;
+            renderSplitLodPane();
+          }
+        }
+        if (!isCurveCanvasActive()) { hideCoordTooltip(); return; }
         const s = getActiveSeries(); if (getRowCount() === 0 || !s) { hideCoordTooltip(); return; }
         const pr = getPlotRect(), pos = getCanvasMousePos(e);
         const inPlot = pos.x >= pr.x && pos.x <= pr.x + pr.pw && pos.y >= pr.y && pos.y <= pr.y + pr.ph;
@@ -4621,15 +5061,15 @@
           }
           const pct = Math.round(ds.shear * 100);
           dom.rngPeakTiltPos.value = String(pct); dom.lblPeakTiltPos.textContent = `${pct > 0 ? '+' : ''}${pct}%`;
-          renderPlot();
+          syncLodLiveDuringDrag(); renderPlot();
         } else if (ds.type === 'peak_drag') {
           ds.shiftX = pxToData(pos.x, pos.y, pr).x - ds.startDataX;
           s.curY = computeLocalPeakShift(s.curX, ds.baseY, AppState.peakSelection.idxStart, AppState.peakSelection.idxEnd, ds.shiftX, AppState.peakBaseMethod);
-          dom.numPeakShiftX.value = Number(ds.shiftX.toPrecision(5)); renderPlot();
+          dom.numPeakShiftX.value = Number(ds.shiftX.toPrecision(5)); syncLodLiveDuringDrag(); renderPlot();
         } else if (ds.type === 'move') {
           const curD = pxToData(pos.x, pos.y, pr), dx = AppState.moveAxis === 'y' ? 0 : (curD.x - ds.startData.x), dy = AppState.moveAxis === 'x' ? 0 : (curD.y - ds.startData.y);
           for (let i = 0; i < s.curX.length; i++) { s.curX[i] = ds.baseX[i] + dx; s.curY[i] = ds.baseY[i] + dy; }
-          dom.numMoveDx.value = Number(dx.toPrecision(5)); dom.numMoveDy.value = Number(dy.toPrecision(5)); renderPlot();
+          dom.numMoveDx.value = Number(dx.toPrecision(5)); dom.numMoveDy.value = Number(dy.toPrecision(5)); syncLodLiveDuringDrag(); renderPlot();
         } else if (ds.type === 'move_region_drag') {
           const ms = AppState.moveSelection; if (!ms) return;
           const curD = pxToData(pos.x, pos.y, pr);
@@ -4663,13 +5103,14 @@
         } else if (ds.type === 'brush') {
           const deltaY = pxToData(pos.x, pos.y, pr).y - ds.startMouseY, c = ds.centerIdx, r = AppState.brushRadius;
           for (let i = Math.max(0, c - r); i <= Math.min(s.curY.length - 1, c + r); i++) s.curY[i] = ds.baseSnapshot[i] + deltaY * brushWeight(Math.abs(i - c), r, AppState.brushKernel);
-          AppState.hoverIndex = c; renderPlot();
+          AppState.hoverIndex = c; syncLodLiveDuringDrag(); renderPlot();
         } else if (ds.type === 'point') {
-          s.curY[ds.targetIdx] = pxToData(pos.x, pos.y, pr).y; AppState.hoverIndex = ds.targetIdx; renderPlot();
+          s.curY[ds.targetIdx] = pxToData(pos.x, pos.y, pr).y; AppState.hoverIndex = ds.targetIdx; syncLodLiveDuringDrag(); renderPlot();
         }
       });
 
       window.addEventListener('mouseup', () => {
+        if (finishLodDrag()) return;
         const ds = AppState.dragState, s = getActiveSeries(); if (!ds) return;
         AppState.dragState = null; updateCanvasCursor();
 
@@ -4888,7 +5329,7 @@
 
       canvas.addEventListener('wheel', e => {
         hideCoordTooltip();
-        if (getRowCount() === 0 || AppState.plotView !== 'curve') return;
+        if (getRowCount() === 0 || !isCurveCanvasActive()) return;
         e.preventDefault();
         const pr = getPlotRect(), pos = getCanvasMousePos(e), center = pxToData(pos.x, pos.y, pr), factor = e.deltaY < 0 ? 0.82 : 1.22, v = AppState.view;
         AppState.view = { xMin: center.x - (center.x - v.xMin) * factor, xMax: center.x + (v.xMax - center.x) * factor, yMin: AppState.zoomXOnly ? v.yMin : center.y - (center.y - v.yMin) * factor, yMax: AppState.zoomXOnly ? v.yMax : center.y + (v.yMax - center.y) * factor };
@@ -4920,11 +5361,29 @@
         });
       };
       bindDrag(dom.resizerLeft, dom.sidebarLeft, 'left'); bindDrag(dom.resizerRight, dom.sidebarRight, 'right');
+      if (dom.splitPlotResizer && dom.splitLodPane) {
+        dom.splitPlotResizer.addEventListener('mousedown', e => {
+          e.preventDefault();
+          const startX = e.clientX, startW = dom.splitLodPane.getBoundingClientRect().width;
+          const wrapW = dom.canvasWrap.getBoundingClientRect().width || 800;
+          dom.splitPlotResizer.classList.add('dragging'); document.body.style.cursor = 'col-resize';
+          const onMove = ev => {
+            const nextW = Math.max(240, Math.min(Math.floor(wrapW * 0.68), startW - (ev.clientX - startX)));
+            dom.splitLodPane.style.width = `${nextW}px`;
+            renderPlot();
+          };
+          const onUp = () => {
+            dom.splitPlotResizer.classList.remove('dragging'); document.body.style.cursor = '';
+            window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp);
+          };
+          window.addEventListener('mousemove', onMove); window.addEventListener('mouseup', onUp);
+        });
+      }
       if (window.ResizeObserver) new ResizeObserver(() => renderPlot()).observe(dom.canvasWrap);
     }
 
     function updateCanvasCursor() {
-      if (AppState.plotView !== 'curve') dom.canvas.style.cursor = 'default';
+      if (!isCurveCanvasActive()) dom.canvas.style.cursor = 'default';
       else if (AppState.spaceDown || AppState.mode === 'pan') dom.canvas.style.cursor = 'grab';
       else if (AppState.mode === 'move') dom.canvas.style.cursor = 'move';
       else if (AppState.mode === 'brush') dom.canvas.style.cursor = 'ns-resize';
@@ -4984,7 +5443,9 @@
 
       chkShowOrig: document.getElementById('chkShowOrig'), chkShowPoints: document.getElementById('chkShowPoints'), chkHighlightMod: document.getElementById('chkHighlightMod'), chkZoomXOnly: document.getElementById('chkZoomXOnly'), btnResetView: document.getElementById('btnResetView'),
       dropZone: document.getElementById('dropZone'), dropOverlay: document.getElementById('dropOverlay'), canvas: document.getElementById('plotCanvas'), canvasCoordTooltip: document.getElementById('canvasCoordTooltip'), btnCanvasHelp: document.getElementById('btnCanvasHelp'), canvasSubHint: document.getElementById('canvasSubHint'),
-      plotViewTabs: document.getElementById('plotViewTabs'), btnViewCurve: document.getElementById('btnViewCurve'), btnViewLod: document.getElementById('btnViewLod'), btnViewErrBar: document.getElementById('btnViewErrBar'),
+      plotViewTabs: document.getElementById('plotViewTabs'), btnViewCurve: document.getElementById('btnViewCurve'), btnViewSplit: document.getElementById('btnViewSplit'), btnViewLod: document.getElementById('btnViewLod'), btnViewErrBar: document.getElementById('btnViewErrBar'),
+      splitPlotResizer: document.getElementById('splitPlotResizer'), splitLodPane: document.getElementById('splitLodPane'), splitLodCanvas: document.getElementById('splitLodCanvas'), splitR2Badge: document.getElementById('splitR2Badge'), btnSplitTogglePiecewise: document.getElementById('btnSplitTogglePiecewise'),
+      lodFitModeBtns: Array.from(document.querySelectorAll('[data-lod-fit-mode]')), lodSplitConcWrap: document.getElementById('lodSplitConcWrap'), selLodSplitConc: document.getElementById('selLodSplitConc'),
       canvasNavTools: document.getElementById('canvasNavTools'), btnQuickPan: document.getElementById('btnQuickPan'), btnZoomIn: document.getElementById('btnZoomIn'), btnZoomOut: document.getElementById('btnZoomOut'), btnQuickResetView: document.getElementById('btnQuickResetView'),
 
       tabDataTable: document.getElementById('tabDataTable'), tabStatTable: document.getElementById('tabStatTable'), tabSigmaTable: document.getElementById('tabSigmaTable'), tabLodTable: document.getElementById('tabLodTable'), tabErrBarTable: document.getElementById('tabErrBarTable'),
@@ -5059,7 +5520,7 @@
           : '';
         return `<div class="tt-title">LOD 散点 (${st})</div><div>浓度 C: ${escapeHtml(String(hp.row.conc))}</div><div>响应 Y: ${escapeHtml(formatScientificNice(hp.row.yVal))}</div>${sdLine}`;
       }
-      if (AppState.plotView !== 'curve' || !AppState.mouseData) return '';
+      if (!isCurveCanvasActive() || !AppState.mouseData) return '';
       const md = AppState.mouseData;
       const s = AppState.series[AppState.hoverSeriesIdx >= 0 ? AppState.hoverSeriesIdx : AppState.activeSeriesIdx];
       let html = `<div class="tt-title">${escapeHtml(s ? s.name : '-')}</div>`;
@@ -5187,10 +5648,23 @@
         dom.lodLiveCard.innerHTML = `<div>拟合方程: --（至少需 2 个有效 C, Y 点）</div><div>斜率 S: -- | R²: --</div><div>LOD: <span class="big-val">--</span></div>`;
         return;
       }
+      if (fit.piecewise && fit.seg1 && fit.seg2) {
+        const s1 = fit.seg1.intercept >= 0 ? '+' : '-';
+        const s2 = fit.seg2.intercept >= 0 ? '+' : '-';
+        dom.lodLiveCard.innerHTML = `
+          <div style="color:#be123c;">低段(${fit.seg1.cMin}~${fit.seg1.cMax}): Y=${formatScientificNice(fit.seg1.slope)}·C ${s1} ${formatScientificNice(Math.abs(fit.seg1.intercept))}</div>
+          <div>低段 S₁: <strong>${formatScientificNice(Math.abs(fit.seg1.slope))}</strong> | R₁²: <strong>${fit.seg1.r2.toFixed(5)}</strong></div>
+          <div style="color:#0369a1;margin-top:3px;">高段(${fit.seg2.cMin}~${fit.seg2.cMax}): Y=${formatScientificNice(fit.seg2.slope)}·C ${s2} ${formatScientificNice(Math.abs(fit.seg2.intercept))}</div>
+          <div>高段 S₂: <strong>${formatScientificNice(Math.abs(fit.seg2.slope))}</strong> | R₂²: <strong>${fit.seg2.r2.toFixed(5)}</strong></div>
+          <div style="margin-top:3px;">LOD(低段 ${AppState.lodFactor}σ/S₁): <span class="big-val">${Number.isFinite(fit.lod) ? formatScientificNice(fit.lod) + ' ' + AppState.lodConcUnit : '待选 σ'}</span></div>
+        `;
+        return;
+      }
       const sign = fit.intercept >= 0 ? '+' : '-';
+      const r2Color = fit.r2 >= 0.995 ? '#15803d' : (fit.r2 >= 0.99 ? '#c2410c' : '#dc2626');
       dom.lodLiveCard.innerHTML = `
         <div>Y = ${formatScientificNice(fit.slope)}·C ${sign} ${formatScientificNice(Math.abs(fit.intercept))}</div>
-        <div>斜率 S: <strong>${formatScientificNice(Math.abs(fit.slope))}</strong> | R²: <strong>${fit.r2.toFixed(5)}</strong></div>
+        <div>斜率 S: <strong>${formatScientificNice(Math.abs(fit.slope))}</strong> | R²: <strong style="color:${r2Color};">${fit.r2.toFixed(5)}</strong></div>
         <div>LOD (${AppState.lodFactor}σ/S): <span class="big-val">${Number.isFinite(fit.lod) ? formatScientificNice(fit.lod) + ' ' + AppState.lodConcUnit : '待选 σ'}</span></div>
         <div>LOQ (10σ/S): ${Number.isFinite(fit.loq) ? formatScientificNice(fit.loq) + ' ' + AppState.lodConcUnit : '--'}</div>
       `;
@@ -5255,13 +5729,17 @@
     };
     const PLOT_VIEW_META = {
       curve:  { label: '曲线图',    defaultTab: 'data',   hint: '滚轮缩放 · 右键/空格平移视图 · Ctrl+Z 撤销 · Ctrl+Y 恢复' },
-      lod:    { label: 'LOD拟合图', defaultTab: 'lod',    hint: '在右侧表格勾选参与拟合的点，或点击散点剔除/恢复，LOD 自动重算' },
+      split:  { label: '分屏联动',  defaultTab: 'lod',    hint: '左侧编辑曲线实时刷新右侧 R²；右侧按住紫点上下拖直接调对应曲线峰高，单击定位曲线，双击剔除/恢复' },
+      lod:    { label: 'LOD拟合图', defaultTab: 'lod',    hint: '按住紫点上下拖动直接联动调峰高；单击剔除/恢复参与拟合；右侧表格实时显示残差偏离度' },
       errbar: { label: '误差棒图',  defaultTab: 'errbar', hint: '右侧「误差棒」表展示全部原始平行值与 Mean ± SD (STDEV.S)，可一键复制 3 列到 Origin 绘图' }
     };
 
     function setPlotView(viewKey, syncTab = true) {
       const target = PLOT_VIEW_META[viewKey] ? viewKey : 'curve';
       AppState.plotView = target;
+      const isSplit = target === 'split';
+      if (dom.splitLodPane) dom.splitLodPane.style.display = isSplit ? 'flex' : 'none';
+      if (dom.splitPlotResizer) dom.splitPlotResizer.style.display = isSplit ? '' : 'none';
       if (dom.plotViewTabs) {
         dom.plotViewTabs.querySelectorAll('[data-pview]').forEach(btn => {
           const isAct = btn.dataset.pview === target;
@@ -5269,8 +5747,12 @@
         });
       }
       if (dom.canvasSubHint) dom.canvasSubHint.textContent = PLOT_VIEW_META[target].hint;
-      if (dom.canvasNavTools) dom.canvasNavTools.style.display = target === 'curve' ? '' : 'none';
+      if (dom.canvasNavTools) dom.canvasNavTools.style.display = (target === 'curve' || isSplit) ? '' : 'none';
       hideCoordTooltip();
+      if (isSplit && AppState.lodRows.length === 0) {
+        if (AppState.errBarRows.length > 0 && dom.btnImportLodFromErrBar) dom.btnImportLodFromErrBar.click();
+        else if (AppState.peakStats.length > 0 && dom.btnImportFromStats) dom.btnImportFromStats.click();
+      }
       if (syncTab) {
         if (target === 'curve') {
           if (RIGHT_TAB_PLOT_MAP[AppState.rightTab] && RIGHT_TAB_PLOT_MAP[AppState.rightTab] !== 'curve') switchRightTab('data', false);
@@ -5451,18 +5933,34 @@
         { key: 'yStr', label: '响应值 Y (Mean)' },
         { key: 'sdStr', label: '误差棒 ±SD' },
         { key: 'yHat', label: '拟合 Ŷ' },
+        { key: 'resid', label: '偏离 (Y−Ŷ)' },
         { key: 'source', label: '来源' }
       ];
       AppState.tableCols = cols.map(c => ({ kind: 'lod', key: c.key, label: c.label }));
       const ths = ['<th class="th-idx" data-tcol="all">#</th>', '<th>拟合</th>', ...cols.map((c, ci) => `<th class="${AppState.selectedTableCols.has(ci) ? 'col-selected' : ''}" data-tcol="${ci}">${c.label}</th>`), '<th>删</th>'];
       thead.innerHTML = `<tr class="row-single">${ths.join('')}</tr>`;
       if (AppState.lodRows.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:24px;color:#64748b;">暂无校准数据：点击左侧“从误差棒导入”或“从峰统计导入”，或点右上角“+加行”。</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:24px;color:#64748b;">暂无校准数据：点击左侧“从误差棒导入”或“从峰统计导入”，或点右上角“+加行”。</td></tr>';
         return;
       }
       const fit = AppState.lodFitResult, frag = document.createDocumentFragment();
+      const residAbsList = [];
+      if (fit) {
+        for (const r of AppState.lodRows) {
+          if (!r.enabled || Number.isNaN(r.conc) || Number.isNaN(r.yVal)) continue;
+          const yh = evalLodYHat(fit, r.conc);
+          if (Number.isFinite(yh)) residAbsList.push({ uid: r.uid, abs: Math.abs(r.yVal - yh) });
+        }
+        residAbsList.sort((a, b) => b.abs - a.abs);
+      }
+      const topOutlierUids = new Set(residAbsList.slice(0, 2).filter(x => x.abs > 1e-18).map(x => x.uid));
       AppState.lodRows.forEach((row, idx) => {
-        const yHat = (fit && !Number.isNaN(row.conc)) ? formatScientificNice(fit.slope * row.conc + fit.intercept) : '--';
+        const yHatNum = (fit && !Number.isNaN(row.conc)) ? evalLodYHat(fit, row.conc) : NaN;
+        const yHat = Number.isFinite(yHatNum) ? formatScientificNice(yHatNum) : '--';
+        const residNum = (Number.isFinite(yHatNum) && Number.isFinite(row.yVal)) ? (row.yVal - yHatNum) : NaN;
+        const residStr = Number.isFinite(residNum) ? `${residNum >= 0 ? '+' : ''}${formatScientificNice(residNum)}` : '--';
+        const isOutlier = row.enabled && topOutlierUids.has(row.uid) && fit && fit.r2 < 0.995;
+        const residStyle = isOutlier ? 'background:#fef2f2;color:#dc2626;font-weight:700;' : (Number.isFinite(residNum) ? (residNum >= 0 ? 'color:#b45309;' : 'color:#2563eb;') : 'color:#94a3b8;');
         const sdValStr = (Number.isFinite(row.sd) && row.sd >= 0) ? formatScientificNice(row.sd) : '';
         const tr = document.createElement('tr');
         tr.innerHTML = `
@@ -5472,14 +5970,19 @@
           <td class="${AppState.selectedTableCols.has(1) ? 'col-selected' : ''}"><input class="cell-input" type="text" data-lod-y="${row.uid}" value="${row.yStr || (Number.isNaN(row.yVal) ? '' : row.yVal)}" /></td>
           <td class="${AppState.selectedTableCols.has(2) ? 'col-selected' : ''}"><input class="cell-input" type="text" data-lod-sd="${row.uid}" value="${sdValStr}" placeholder="--" /></td>
           <td class="${AppState.selectedTableCols.has(3) ? 'col-selected' : ''}">${yHat}</td>
-          <td class="${AppState.selectedTableCols.has(4) ? 'col-selected' : ''}" style="text-align:left;color:#64748b;">${row.source || ''}</td>
+          <td class="${AppState.selectedTableCols.has(4) ? 'col-selected' : ''}" style="${residStyle}" title="${isOutlier ? '偏离拟合线较大的点，可在分屏右侧直拖该紫点调整' : ''}">${residStr}</td>
+          <td class="${AppState.selectedTableCols.has(5) ? 'col-selected' : ''}" style="text-align:left;color:#64748b;">${row.source || ''}</td>
           <td style="text-align:center;"><button class="btn btn-xs btn-danger" data-lod-del="${row.uid}">删</button></td>
         `;
         frag.appendChild(tr);
       });
       if (fit) {
         const tr1 = document.createElement('tr'); tr1.className = 'summary-row';
-        tr1.innerHTML = `<td class="td-idx">Fit</td><td colspan="7" style="text-align:left;">斜率 S = ${formatScientificNice(Math.abs(fit.slope))} | 截距 b = ${formatScientificNice(fit.intercept)} | R² = ${fit.r2.toFixed(5)} | LOD = ${Number.isFinite(fit.lod) ? formatScientificNice(fit.lod) + ' ' + AppState.lodConcUnit : '待选σ'} | LOQ = ${Number.isFinite(fit.loq) ? formatScientificNice(fit.loq) + ' ' + AppState.lodConcUnit : '--'}</td>`;
+        if (fit.piecewise && fit.seg1 && fit.seg2) {
+          tr1.innerHTML = `<td class="td-idx">Fit</td><td colspan="8" style="text-align:left;">双段分界 C=${fit.splitConc} | 低段 R₁²=${fit.seg1.r2.toFixed(5)} (S₁=${formatScientificNice(Math.abs(fit.seg1.slope))}) | 高段 R₂²=${fit.seg2.r2.toFixed(5)} (S₂=${formatScientificNice(Math.abs(fit.seg2.slope))}) | LOD=${Number.isFinite(fit.lod) ? formatScientificNice(fit.lod) + ' ' + AppState.lodConcUnit : '待选σ'}</td>`;
+        } else {
+          tr1.innerHTML = `<td class="td-idx">Fit</td><td colspan="8" style="text-align:left;">斜率 S = ${formatScientificNice(Math.abs(fit.slope))} | 截距 b = ${formatScientificNice(fit.intercept)} | R² = ${fit.r2.toFixed(5)} | LOD = ${Number.isFinite(fit.lod) ? formatScientificNice(fit.lod) + ' ' + AppState.lodConcUnit : '待选σ'} | LOQ = ${Number.isFinite(fit.loq) ? formatScientificNice(fit.loq) + ' ' + AppState.lodConcUnit : '--'}</td>`;
+        }
         frag.appendChild(tr1);
       }
       tbody.appendChild(frag);
@@ -5627,7 +6130,7 @@
 
     let _prevModeBeforePan = 'erase';
     function zoomViewByCenter(factor) {
-      if (getRowCount() === 0 || AppState.plotView !== 'curve') return;
+      if (getRowCount() === 0 || !isCurveCanvasActive()) return;
       const v = AppState.view;
       const cx = (v.xMin + v.xMax) / 2, cy = (v.yMin + v.yMax) / 2;
       AppState.view = {
@@ -5749,9 +6252,9 @@
       }
 
       if (mode === 'calc_sigma') switchRightTab('sigma');
-      else if (mode === 'calc_lod') { switchRightTab('lod'); recomputeLodFit(); }
+      else if (mode === 'calc_lod') { switchRightTab('lod', AppState.plotView !== 'split'); recomputeLodFit(); renderPlot(); }
       else if (mode === 'calc_errbar') { switchRightTab('errbar'); renderErrBarLiveCard(); }
-      else setPlotView('curve', false);
+      else if (AppState.plotView !== 'split') setPlotView('curve', false);
     }
 
     function openExportModal(format) {
@@ -6624,6 +7127,19 @@
       });
       dom.selLodFactor.addEventListener('change', () => { AppState.lodFactor = Number(dom.selLodFactor.value) || 3; recomputeLodFit(); renderPlot(); if (AppState.rightTab === 'lod') renderDataTable(); });
       dom.txtConcUnit.addEventListener('input', () => { AppState.lodConcUnit = dom.txtConcUnit.value.trim() || 'μM'; renderLodLiveCard(); renderPlot(); if (AppState.rightTab === 'lod') renderDataTable(); });
+      const applyLodPiecewiseMode = (isPiecewise) => {
+        AppState.lodPiecewise = Boolean(isPiecewise);
+        if (dom.lodFitModeBtns) dom.lodFitModeBtns.forEach(b => b.classList.toggle('active', b.dataset.lodFitMode === (AppState.lodPiecewise ? 'piecewise' : 'single')));
+        if (dom.lodSplitConcWrap) dom.lodSplitConcWrap.style.display = AppState.lodPiecewise ? '' : 'none';
+        recomputeLodFit(); renderPlot(); if (AppState.rightTab === 'lod') renderDataTable();
+      };
+      if (dom.lodFitModeBtns) dom.lodFitModeBtns.forEach(btn => btn.addEventListener('click', () => applyLodPiecewiseMode(btn.dataset.lodFitMode === 'piecewise')));
+      if (dom.btnSplitTogglePiecewise) dom.btnSplitTogglePiecewise.addEventListener('click', () => applyLodPiecewiseMode(!AppState.lodPiecewise));
+      if (dom.selLodSplitConc) dom.selLodSplitConc.addEventListener('change', () => {
+        const v = dom.selLodSplitConc.value;
+        AppState.lodSplitConc = v === 'auto' ? NaN : Number(v);
+        recomputeLodFit(); renderPlot(); if (AppState.rightTab === 'lod') renderDataTable();
+      });
       dom.btnSaveLod.addEventListener('click', () => {
         const fit = AppState.lodFitResult;
         if (!fit || AppState.lodRows.length < 2) return;
