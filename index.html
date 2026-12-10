@@ -422,7 +422,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.3.0</span>
+        <span class="ver">v6.3.1</span>
       </div>
 
       <div class="toolbar-group">
@@ -675,11 +675,18 @@
         </div>
 
         <div class="panel-section" id="panelSmoothOpts" style="display:none;">
-          <div class="panel-title"><span>局部平滑 / 保峰样条加密</span></div>
+          <div class="panel-title"><span>局部平滑 / 拐角倒圆 / 加密</span></div>
+          <div class="field-row" style="margin-bottom:6px;">
+            <label for="selSmoothScope">作用对象</label>
+            <select id="selSmoothScope">
+              <option value="active">当前选中曲线（支持 Ctrl 多选）</option>
+              <option value="visible">全部可见曲线（批量处理）</option>
+            </select>
+          </div>
           <div class="submode-grid">
             <button class="submode-btn active" data-smooth-method="gaussian">高斯圆润</button>
-            <button class="submode-btn" data-smooth-method="moving">移动平均</button>
             <button class="submode-btn" data-smooth-method="sg">保峰 SG</button>
+            <button class="submode-btn" data-smooth-method="fillet">拐角倒圆</button>
             <button class="submode-btn" data-smooth-method="akima">保峰样条加密</button>
           </div>
           <div class="range-wrap" id="smoothWinWrap">
@@ -687,6 +694,10 @@
             <input type="range" id="rngSmoothWin" min="3" max="31" step="2" value="9" />
           </div>
           <div class="field-row" id="smoothIterWrap"><label for="numSmoothIter">平滑次数</label><input type="number" id="numSmoothIter" min="1" max="10" value="3" /></div>
+          <div class="range-wrap" id="smoothFilletWrap" style="display:none;">
+            <div class="range-header"><span>倒圆强度（零下凹过冲）</span><strong id="lblSmoothFillet">75%</strong></div>
+            <input type="range" id="rngSmoothFillet" min="10" max="100" step="5" value="75" />
+          </div>
           <div class="field-row">
             <label for="selSmoothDensify">加密倍率</label>
             <select id="selSmoothDensify">
@@ -1254,7 +1265,7 @@
 
     const USER_PREF_KEYS = [
       'interpMethod', 'anchorSpan', 'keepNoise',
-      'smoothMethod', 'smoothWindow', 'smoothIter', 'smoothDensify',
+      'smoothMethod', 'smoothScope', 'smoothWindow', 'smoothIter', 'smoothFillet', 'smoothDensify',
       'peakBaseMethod',
       'moveCompressScale', 'moveAxis',
       'peakSubMode', 'adjustSubMode', 'peakTiltScope', 'peakTiltDensify',
@@ -1328,7 +1339,7 @@
 
       // 编辑参数
       interpMethod: 'hermite', anchorSpan: 6, keepNoise: false,
-      smoothMethod: 'gaussian', smoothWindow: 9, smoothIter: 3, smoothDensify: 1,
+      smoothMethod: 'gaussian', smoothScope: 'active', smoothWindow: 9, smoothIter: 3, smoothFillet: 75, smoothDensify: 1,
       peakBaseMethod: 'linear',
       moveScope: 'whole', localMoveOp: 'compress', moveCompressScale: 70, moveAxis: 'both', moveFeather: 8, moveDensify: 1,
       moveSelection: null, movePickingRefY: false, moveTargetY: NaN,
@@ -3052,6 +3063,44 @@
         };
       }
 
+      // 拐角倒圆：固定两端锚点的弦长加权迭代拉普拉斯松弛（满足极值原理，100% 无下凹反翘）
+      if (method === 'fillet') {
+        const strength = Math.max(0.1, Math.min(1.0, (Number(AppState.smoothFillet) || 75) / 100));
+        const anchorL = Math.max(0, s0 - 1);
+        const anchorR = Math.min(n - 1, s1 + 1);
+        const outY = new Float64Array(yArr);
+        if (anchorR - anchorL >= 2) {
+          let work = new Float64Array(yArr);
+          const spanLen = anchorR - anchorL;
+          const steps = Math.max(4, Math.min(420, Math.round(spanLen * spanLen * 0.42 * strength * strength)));
+          for (let iter = 0; iter < steps; iter++) {
+            const next = new Float64Array(work);
+            for (let i = anchorL + 1; i < anchorR; i++) {
+              if (Number.isNaN(work[i - 1]) || Number.isNaN(work[i + 1])) continue;
+              const dxL = Math.abs(xArr[i] - xArr[i - 1]);
+              const dxR = Math.abs(xArr[i + 1] - xArr[i]);
+              const dxSum = dxL + dxR;
+              next[i] = dxSum > 1e-15 ? ((dxR * work[i - 1] + dxL * work[i + 1]) / dxSum) : (0.5 * (work[i - 1] + work[i + 1]));
+            }
+            work = next;
+          }
+          for (let i = anchorL + 1; i < anchorR; i++) outY[i] = work[i];
+        }
+        let maxDelta = 0;
+        for (let i = s0; i <= s1; i++) maxDelta = Math.max(maxDelta, Math.abs(outY[i] - yArr[i]));
+        let curX = new Float64Array(xArr), curY = outY, added = 0, newS0 = s0, newS1 = s1;
+        if (densifyFactor > 1 && len >= 2) {
+          const dens = densifySegmentPCHIP(curX, curY, Math.max(0, s0 - 1), Math.min(n - 1, s1 + 1), densifyFactor);
+          curX = dens.curX; curY = dens.curY; added = dens.added; newS0 = dens.newStart; newS1 = dens.newEnd;
+        }
+        const prevL = Math.max(0, newS0 - 1), prevR = Math.min(curX.length - 1, newS1 + 1);
+        return {
+          curX, curY,
+          segX: curX.slice(prevL, prevR + 1), segY: curY.slice(prevL, prevR + 1),
+          added, origCount: len, newCount: newS1 - newS0 + 1, maxDelta
+        };
+      }
+
       const half = Math.max(1, Math.floor(windowSize / 2));
       let work = new Float64Array(yArr);
       for (let iter = 0; iter < Math.max(1, iterations); iter++) {
@@ -4402,14 +4451,20 @@
         ctx.strokeStyle = '#059669'; ctx.lineWidth = 2.6; ctx.beginPath();
         for (let k = 0; k < preview.length; k++) { const pt = dataToPx(activeS.curX[idxStart + k], preview[k], pr); if (k === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y); }
         ctx.stroke();
-      } else if (AppState.dragState && AppState.dragState.type === 'smooth' && AppState.dragState.preview && AppState.dragState.preview.segX.length > 0) {
-        const { segX, segY } = AppState.dragState.preview;
-        ctx.strokeStyle = '#059669'; ctx.lineWidth = 2.8; ctx.beginPath();
-        for (let k = 0; k < segX.length; k++) {
-          const pt = dataToPx(segX[k], segY[k], pr);
-          if (k === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y);
+      } else if (AppState.dragState && AppState.dragState.type === 'smooth' && Array.isArray(AppState.dragState.previews) && AppState.dragState.previews.length > 0) {
+        ctx.save();
+        for (const p of AppState.dragState.previews) {
+          if (!p.res || !p.res.segX || p.res.segX.length === 0) continue;
+          ctx.strokeStyle = p.isActive ? '#059669' : 'rgba(5,150,105,0.6)';
+          ctx.lineWidth = p.isActive ? 2.8 : 1.7;
+          ctx.beginPath();
+          for (let k = 0; k < p.res.segX.length; k++) {
+            const pt = dataToPx(p.res.segX[k], p.res.segY[k], pr);
+            if (k === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y);
+          }
+          ctx.stroke();
         }
-        ctx.stroke();
+        ctx.restore();
       } else if (AppState.dragState && AppState.dragState.type === 'global_brush' && Array.isArray(AppState.dragState.previews)) {
         ctx.save();
         for (const p of AppState.dragState.previews) {
@@ -4981,20 +5036,31 @@
           ds.xPxEnd = Math.max(pr.x, Math.min(pr.x + pr.pw, pos.x)); ds.yPxEnd = Math.max(pr.y, Math.min(pr.y + pr.ph, pos.y));
           const endData = pxToData(ds.xPxEnd, ds.yPxEnd, pr);
           const xMin = Math.min(ds.xDataStart, endData.x), xMax = Math.max(ds.xDataStart, endData.x), yMin = Math.min(ds.yDataStart, endData.y), yMax = Math.max(ds.yDataStart, endData.y);
-          let idxStart = -1, idxEnd = -1;
-          for (let i = 0; i < s.curX.length; i++) {
-            if (!Number.isNaN(s.curX[i]) && !Number.isNaN(s.curY[i]) && s.curX[i] >= xMin && s.curX[i] <= xMax && s.curY[i] >= yMin && s.curY[i] <= yMax) {
-              if (idxStart === -1) idxStart = i;
-              idxEnd = i;
+          const targetIdxs = getSelectedSeriesIndices(AppState.smoothScope);
+          const useXOnly = targetIdxs.length > 1 || AppState.smoothMethod === 'fillet';
+          const previews = [];
+          for (const sIdx of targetIdxs) {
+            const ser = AppState.series[sIdx]; if (!ser) continue;
+            let idxStart = -1, idxEnd = -1;
+            for (let i = 0; i < ser.curX.length; i++) {
+              if (Number.isNaN(ser.curX[i]) || Number.isNaN(ser.curY[i])) continue;
+              const inX = ser.curX[i] >= xMin && ser.curX[i] <= xMax;
+              const inY = useXOnly || (ser.curY[i] >= yMin && ser.curY[i] <= yMax);
+              if (inX && inY) {
+                if (idxStart === -1) idxStart = i;
+                idxEnd = i;
+              }
+            }
+            if (idxStart >= 0 && idxEnd >= idxStart) {
+              const res = computeSeamlessBoxSmooth(ser.curX, ser.curY, idxStart, idxEnd, AppState.smoothMethod, AppState.smoothWindow, AppState.smoothIter, AppState.smoothDensify);
+              if (res) previews.push({ seriesIdx: sIdx, isActive: sIdx === AppState.activeSeriesIdx, idxStart, idxEnd, res });
             }
           }
-          ds.idxStart = idxStart; ds.idxEnd = idxEnd;
-          ds.preview = (idxStart >= 0 && idxEnd >= idxStart)
-            ? computeSeamlessBoxSmooth(s.curX, s.curY, idxStart, idxEnd, AppState.smoothMethod, AppState.smoothWindow, AppState.smoothIter, AppState.smoothDensify)
-            : null;
-          if (ds.preview) {
-            const densMsg = ds.preview.added > 0 ? ` → 加密为 ${ds.preview.newCount} 点 (+${ds.preview.added})` : '';
-            setStatus(`平滑预览：连续选中 ${ds.preview.origCount} 点${densMsg}，松手应用。`);
+          ds.previews = previews;
+          if (previews.length > 0) {
+            const first = previews[0].res;
+            const densMsg = first.added > 0 ? ` → 加密 +${first.added} 点` : '';
+            setStatus(`${AppState.smoothMethod === 'fillet' ? '拐角倒圆' : '局部平滑'}预览：命中 ${previews.length} 条曲线（区间约 ${first.origCount} 点${densMsg}），松手应用。`);
           }
           renderPlot();
         } else if (ds.type === 'global_brush') {
@@ -5123,16 +5189,23 @@
             setStatus(`已完成「${s.name}」框选抹峰（共 ${ds.preview.length} 点，可继续微调右侧参数实时联动）。`); refreshAll();
           } else renderPlot();
         } else if (ds.type === 'smooth') {
-          if (ds.preview && ds.idxStart >= 0 && ds.idxEnd >= ds.idxStart) {
-            const p = ds.preview;
-            const snap = { seriesIdx: AppState.activeSeriesIdx, idxStart: ds.idxStart, idxEnd: ds.idxEnd, baseX: new Float64Array(s.curX), baseY: new Float64Array(s.curY) };
-            pushHistory(`无缝框选平滑 [${s.name} ${p.origCount}点${p.added > 0 ? `→+${p.added}` : ''}]`);
-            s.curX = p.curX; s.curY = p.curY;
-            if (p.added > 0) remapStatsAfterDensify(AppState.activeSeriesIdx);
-            AppState.lastLiveOp = { type: 'smooth', datasetId: AppState.activeDatasetId, snapshots: [snap] };
-            const densTxt = p.added > 0 ? `，加密插点 +${p.added}（共 ${s.curX.length} 点）` : '';
-            setStatus(`已完成「${s.name}」无缝框选平滑（区间 ${p.origCount} 点${densTxt}，可继续调参数实时联动）。`); refreshAll();
-          } else { setStatus('所选 XY 矩形框内未包含当前曲线的数据点。'); renderPlot(); }
+          if (Array.isArray(ds.previews) && ds.previews.length > 0) {
+            const snaps = ds.previews.map(p => {
+              const ser = AppState.series[p.seriesIdx];
+              return { seriesIdx: p.seriesIdx, idxStart: p.idxStart, idxEnd: p.idxEnd, baseX: new Float64Array(ser.curX), baseY: new Float64Array(ser.curY) };
+            });
+            const opName = AppState.smoothMethod === 'fillet' ? '拐角倒圆' : '局部平滑';
+            pushHistoryBatch(`${opName} (${ds.previews.length}条曲线)`, ds.previews.map(p => p.seriesIdx));
+            let totalAdded = 0;
+            for (const p of ds.previews) {
+              const ser = AppState.series[p.seriesIdx];
+              ser.curX = p.res.curX; ser.curY = p.res.curY;
+              if (p.res.added > 0) { totalAdded += p.res.added; remapStatsAfterDensify(p.seriesIdx); }
+            }
+            AppState.lastLiveOp = { type: 'smooth', datasetId: AppState.activeDatasetId, snapshots: snaps };
+            const densTxt = totalAdded > 0 ? `，加密插点 +${totalAdded}` : '';
+            setStatus(`已完成 ${ds.previews.length} 条曲线的${opName}${densTxt}（可继续调滑块实时联动，Ctrl+Z 可撤销）。`); refreshAll();
+          } else { setStatus('所选区域内未包含目标曲线的数据点。'); renderPlot(); }
         } else if (ds.type === 'stat_box') {
           const pr = getPlotRect(), xEndData = pxToData(ds.xPxEnd, pr.y, pr).x;
           if (Math.abs(ds.xPxEnd - ds.xPxStart) < 4) { renderPlot(); return; }
@@ -5422,7 +5495,7 @@
       panelPeakReshapeOpts: document.getElementById('panelPeakReshapeOpts'),
       panelPeakTiltOpts: document.getElementById('panelPeakTiltOpts'), selPeakTiltScope: document.getElementById('selPeakTiltScope'), rngPeakTiltPos: document.getElementById('rngPeakTiltPos'), lblPeakTiltPos: document.getElementById('lblPeakTiltPos'), selPeakTiltDensify: document.getElementById('selPeakTiltDensify'), btnPeakTiltCenter: document.getElementById('btnPeakTiltCenter'), btnClearPeakTiltSel: document.getElementById('btnClearPeakTiltSel'),
       panelEraseOpts: document.getElementById('panelEraseOpts'), interpMethodBtns: Array.from(document.querySelectorAll('[data-interp-method]')), numAnchorSpan: document.getElementById('numAnchorSpan'), chkKeepNoise: document.getElementById('chkKeepNoise'),
-      panelSmoothOpts: document.getElementById('panelSmoothOpts'), smoothMethodBtns: Array.from(document.querySelectorAll('[data-smooth-method]')), smoothWinWrap: document.getElementById('smoothWinWrap'), smoothIterWrap: document.getElementById('smoothIterWrap'), rngSmoothWin: document.getElementById('rngSmoothWin'), lblSmoothWin: document.getElementById('lblSmoothWin'), numSmoothIter: document.getElementById('numSmoothIter'), selSmoothDensify: document.getElementById('selSmoothDensify'), smoothUpsampleBtns: document.getElementById('smoothUpsampleBtns'), btnUpsampleActive: document.getElementById('btnUpsampleActive'), btnUpsampleVisible: document.getElementById('btnUpsampleVisible'),
+      panelSmoothOpts: document.getElementById('panelSmoothOpts'), selSmoothScope: document.getElementById('selSmoothScope'), smoothMethodBtns: Array.from(document.querySelectorAll('[data-smooth-method]')), smoothWinWrap: document.getElementById('smoothWinWrap'), smoothIterWrap: document.getElementById('smoothIterWrap'), smoothFilletWrap: document.getElementById('smoothFilletWrap'), rngSmoothFillet: document.getElementById('rngSmoothFillet'), lblSmoothFillet: document.getElementById('lblSmoothFillet'), rngSmoothWin: document.getElementById('rngSmoothWin'), lblSmoothWin: document.getElementById('lblSmoothWin'), numSmoothIter: document.getElementById('numSmoothIter'), selSmoothDensify: document.getElementById('selSmoothDensify'), smoothUpsampleBtns: document.getElementById('smoothUpsampleBtns'), btnUpsampleActive: document.getElementById('btnUpsampleActive'), btnUpsampleVisible: document.getElementById('btnUpsampleVisible'),
       panelPeakShiftOpts: document.getElementById('panelPeakShiftOpts'), peakBaseBtns: Array.from(document.querySelectorAll('[data-peak-base]')), numPeakShiftX: document.getElementById('numPeakShiftX'), btnApplyPeakShift: document.getElementById('btnApplyPeakShift'), btnClearPeakSel: document.getElementById('btnClearPeakSel'),
       panelMoveOpts: document.getElementById('panelMoveOpts'), moveAxisBtns: Array.from(document.querySelectorAll('[data-move-axis]')), rngCompressScale: document.getElementById('rngCompressScale'), lblCompressScale: document.getElementById('lblCompressScale'), btnApplyCompress: document.getElementById('btnApplyCompress'), numTargetBaseY: document.getElementById('numTargetBaseY'), btnPickBaseY: document.getElementById('btnPickBaseY'), btnAlignBaseY: document.getElementById('btnAlignBaseY'), btnClearMoveSel: document.getElementById('btnClearMoveSel'), numMoveDx: document.getElementById('numMoveDx'), numMoveDy: document.getElementById('numMoveDy'), btnApplyMove: document.getElementById('btnApplyMove'),
       panelBrushOpts: document.getElementById('panelBrushOpts'), rngBrushRadius: document.getElementById('rngBrushRadius'), lblBrushRadius: document.getElementById('lblBrushRadius'), brushKernelBtns: Array.from(document.querySelectorAll('[data-brush-kernel]')), selGlobalBrushScope: document.getElementById('selGlobalBrushScope'), numGlobalBrushPeakX: document.getElementById('numGlobalBrushPeakX'), btnGlobalBrushPickX: document.getElementById('btnGlobalBrushPickX'), btnGlobalBrushClearX: document.getElementById('btnGlobalBrushClearX'), numGlobalBrushBaseY: document.getElementById('numGlobalBrushBaseY'), btnGlobalBrushPickY: document.getElementById('btnGlobalBrushPickY'), btnGlobalBrushAutoY: document.getElementById('btnGlobalBrushAutoY'), rngGlobalBrushSteep: document.getElementById('rngGlobalBrushSteep'), lblGlobalBrushSteep: document.getElementById('lblGlobalBrushSteep'), rngGlobalBrushOuter: document.getElementById('rngGlobalBrushOuter'), lblGlobalBrushOuter: document.getElementById('lblGlobalBrushOuter'), selGlobalBrushDensify: document.getElementById('selGlobalBrushDensify'),
@@ -6177,12 +6250,14 @@
         ser.curY = new Float64Array(snap.baseY);
         for (let k = 0; k < prev.length; k++) ser.curY[snap.idxStart + k] = prev[k];
       } else if (expectedType === 'smooth') {
-        const snap = op.snapshots[0], ser = AppState.series[snap.seriesIdx]; if (!ser) return false;
         const densify = isDragging ? 1 : AppState.smoothDensify;
-        const res = computeSeamlessBoxSmooth(snap.baseX, snap.baseY, snap.idxStart, snap.idxEnd, AppState.smoothMethod, AppState.smoothWindow, AppState.smoothIter, densify);
-        if (!res) return false;
-        ser.curX = res.curX; ser.curY = res.curY;
-        if (res.added > 0) remapStatsAfterDensify(snap.seriesIdx);
+        for (const snap of op.snapshots) {
+          const ser = AppState.series[snap.seriesIdx]; if (!ser) continue;
+          const res = computeSeamlessBoxSmooth(snap.baseX, snap.baseY, snap.idxStart, snap.idxEnd, AppState.smoothMethod, AppState.smoothWindow, AppState.smoothIter, densify);
+          if (!res) continue;
+          ser.curX = res.curX; ser.curY = res.curY;
+          if (res.added > 0) remapStatsAfterDensify(snap.seriesIdx);
+        }
       } else if (expectedType === 'bl_region') {
         const densify = isDragging ? 1 : AppState.blRegionDensify;
         for (const snap of op.snapshots) {
@@ -6522,10 +6597,13 @@
       dom.numAnchorSpan.addEventListener('change', () => { AppState.anchorSpan = Math.max(2, Math.min(50, Number(dom.numAnchorSpan.value) || 6)); reapplyLastLiveOp('erase', false); });
       dom.chkKeepNoise.addEventListener('change', () => { AppState.keepNoise = dom.chkKeepNoise.checked; reapplyLastLiveOp('erase', false); });
       function updateSmoothMethodUI() {
+        if (AppState.smoothMethod === 'moving') AppState.smoothMethod = 'gaussian';
         const isAkima = AppState.smoothMethod === 'akima';
+        const isFillet = AppState.smoothMethod === 'fillet';
         dom.smoothMethodBtns.forEach(b => b.classList.toggle('active', b.dataset.smoothMethod === AppState.smoothMethod));
-        dom.smoothWinWrap.style.display = isAkima ? 'none' : '';
-        dom.smoothIterWrap.style.display = isAkima ? 'none' : '';
+        dom.smoothWinWrap.style.display = (isAkima || isFillet) ? 'none' : '';
+        dom.smoothIterWrap.style.display = (isAkima || isFillet) ? 'none' : '';
+        if (dom.smoothFilletWrap) dom.smoothFilletWrap.style.display = isFillet ? '' : 'none';
         dom.smoothUpsampleBtns.style.display = isAkima ? 'flex' : 'none';
         if (isAkima && AppState.smoothDensify <= 1) {
           AppState.smoothDensify = 4;
@@ -6533,12 +6611,18 @@
         }
       }
       window.updateSmoothMethodUI = updateSmoothMethodUI;
+      if (dom.selSmoothScope) dom.selSmoothScope.addEventListener('change', () => { AppState.smoothScope = dom.selSmoothScope.value; });
       dom.smoothMethodBtns.forEach(btn => btn.addEventListener('click', () => {
         AppState.smoothMethod = btn.dataset.smoothMethod;
         updateSmoothMethodUI();
         reapplyLastLiveOp('smooth', false);
         if (AppState.smoothMethod === 'akima') setStatus('已切换为「保峰样条加密」：不改变原始实测点与峰强，可框选峰区或点下方按钮一键圆润整条/全部可见曲线。');
+        else if (AppState.smoothMethod === 'fillet') setStatus('已切换为「拐角倒圆」：框选峰脚与基线的硬拐角区间，自动柔和倒圆且零下凹过冲（支持批量多选）。');
       }));
+      if (dom.rngSmoothFillet) {
+        dom.rngSmoothFillet.addEventListener('input', () => { AppState.smoothFillet = Number(dom.rngSmoothFillet.value) || 75; dom.lblSmoothFillet.textContent = `${AppState.smoothFillet}%`; reapplyLastLiveOp('smooth', true); });
+        dom.rngSmoothFillet.addEventListener('change', () => { reapplyLastLiveOp('smooth', false); });
+      }
       dom.rngSmoothWin.addEventListener('input', () => { AppState.smoothWindow = Number(dom.rngSmoothWin.value); dom.lblSmoothWin.textContent = String(AppState.smoothWindow); reapplyLastLiveOp('smooth', true); });
       dom.rngSmoothWin.addEventListener('change', () => { reapplyLastLiveOp('smooth', false); });
       dom.numSmoothIter.addEventListener('change', () => { AppState.smoothIter = Math.max(1, Math.min(10, Number(dom.numSmoothIter.value) || 1)); reapplyLastLiveOp('smooth', false); });
@@ -7561,8 +7645,10 @@
       dom.interpMethodBtns.forEach(b => b.classList.toggle('active', b.dataset.interpMethod === AppState.interpMethod));
       dom.numAnchorSpan.value = String(AppState.anchorSpan);
       dom.chkKeepNoise.checked = Boolean(AppState.keepNoise);
+      if (dom.selSmoothScope) dom.selSmoothScope.value = AppState.smoothScope || 'active';
       dom.rngSmoothWin.value = String(AppState.smoothWindow); dom.lblSmoothWin.textContent = String(AppState.smoothWindow);
       dom.numSmoothIter.value = String(AppState.smoothIter);
+      if (dom.rngSmoothFillet) { dom.rngSmoothFillet.value = String(AppState.smoothFillet || 75); dom.lblSmoothFillet.textContent = `${AppState.smoothFillet || 75}%`; }
       dom.selSmoothDensify.value = String(AppState.smoothDensify);
       dom.peakBaseBtns.forEach(b => b.classList.toggle('active', b.dataset.peakBase === AppState.peakBaseMethod));
       dom.selPeakTiltScope.value = AppState.peakTiltScope;
