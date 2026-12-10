@@ -428,6 +428,15 @@
       background: transparent; color: var(--primary); font-size: 12px; font-weight: 600; cursor: pointer;
     }
     .ds-add-btn:hover { background: var(--primary-soft); border-color: var(--primary); }
+    .sidebar-icon-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 30px; height: 28px; padding: 0; border-radius: 6px;
+      border: 1px solid var(--border-strong); background: #fff; color: #475569;
+      cursor: pointer; transition: all .14s; flex-shrink: 0;
+    }
+    .sidebar-icon-btn:hover { background: #f1f5f9; border-color: #94a3b8; color: #0f172a; }
+    .sidebar-icon-btn.is-open { color: var(--primary); border-color: #bfdbfe; background: #eff6ff; }
+    .sidebar-icon-btn svg { width: 17px; height: 17px; display: block; }
   </style>
 </head>
 <body>
@@ -438,7 +447,14 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.4.0</span>
+        <span class="ver">v6.4.1</span>
+        <button type="button" class="sidebar-icon-btn is-open" id="btnToggleLeft" title="收起左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
+            <rect class="sb-pane-fill" x="3.2" y="4.2" width="4.5" height="11.6" rx="1.2" fill="currentColor" fill-opacity="0.22" stroke="none"></rect>
+            <line x1="7.8" y1="3.8" x2="7.8" y2="16.2"></line>
+          </svg>
+        </button>
       </div>
 
       <div class="toolbar-group">
@@ -494,9 +510,6 @@
           </div>
         </div>
 
-        <button class="btn" id="btnToggleLeft" title="展开/收起左侧功能区">收起功能区</button>
-        <button class="btn" id="btnToggleTable" title="展开/收起右侧实时数据表">收起数据表</button>
-
         <div class="dropdown" id="ddAccount">
           <button class="btn" id="btnAccountMenu" data-dd="ddAccount" title="登录 GitHub 私有 Gist 云同步个人习惯参数、σ 库与 LOD 记录">云同步登录</button>
           <div class="dropdown-menu">
@@ -510,6 +523,13 @@
         </div>
 
         <button class="btn btn-calc" id="btnInstallPwa" style="display:none;" title="安装为桌面独立应用程序（支持离线使用与自动更新）">安装应用</button>
+        <button type="button" class="sidebar-icon-btn is-open" id="btnToggleTable" title="收起右侧实时数据表" aria-label="切换右侧数据表">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
+            <rect class="sb-pane-fill" x="12.3" y="4.2" width="4.5" height="11.6" rx="1.2" fill="currentColor" fill-opacity="0.22" stroke="none"></rect>
+            <line x1="12.2" y1="3.8" x2="12.2" y2="16.2"></line>
+          </svg>
+        </button>
       </div>
     </header>
 
@@ -1412,12 +1432,77 @@
       if (nm >= 1e-3) return `${Number((nm * 1000).toPrecision(3))} pM`;
       return `${formatScientificNice(nm)} nM`;
     }
+    /** 真实核验内置 LOD 文献对标基准库（源自本地钨钼课题文献档案库 + 2021–2026 公开期刊，48 条） */
+    const DEFAULT_LOD_BENCHMARKS = [
+      // Pb2+ (12 条)
+      { id: 'def_pb_01', analyte: 'Pb2+', material: 'BSA/g-C3N4/Bi2WO6/Au', method: 'SWASV', linearRange: '0.05–10 μg/L', lodVal: 0.0917, unit: 'nM', source: 'Wang et al., Commun. Mater. 2025' },
+      { id: 'def_pb_02', analyte: 'Pb2+', material: 'aGCE/BiF', method: 'SWASV', linearRange: '2–200 nM', lodVal: 0.18, unit: 'nM', source: 'MDPI Sensors (BiF)' },
+      { id: 'def_pb_03', analyte: 'Pb2+', material: 'Fe2Co1-WMO/GCE', method: 'SWASV', linearRange: '1–20 nM', lodVal: 0.33, unit: 'nM', source: '白加乐, 北工大硕论 2026' },
+      { id: 'def_pb_04', analyte: 'Pb2+', material: 'Nanocomposite/GCE', method: 'SWASV', linearRange: '5–50 nM', lodVal: 0.95, unit: 'nM', source: 'Shi et al., Food Chem. 2025' },
+      { id: 'def_pb_05', analyte: 'Pb2+', material: 'CuWO4/GCE', method: 'DPASV', linearRange: '2–20 μg/L', lodVal: 1.93, unit: 'nM', source: 'Manami et al., J. Mater. Sci. Mater. Electron. 2025' },
+      { id: 'def_pb_06', analyte: 'Pb2+', material: 'ePAD + 6% Bi citrate', method: 'SWASV', linearRange: '5–35 μg/L', lodVal: 2.90, unit: 'nM', source: 'Anal. Chem. 2025' },
+      { id: 'def_pb_07', analyte: 'Pb2+', material: 'Bi-rGO/GCE', method: 'SWASV', linearRange: '0.01–8.0 μM', lodVal: 3.30, unit: 'nM', source: 'Liu et al., Electroanalysis 2025' },
+      { id: 'def_pb_08', analyte: 'Pb2+', material: 'PAMAM/Ni-MOFs/GCE', method: 'SWASV', linearRange: '1–100 μg/L', lodVal: 5.84, unit: 'nM', source: 'Wang et al., Sens. Actuators B 2025' },
+      { id: 'def_pb_09', analyte: 'Pb2+', material: 'W0.4Mo0.6O3/WO3/FTO', method: 'SWV', linearRange: '0.1–10 μM', lodVal: 10.95, unit: 'nM', source: 'Bai et al., Sens. Actuators B 2026' },
+      { id: 'def_pb_10', analyte: 'Pb2+', material: 'Bi-modified GCE', method: 'SWASV', linearRange: '0.05–5.0 μM', lodVal: 14.0, unit: 'nM', source: 'Raoof et al., Surf. Interfaces 2026' },
+      { id: 'def_pb_11', analyte: 'Pb2+', material: 'SCN/BiNSs/Bi2WO6/GCE', method: 'SWASV', linearRange: '0.1–4.5 μM', lodVal: 40.0, unit: 'nM', source: 'Wang et al., Langmuir 2025' },
+      { id: 'def_pb_12', analyte: 'Pb2+', material: 'OL-MBene@GCE', method: 'SWASV', linearRange: '0.1–0.9 μM', lodVal: 48.1, unit: 'nM', source: 'Wei et al., Sens. Actuators B 2025' },
+      // Cd2+ (10 条)
+      { id: 'def_cd_01', analyte: 'Cd2+', material: 'WO3 nanocrystals/GCE', method: 'ASV', linearRange: '0.001–10 μM', lodVal: 0.029, unit: 'nM', source: 'Ahmad et al., Microchim. Acta 2026 (Rev.)' },
+      { id: 'def_cd_02', analyte: 'Cd2+', material: 'aGCE/BiF', method: 'SWASV', linearRange: '5–100 nM', lodVal: 0.62, unit: 'nM', source: 'MDPI Sensors (BiF)' },
+      { id: 'def_cd_03', analyte: 'Cd2+', material: 'Nanocomposite/GCE', method: 'SWASV', linearRange: '2–18 nM', lodVal: 0.69, unit: 'nM', source: 'Shi et al., Food Chem. 2025' },
+      { id: 'def_cd_04', analyte: 'Cd2+', material: 'BSA/g-C3N4/Bi2WO6/Au', method: 'SWASV', linearRange: '0.05–10 μg/L', lodVal: 0.801, unit: 'nM', source: 'Wang et al., Commun. Mater. 2025' },
+      { id: 'def_cd_05', analyte: 'Cd2+', material: 'Bi2O3/rGO/GCE', method: 'SWASV', linearRange: '0.03–35 μM', lodVal: 6.0, unit: 'nM', source: 'OICC Press (Bi2O3/rGO)' },
+      { id: 'def_cd_06', analyte: 'Cd2+', material: 'ePAD + 6% Bi citrate', method: 'SWASV', linearRange: '5–35 μg/L', lodVal: 8.01, unit: 'nM', source: 'Anal. Chem. 2025' },
+      { id: 'def_cd_07', analyte: 'Cd2+', material: 'Bi-modified GCE', method: 'SWASV', linearRange: '0.05–5.0 μM', lodVal: 16.0, unit: 'nM', source: 'Raoof et al., Surf. Interfaces 2026' },
+      { id: 'def_cd_08', analyte: 'Cd2+', material: 'W0.4Mo0.6O3/WO3/FTO', method: 'SWV', linearRange: '0.1–10 μM', lodVal: 21.34, unit: 'nM', source: 'Bai et al., Sens. Actuators B 2026' },
+      { id: 'def_cd_09', analyte: 'Cd2+', material: 'Fe3O4-CNF/BiF/SPE', method: 'SWASV', linearRange: '0.5–80 μM', lodVal: 61.5, unit: 'nM', source: 'Ye et al., Talanta 2026 (Rev.)' },
+      { id: 'def_cd_10', analyte: 'Cd2+', material: 'OL-MBene@GCE', method: 'SWASV', linearRange: '0.5–1.9 μM', lodVal: 112.0, unit: 'nM', source: 'Wei et al., Sens. Actuators B 2025' },
+      // Cu2+ (7 条)
+      { id: 'def_cu_01', analyte: 'Cu2+', material: 'Fe2Co1-WMO/GCE', method: 'SWASV', linearRange: '0.1–10 nM', lodVal: 0.23, unit: 'nM', source: '白加乐, 北工大硕论 2026' },
+      { id: 'def_cu_02', analyte: 'Cu2+', material: 'NiWO4/rGO/GCE', method: 'DPASV', linearRange: '1–20 μg/L', lodVal: 2.23, unit: 'nM', source: 'Manami et al., Diam. Relat. Mater. 2025' },
+      { id: 'def_cu_03', analyte: 'Cu2+', material: 'PAMAM/Ni-MOFs/GCE', method: 'SWASV', linearRange: '1–100 μg/L', lodVal: 12.12, unit: 'nM', source: 'Wang et al., Sens. Actuators B 2025' },
+      { id: 'def_cu_04', analyte: 'Cu2+', material: 'W0.4Mo0.6O3/WO3/FTO', method: 'SWV', linearRange: '0.1–10 μM', lodVal: 19.27, unit: 'nM', source: 'Bai et al., Sens. Actuators B 2026' },
+      { id: 'def_cu_05', analyte: 'Cu2+', material: 'Fe3O4-CNF/BiF/SPE', method: 'SWASV', linearRange: '0.5–80 μM', lodVal: 32.0, unit: 'nM', source: 'Ye et al., Talanta 2026 (Rev.)' },
+      { id: 'def_cu_06', analyte: 'Cu2+', material: 'RuO2-Biochar/GCE', method: 'DPASV', linearRange: '6.25–200 μM', lodVal: 39.0, unit: 'nM', source: 'Li et al., Biosensors 2025' },
+      { id: 'def_cu_07', analyte: 'Cu2+', material: 'OL-MBene@GCE', method: 'SWASV', linearRange: '0.5–1.2 μM', lodVal: 49.5, unit: 'nM', source: 'Wei et al., Sens. Actuators B 2025' },
+      // Hg2+ (6 条)
+      { id: 'def_hg_01', analyte: 'Hg2+', material: 'BSA/g-C3N4/Bi2WO6/Au', method: 'SWASV', linearRange: '0.05–10 μg/L', lodVal: 0.15, unit: 'nM', source: 'Wang et al., Commun. Mater. 2025' },
+      { id: 'def_hg_02', analyte: 'Hg2+', material: 'Bi2MoO6/Biochar/GCE', method: 'DPASV', linearRange: '0.001–1.0 μM', lodVal: 0.15, unit: 'nM', source: 'Chem. Eng. J. 2023 / Chemosensors 2025' },
+      { id: 'def_hg_03', analyte: 'Hg2+', material: 'Nanocomposite/GCE', method: 'SWASV', linearRange: '1–35 nM', lodVal: 0.33, unit: 'nM', source: 'Shi et al., Food Chem. 2025' },
+      { id: 'def_hg_04', analyte: 'Hg2+', material: 'NiWO4/rGO/GCE', method: 'DPASV', linearRange: '1–20 μg/L', lodVal: 0.598, unit: 'nM', source: 'Manami et al., Diam. Relat. Mater. 2025' },
+      { id: 'def_hg_05', analyte: 'Hg2+', material: 'Fe-CoMoO4 (CFMO-2)/GCE', method: 'SWASV', linearRange: '0–5.0 μM', lodVal: 11.0, unit: 'nM', source: 'Zhang et al., Inorg. Chem. 2026' },
+      { id: 'def_hg_06', analyte: 'Hg2+', material: 'Fe3O4-CNF/BiF/SPE', method: 'SWASV', linearRange: '0.5–80 μM', lodVal: 14.8, unit: 'nM', source: 'Ye et al., Talanta 2026 (Rev.)' },
+      // Zn2+ / Cr6+ / As3+ (6 条)
+      { id: 'def_zn_01', analyte: 'Zn2+', material: 'Bi-film/GCE', method: 'SWASV', linearRange: '0.1–10 μM', lodVal: 0.76, unit: 'nM', source: 'Xu et al., Nanophotonics 2021 (Table 1)' },
+      { id: 'def_zn_02', analyte: 'Zn2+', material: 'ePAD + 6% Bi citrate', method: 'SWASV', linearRange: '5–35 μg/L', lodVal: 41.3, unit: 'nM', source: 'Anal. Chem. 2025' },
+      { id: 'def_cr_01', analyte: 'Cr6+', material: 'Cd-POM/GCE', method: 'DPV', linearRange: '0.1–40 μM', lodVal: 210, unit: 'nM', source: 'Zhang et al., Microchim. Acta 2025' },
+      { id: 'def_cr_02', analyte: 'Cr6+', material: 'Zn-POM/GCE', method: 'DPV', linearRange: '0.1–70 μM', lodVal: 300, unit: 'nM', source: 'Zhang et al., Microchim. Acta 2025' },
+      { id: 'def_as_01', analyte: 'As3+', material: 'Fe-oxide IEF/GCE', method: 'SWASV', linearRange: '0.1–10 μg/L', lodVal: 0.021, unit: 'μg/L', source: 'Ye et al., Talanta 2026 (Rev.)' },
+      { id: 'def_as_02', analyte: 'As3+', material: 'WO3 aptasensor/GCE', method: 'DPV', linearRange: '1–1000 nM', lodVal: 1.12, unit: 'nM', source: 'Ahmad et al., Microchim. Acta 2026 (Rev.)' },
+      // RhB / 4-NP / BPA (7 条)
+      { id: 'def_rhb_01', analyte: 'RhB', material: 'HOOC/NH2-fMWCNTs/GCE', method: 'SWV', linearRange: '0.1–50 nM', lodVal: 57.4, unit: 'pM', source: 'PMC / PubMed (fMWCNTs)' },
+      { id: 'def_rhb_02', analyte: 'RhB', material: 'ZIF-67/rGO/GCE', method: 'DPV', linearRange: '2.0–92 nM', lodVal: 3.7, unit: 'nM', source: 'ZIF-67/rGO/GCE' },
+      { id: 'def_rhb_03', analyte: 'RhB', material: 'Fe2Co1-WMO/GCE', method: 'SWV', linearRange: '1–20 nM', lodVal: 4.32, unit: 'nM', source: '白加乐, 北工大硕论 2026' },
+      { id: 'def_4np_01', analyte: '4-NP', material: 'CoWO4-carbon/GCE', method: 'DPV', linearRange: '0.9–1653 μM', lodVal: 14.0, unit: 'nM', source: 'Murugesan et al., J. Alloys Compd. 2025' },
+      { id: 'def_4np_02', analyte: '4-NP', material: 'Bi2MoO6/H2TPP/GCE', method: 'DPV', linearRange: '0.5–350 μM', lodVal: 94.0, unit: 'nM', source: 'ACS (Bi2MoO6/H2TPP)' },
+      { id: 'def_bpa_01', analyte: 'BPA', material: 'WO3/CNTs/GCE', method: 'DPV', linearRange: '0.05–50 μM', lodVal: 16.3, unit: 'nM', source: 'Ahmad et al., Microchim. Acta 2026 (Rev.)' },
+      { id: 'def_bpa_02', analyte: 'BPA', material: 'Bi2WO6-CPE', method: 'DPV', linearRange: '0.07–1.3 μM', lodVal: 20.0, unit: 'nM', source: 'Bi2WO6 nanoplates CPE' }
+    ];
     function loadLodBenchmarksFromStorage() {
       try {
         const raw = localStorage.getItem(BENCH_STORAGE_KEY);
-        const arr = raw ? JSON.parse(raw) : [];
-        return Array.isArray(arr) ? arr : [];
-      } catch { return []; }
+        const saved = raw ? JSON.parse(raw) : [];
+        const list = Array.isArray(saved) ? saved : [];
+        const existIds = new Set(list.map(x => x && x.id));
+        const merged = [...list];
+        for (const item of DEFAULT_LOD_BENCHMARKS) {
+          if (!existIds.has(item.id)) merged.push({ ...item });
+        }
+        return merged;
+      } catch {
+        return DEFAULT_LOD_BENCHMARKS.map(x => ({ ...x }));
+      }
     }
     function persistLodBenchmarks() {
       try { localStorage.setItem(BENCH_STORAGE_KEY, JSON.stringify(AppState.lodBenchmarks)); } catch {}
@@ -6986,13 +7071,20 @@
       dom.btnToggleLeft.addEventListener('click', () => {
         const collapsed = dom.sidebarLeft.classList.toggle('collapsed');
         dom.resizerLeft.style.display = collapsed ? 'none' : '';
-        dom.btnToggleLeft.textContent = collapsed ? '展开功能区' : '收起功能区';
+        dom.btnToggleLeft.classList.toggle('is-open', !collapsed);
+        const fill = dom.btnToggleLeft.querySelector('.sb-pane-fill');
+        if (fill) fill.style.display = collapsed ? 'none' : '';
+        dom.btnToggleLeft.title = collapsed ? '展开左侧功能区' : '收起左侧功能区';
         renderPlot();
       });
       dom.btnToggleTable.addEventListener('click', () => {
         const collapsed = dom.sidebarRight.classList.toggle('collapsed');
         dom.resizerRight.style.display = collapsed ? 'none' : '';
-        dom.btnToggleTable.textContent = collapsed ? '展开数据表' : '收起数据表'; renderPlot();
+        dom.btnToggleTable.classList.toggle('is-open', !collapsed);
+        const fill = dom.btnToggleTable.querySelector('.sb-pane-fill');
+        if (fill) fill.style.display = collapsed ? 'none' : '';
+        dom.btnToggleTable.title = collapsed ? '展开右侧实时数据表' : '收起右侧实时数据表';
+        renderPlot();
       });
 
       dom.selLayoutMode.addEventListener('change', () => { AppState.layoutMode = dom.selLayoutMode.value; rebuildSeriesList(); fitViewToData(); refreshAll(); });
