@@ -447,7 +447,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.4.4</span>
+        <span class="ver">v6.4.5</span>
         <button type="button" class="sidebar-icon-btn is-open" id="btnToggleLeft" title="收起左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -4918,25 +4918,46 @@
         ctx.fillStyle = 'rgba(37,99,235,0.08)'; ctx.fillRect(Math.min(pxL, pxR), pr.y, Math.abs(pxR - pxL), pr.ph);
       }
 
-      // 2) 非激活参考曲线（Ctrl 多选中的曲线在编辑模式下同样高亮加粗；切换视图时仅绘制初始曲线）
+      // 2) 非激活参考曲线（Ctrl 多选中的曲线在编辑模式下同样高亮加粗）
       const selIdxSet = new Set(getSelectedSeriesIndices('active'));
-      AppState.series.forEach((s, idx) => {
-        if (!s.visible || idx === AppState.activeSeriesIdx) return;
-        if (isOrigCompare && s.isSim) return;
-        const isMultiSel = selIdxSet.has(idx);
-        ctx.save(); ctx.globalAlpha = (isOrigCompare || isMultiSel || AppState.workGroup !== 'edit') ? 0.92 : 0.55;
-        ctx.strokeStyle = s.color; ctx.lineWidth = isOrigCompare ? 1.9 : (isMultiSel ? 2.2 : (AppState.workGroup === 'edit' ? 1.4 : 1.9));
-        drawPolyline(ctx, isOrigCompare ? s.origX : s.curX, isOrigCompare ? s.origY : s.curY, pr); ctx.restore();
-      });
-
-      // 3) 当前激活曲线
-      if (activeS.visible && !(isOrigCompare && activeS.isSim)) {
-        if (!isOrigCompare && AppState.showOrig && AppState.workGroup === 'edit') {
-          ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.4; ctx.setLineDash([5, 4]);
-          drawPolyline(ctx, activeS.origX, activeS.origY, pr); ctx.setLineDash([]);
+      const isSimSer = s => Boolean(s && (s.isSimulated || /\[模拟_\d+\]|\[仿真_\d+\]/.test(s.name || '')));
+      if (isOrigCompare) {
+        // 切换视图对比模式：调整后的图变淡垫底，最初始原图清晰高亮置顶（自动过滤模拟平行曲线）
+        AppState.series.forEach(s => {
+          if (!s.visible || isSimSer(s)) return;
+          ctx.save(); ctx.globalAlpha = 0.22;
+          ctx.strokeStyle = s.color; ctx.lineWidth = 1.4;
+          drawPolyline(ctx, s.curX, s.curY, pr); ctx.restore();
+        });
+        AppState.series.forEach((s, idx) => {
+          if (!s.visible || isSimSer(s) || idx === AppState.activeSeriesIdx) return;
+          ctx.save(); ctx.globalAlpha = 0.94;
+          ctx.strokeStyle = s.color; ctx.lineWidth = 2.0;
+          drawPolyline(ctx, s.origX, s.origY, pr); ctx.restore();
+        });
+        if (activeS.visible && !isSimSer(activeS)) {
+          ctx.save(); ctx.globalAlpha = 1.0;
+          ctx.strokeStyle = activeS.color; ctx.lineWidth = 2.6;
+          drawPolyline(ctx, activeS.origX, activeS.origY, pr); ctx.restore();
         }
-        ctx.strokeStyle = activeS.color; ctx.lineWidth = 2.4;
-        drawPolyline(ctx, isOrigCompare ? activeS.origX : activeS.curX, isOrigCompare ? activeS.origY : activeS.curY, pr);
+      } else {
+        AppState.series.forEach((s, idx) => {
+          if (!s.visible || idx === AppState.activeSeriesIdx) return;
+          const isMultiSel = selIdxSet.has(idx);
+          ctx.save(); ctx.globalAlpha = (isMultiSel || AppState.workGroup !== 'edit') ? 0.92 : 0.55;
+          ctx.strokeStyle = s.color; ctx.lineWidth = isMultiSel ? 2.2 : (AppState.workGroup === 'edit' ? 1.4 : 1.9);
+          drawPolyline(ctx, s.curX, s.curY, pr); ctx.restore();
+        });
+
+        // 3) 当前激活曲线
+        if (activeS.visible) {
+          if (AppState.showOrig && AppState.workGroup === 'edit') {
+            ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.4; ctx.setLineDash([5, 4]);
+            drawPolyline(ctx, activeS.origX, activeS.origY, pr); ctx.setLineDash([]);
+          }
+          ctx.strokeStyle = activeS.color; ctx.lineWidth = 2.4;
+          drawPolyline(ctx, activeS.curX, activeS.curY, pr);
+        }
       }
 
       // 4) 抹峰 / 2D 平滑实时绿线预览
@@ -5052,7 +5073,7 @@
       // 9) 右上角图例
       AppState.legendHitBoxes = [];
       if (AppState.series.length > 1) {
-        const visibleList = AppState.series.map((s, idx) => ({ s, idx })).filter(o => o.s.visible && !(isOrigCompare && o.s.isSim));
+        const visibleList = AppState.series.map((s, idx) => ({ s, idx })).filter(o => o.s.visible && !(isOrigCompare && isSimSer(o.s)));
         if (visibleList.length > 0 && visibleList.length <= 16) {
           ctx.font = '11.5px "Microsoft YaHei", sans-serif';
           const maxW = Math.min(140, Math.max(...visibleList.map(o => ctx.measureText(o.s.name).width)));
@@ -5961,20 +5982,55 @@
       canvas.addEventListener('mouseleave', () => { hideCoordTooltip(); });
       canvas.addEventListener('dblclick', () => { if (AppState.mode === 'pan') { fitViewToData(); renderPlot(); } });
       let _slashTempCompare = false;
+      let _savedViewBeforeCompare = null;
+      function applyCompareOrigViewState(enable) {
+        const next = Boolean(enable);
+        if (next === Boolean(AppState.compareOrigView)) return;
+        AppState.compareOrigView = next;
+        if (next) {
+          _savedViewBeforeCompare = { ...AppState.view };
+          // 若当前视野装不下初始原图，自动扩展至同时完整包住原图与调整后曲线的联合范围
+          let xMin = Infinity, xMax = -Infinity, yMin = Infinity, yMax = -Infinity;
+          for (const s of AppState.series) {
+            if (!s.visible || s.isSimulated || /\[模拟_\d+\]|\[仿真_\d+\]/.test(s.name || '')) continue;
+            for (const arr of [s.origX, s.curX]) {
+              for (let i = 0; i < arr.length; i++) { const v = arr[i]; if (Number.isFinite(v)) { if (v < xMin) xMin = v; if (v > xMax) xMax = v; } }
+            }
+            for (const arr of [s.origY, s.curY]) {
+              for (let i = 0; i < arr.length; i++) { const v = arr[i]; if (Number.isFinite(v)) { if (v < yMin) yMin = v; if (v > yMax) yMax = v; } }
+            }
+          }
+          if (Number.isFinite(xMin) && Number.isFinite(yMin)) {
+            const xPad = (xMax - xMin || 1) * 0.04, yPad = (yMax - yMin || 1) * 0.08;
+            const v = AppState.view;
+            if (xMin < v.xMin || xMax > v.xMax || yMin < v.yMin || yMax > v.yMax) {
+              AppState.view = {
+                xMin: Math.min(v.xMin, xMin - xPad),
+                xMax: Math.max(v.xMax, xMax + xPad),
+                yMin: Math.min(v.yMin, yMin - yPad),
+                yMax: Math.max(v.yMax, yMax + yPad)
+              };
+            }
+          }
+        } else if (_savedViewBeforeCompare) {
+          AppState.view = { ..._savedViewBeforeCompare };
+          _savedViewBeforeCompare = null;
+        }
+        renderPlot();
+      }
+      window.applyCompareOrigViewState = applyCompareOrigViewState;
       window.addEventListener('keydown', e => {
         if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
         if (e.code === 'Space') { AppState.spaceDown = true; canvas.style.cursor = 'grab'; }
         if ((e.code === 'Backslash' || e.key === '\\') && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
           if (!AppState.compareOrigView) {
             _slashTempCompare = true;
-            AppState.compareOrigView = true;
-            renderPlot();
+            applyCompareOrigViewState(true);
           }
         }
         if (e.key === 'Escape' && AppState.compareOrigView && !_slashTempCompare) {
-          AppState.compareOrigView = false;
           if (dom.chkCompareOrig) dom.chkCompareOrig.checked = false;
-          renderPlot();
+          applyCompareOrigViewState(false);
           setStatus('已切回当前处理视图。');
         }
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
@@ -5984,15 +6040,13 @@
         if (e.code === 'Space') { AppState.spaceDown = false; updateCanvasCursor(); }
         if ((e.code === 'Backslash' || e.key === '\\') && _slashTempCompare) {
           _slashTempCompare = false;
-          AppState.compareOrigView = Boolean(dom.chkCompareOrig && dom.chkCompareOrig.checked);
-          renderPlot();
+          applyCompareOrigViewState(Boolean(dom.chkCompareOrig && dom.chkCompareOrig.checked));
         }
       });
       window.addEventListener('blur', () => {
         if (_slashTempCompare) {
           _slashTempCompare = false;
-          AppState.compareOrigView = Boolean(dom.chkCompareOrig && dom.chkCompareOrig.checked);
-          renderPlot();
+          applyCompareOrigViewState(Boolean(dom.chkCompareOrig && dom.chkCompareOrig.checked));
         }
       });
     }
@@ -8076,9 +8130,9 @@
       dom.chkZoomXOnly.addEventListener('change', () => { AppState.zoomXOnly = dom.chkZoomXOnly.checked; });
       if (dom.chkCompareOrig) {
         dom.chkCompareOrig.addEventListener('change', () => {
-          AppState.compareOrigView = dom.chkCompareOrig.checked;
-          renderPlot();
-          setStatus(AppState.compareOrigView ? '已切换至初始曲线视图（只读对比），取消勾选或按 Esc 恢复。' : '已切回当前处理视图。');
+          if (window.applyCompareOrigViewState) window.applyCompareOrigViewState(dom.chkCompareOrig.checked);
+          else { AppState.compareOrigView = dom.chkCompareOrig.checked; renderPlot(); }
+          setStatus(AppState.compareOrigView ? '已切换对比视图：原图清晰置顶，调整后曲线淡化垫底（取消勾选或按 Esc 恢复）。' : '已切回当前处理视图。');
         });
       }
       if (dom.btnToggleAnnotations) {
