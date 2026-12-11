@@ -447,7 +447,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.4.3</span>
+        <span class="ver">v6.4.4</span>
         <button type="button" class="sidebar-icon-btn is-open" id="btnToggleLeft" title="收起左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -1119,6 +1119,7 @@
           <label class="checkbox-row"><input type="checkbox" id="chkShowPoints" /><span>显示当前曲线所有数据点</span></label>
           <label class="checkbox-row"><input type="checkbox" id="chkHighlightMod" checked /><span>高亮已修改数据点</span></label>
           <label class="checkbox-row"><input type="checkbox" id="chkZoomXOnly" /><span>滚轮仅缩放 X 轴</span></label>
+          <label class="checkbox-row" title="切换显示最初始导入的曲线（只读，不改动当前处理进度；也可按住键盘 \ 键瞬时预览）"><input type="checkbox" id="chkCompareOrig" /><span>切换视图</span></label>
           <div class="field-row" style="margin-top:9px; gap:6px;">
             <button class="btn" id="btnToggleAnnotations" style="flex:1; justify-content:center;" title="一键隐藏/恢复视图上的峰坐标、σ取样点、参考线等所有图上标注，显现完整原曲线">隐藏标注</button>
             <button class="btn" id="btnResetView" style="flex:1; justify-content:center;">重置视图</button>
@@ -1657,7 +1658,7 @@
       cloudSyncBusy: false,
 
       // 视图与右侧表格状态
-      showOrig: true, showPoints: false, highlightMod: true, zoomXOnly: false, hideAnnotations: false,
+      showOrig: true, showPoints: false, highlightMod: true, zoomXOnly: false, hideAnnotations: false, compareOrigView: false,
       plotView: 'curve',        // 'curve' | 'lod' | 'errbar' (与右侧功能标签双向联动，可扩展)
       rightTab: 'data',         // 'data' | 'stats' | 'sigma' | 'lod' | 'errbar'
       showOrigCols: true, showEditCols: true, onlyModifiedRows: false,
@@ -4802,7 +4803,9 @@
       ctx.save(); ctx.beginPath(); ctx.rect(pr.x, pr.y, pr.pw, pr.ph); ctx.clip();
 
       // 1) 框选高亮
-      if (AppState.dragState && ['erase', 'smooth', 'peak_select', 'peak_tilt_select', 'move_select', 'bl_zone', 'bl_region', 'global_brush', 'sim_zone', 'stat_box', 'sigma_box'].includes(AppState.dragState.type)) {
+      const isOrigCompare = Boolean(AppState.compareOrigView);
+      const hideAnno = Boolean(AppState.hideAnnotations) || isOrigCompare;
+      if (!isOrigCompare && AppState.dragState && ['erase', 'smooth', 'peak_select', 'peak_tilt_select', 'move_select', 'bl_zone', 'bl_region', 'global_brush', 'sim_zone', 'stat_box', 'sigma_box'].includes(AppState.dragState.type)) {
         const left = Math.min(AppState.dragState.xPxStart, AppState.dragState.xPxEnd);
         const width = Math.abs(AppState.dragState.xPxEnd - AppState.dragState.xPxStart);
         const is2D = AppState.dragState.type === 'smooth';
@@ -4855,7 +4858,7 @@
           ctx.beginPath(); ctx.moveTo(pr.x, pyT); ctx.lineTo(pr.x + pr.pw, pyT); ctx.stroke(); ctx.setLineDash([]);
         }
       }
-      if (!AppState.hideAnnotations && AppState.mode === 'baseline') {
+      if (!hideAnno && AppState.mode === 'baseline') {
         if (AppState.blMode === 'whole') {
           AppState.blZones.forEach((z, zi) => {
             const pxL = dataToPx(z.xMin, 0, pr).x, pxR = dataToPx(z.xMax, 0, pr).x;
@@ -4874,7 +4877,7 @@
           ctx.fillText(`目标基线 Y = ${formatTick(AppState.blTargetY)}`, pr.x + 8, pyT - 3);
         }
       }
-      if (!AppState.hideAnnotations && AppState.mode === 'peak_tilt' && AppState.peakTiltSelection) {
+      if (!hideAnno && AppState.mode === 'peak_tilt' && AppState.peakTiltSelection) {
         const ts = AppState.peakTiltSelection;
         const showSel = AppState.peakTiltScope === 'visible' || ts.seriesId === activeS.id;
         if (showSel) {
@@ -4883,7 +4886,7 @@
           ctx.strokeStyle = '#4f46e5'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 3]); ctx.strokeRect(Math.min(pxL, pxR), pr.y, Math.abs(pxR - pxL), pr.ph); ctx.setLineDash([]);
         }
       }
-      if (!AppState.hideAnnotations && AppState.mode === 'peak_reshape') {
+      if (!hideAnno && AppState.mode === 'peak_reshape') {
         if (!Number.isNaN(AppState.globalBrushBaseY)) {
           const pyT = dataToPx(0, AppState.globalBrushBaseY, pr).y;
           ctx.strokeStyle = '#2563eb'; ctx.lineWidth = 1.4; ctx.setLineDash([6, 4]);
@@ -4899,7 +4902,7 @@
           ctx.fillText(`顶点 X = ${formatTick(AppState.globalBrushPeakX)}`, pxV + 5, pr.y + 6);
         }
       }
-      if (!AppState.hideAnnotations && AppState.mode === 'stat_sim') {
+      if (!hideAnno && AppState.mode === 'stat_sim') {
         AppState.simZones.forEach((z, zi) => {
           const pxL = dataToPx(z.xMin, 0, pr).x, pxR = dataToPx(z.xMax, 0, pr).x;
           const l = Math.min(pxL, pxR), w = Math.abs(pxR - pxL);
@@ -4915,28 +4918,31 @@
         ctx.fillStyle = 'rgba(37,99,235,0.08)'; ctx.fillRect(Math.min(pxL, pxR), pr.y, Math.abs(pxR - pxL), pr.ph);
       }
 
-      // 2) 非激活参考曲线（Ctrl 多选中的曲线在编辑模式下同样高亮加粗）
+      // 2) 非激活参考曲线（Ctrl 多选中的曲线在编辑模式下同样高亮加粗；切换视图时仅绘制初始曲线）
       const selIdxSet = new Set(getSelectedSeriesIndices('active'));
       AppState.series.forEach((s, idx) => {
         if (!s.visible || idx === AppState.activeSeriesIdx) return;
+        if (isOrigCompare && s.isSim) return;
         const isMultiSel = selIdxSet.has(idx);
-        ctx.save(); ctx.globalAlpha = (isMultiSel || AppState.workGroup !== 'edit') ? 0.92 : 0.55;
-        ctx.strokeStyle = s.color; ctx.lineWidth = isMultiSel ? 2.2 : (AppState.workGroup === 'edit' ? 1.4 : 1.9);
-        drawPolyline(ctx, s.curX, s.curY, pr); ctx.restore();
+        ctx.save(); ctx.globalAlpha = (isOrigCompare || isMultiSel || AppState.workGroup !== 'edit') ? 0.92 : 0.55;
+        ctx.strokeStyle = s.color; ctx.lineWidth = isOrigCompare ? 1.9 : (isMultiSel ? 2.2 : (AppState.workGroup === 'edit' ? 1.4 : 1.9));
+        drawPolyline(ctx, isOrigCompare ? s.origX : s.curX, isOrigCompare ? s.origY : s.curY, pr); ctx.restore();
       });
 
       // 3) 当前激活曲线
-      if (activeS.visible) {
-        if (AppState.showOrig && AppState.workGroup === 'edit') {
+      if (activeS.visible && !(isOrigCompare && activeS.isSim)) {
+        if (!isOrigCompare && AppState.showOrig && AppState.workGroup === 'edit') {
           ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.4; ctx.setLineDash([5, 4]);
           drawPolyline(ctx, activeS.origX, activeS.origY, pr); ctx.setLineDash([]);
         }
         ctx.strokeStyle = activeS.color; ctx.lineWidth = 2.4;
-        drawPolyline(ctx, activeS.curX, activeS.curY, pr);
+        drawPolyline(ctx, isOrigCompare ? activeS.origX : activeS.curX, isOrigCompare ? activeS.origY : activeS.curY, pr);
       }
 
       // 4) 抹峰 / 2D 平滑实时绿线预览
-      if (AppState.dragState && AppState.dragState.type === 'erase' && AppState.dragState.preview) {
+      if (isOrigCompare) {
+        // 初始曲线只读预览态不叠加编辑预览线
+      } else if (AppState.dragState && AppState.dragState.type === 'erase' && AppState.dragState.preview) {
         const { idxStart, preview } = AppState.dragState;
         ctx.strokeStyle = '#059669'; ctx.lineWidth = 2.6; ctx.beginPath();
         for (let k = 0; k < preview.length; k++) { const pt = dataToPx(activeS.curX[idxStart + k], preview[k], pr); if (k === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y); }
@@ -4985,7 +4991,7 @@
       }
 
       // 5) 修改点高亮
-      if (activeS.visible && (AppState.showPoints || AppState.highlightMod)) {
+      if (!isOrigCompare && activeS.visible && (AppState.showPoints || AppState.highlightMod)) {
         const step = n > 12000 ? Math.ceil(n / 12000) : 1;
         for (let i = 0; i < n; i += step) {
           const mod = isSeriesRowModified(activeS, i);
@@ -4998,7 +5004,7 @@
       }
 
       // 6) 统计模式峰点标注
-      if (!AppState.hideAnnotations && AppState.showPeakMarkers && AppState.peakStats.length > 0) {
+      if (!hideAnno && AppState.showPeakMarkers && AppState.peakStats.length > 0) {
         for (const st of AppState.peakStats) {
           const s = AppState.series[st.seriesIdx]; if (!s || !s.visible) continue;
           const pt = dataToPx(st.xVal, st.yVal, pr);
@@ -5012,7 +5018,7 @@
       }
 
       // 7) 计算 σ 模式下已提取空白点标注（紫色空心圆）
-      if (!AppState.hideAnnotations && AppState.mode === 'calc_sigma' && AppState.sigmaPoints.length > 0) {
+      if (!hideAnno && AppState.mode === 'calc_sigma' && AppState.sigmaPoints.length > 0) {
         for (const p of AppState.sigmaPoints) {
           const pt = dataToPx(p.xVal, p.yVal, pr);
           ctx.beginPath(); ctx.arc(pt.x, pt.y, 5, 0, Math.PI * 2);
@@ -5021,7 +5027,7 @@
       }
 
       // 8) 表格点击行定位高亮 + 十字准星与悬停点
-      if (!AppState.hideAnnotations && AppState.selectedTableRow >= 0 && AppState.selectedTableRow < n && activeS.visible) {
+      if (!hideAnno && AppState.selectedTableRow >= 0 && AppState.selectedTableRow < n && activeS.visible) {
         const sr = AppState.selectedTableRow;
         const pt = dataToPx(activeS.curX[sr], activeS.curY[sr], pr);
         ctx.save();
@@ -5037,7 +5043,7 @@
         ctx.beginPath(); ctx.moveTo(AppState.mousePx.x, pr.y); ctx.lineTo(AppState.mousePx.x, pr.y + pr.ph); ctx.moveTo(pr.x, AppState.mousePx.y); ctx.lineTo(pr.x + pr.pw, AppState.mousePx.y); ctx.stroke(); ctx.setLineDash([]);
       }
       const hoverS = AppState.series[AppState.hoverSeriesIdx >= 0 ? AppState.hoverSeriesIdx : AppState.activeSeriesIdx];
-      if (AppState.hoverIndex >= 0 && hoverS && hoverS.visible) {
+      if (!isOrigCompare && AppState.hoverIndex >= 0 && hoverS && hoverS.visible) {
         const pt = dataToPx(hoverS.curX[AppState.hoverIndex], hoverS.curY[AppState.hoverIndex], pr);
         ctx.beginPath(); ctx.arc(pt.x, pt.y, 4.8, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 2.2;
         ctx.strokeStyle = AppState.workGroup === 'calc' ? '#7c3aed' : (AppState.workGroup === 'stat' ? '#0d9488' : '#e11d48'); ctx.stroke();
@@ -5046,7 +5052,7 @@
       // 9) 右上角图例
       AppState.legendHitBoxes = [];
       if (AppState.series.length > 1) {
-        const visibleList = AppState.series.map((s, idx) => ({ s, idx })).filter(o => o.s.visible);
+        const visibleList = AppState.series.map((s, idx) => ({ s, idx })).filter(o => o.s.visible && !(isOrigCompare && o.s.isSim));
         if (visibleList.length > 0 && visibleList.length <= 16) {
           ctx.font = '11.5px "Microsoft YaHei", sans-serif';
           const maxW = Math.min(140, Math.max(...visibleList.map(o => ctx.measureText(o.s.name).width)));
@@ -5314,6 +5320,10 @@
           canvas.style.cursor = 'grabbing'; return;
         }
         if (e.button !== 0) return;
+        if (AppState.compareOrigView) {
+          setStatus('当前处于「切换视图」（初始曲线只读），取消勾选或松开 \\ 键返回编辑。');
+          return;
+        }
 
         // 计算模式：计算 σ 取数
         if (AppState.mode === 'calc_sigma') {
@@ -5950,13 +5960,41 @@
 
       canvas.addEventListener('mouseleave', () => { hideCoordTooltip(); });
       canvas.addEventListener('dblclick', () => { if (AppState.mode === 'pan') { fitViewToData(); renderPlot(); } });
+      let _slashTempCompare = false;
       window.addEventListener('keydown', e => {
-        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
         if (e.code === 'Space') { AppState.spaceDown = true; canvas.style.cursor = 'grab'; }
+        if ((e.code === 'Backslash' || e.key === '\\') && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
+          if (!AppState.compareOrigView) {
+            _slashTempCompare = true;
+            AppState.compareOrigView = true;
+            renderPlot();
+          }
+        }
+        if (e.key === 'Escape' && AppState.compareOrigView && !_slashTempCompare) {
+          AppState.compareOrigView = false;
+          if (dom.chkCompareOrig) dom.chkCompareOrig.checked = false;
+          renderPlot();
+          setStatus('已切回当前处理视图。');
+        }
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
       });
-      window.addEventListener('keyup', e => { if (e.code === 'Space') { AppState.spaceDown = false; updateCanvasCursor(); } });
+      window.addEventListener('keyup', e => {
+        if (e.code === 'Space') { AppState.spaceDown = false; updateCanvasCursor(); }
+        if ((e.code === 'Backslash' || e.key === '\\') && _slashTempCompare) {
+          _slashTempCompare = false;
+          AppState.compareOrigView = Boolean(dom.chkCompareOrig && dom.chkCompareOrig.checked);
+          renderPlot();
+        }
+      });
+      window.addEventListener('blur', () => {
+        if (_slashTempCompare) {
+          _slashTempCompare = false;
+          AppState.compareOrigView = Boolean(dom.chkCompareOrig && dom.chkCompareOrig.checked);
+          renderPlot();
+        }
+      });
     }
 
     function setupPanelResizers() {
@@ -6053,7 +6091,7 @@
       ddAccount: document.getElementById('ddAccount'), btnAccountMenu: document.getElementById('btnAccountMenu'), miCloudLogin: document.getElementById('miCloudLogin'), miCloudSyncNow: document.getElementById('miCloudSyncNow'), miCloudPush: document.getElementById('miCloudPush'), miCloudPull: document.getElementById('miCloudPull'), sepCloudLogout: document.getElementById('sepCloudLogout'), miCloudLogout: document.getElementById('miCloudLogout'),
       cloudAuthModal: document.getElementById('cloudAuthModal'), cloudStatusBox: document.getElementById('cloudStatusBox'), txtGitHubToken: document.getElementById('txtGitHubToken'), cloudSyncSpinner: document.getElementById('cloudSyncSpinner'), btnCancelCloudAuth: document.getElementById('btnCancelCloudAuth'), btnConfirmCloudLogin: document.getElementById('btnConfirmCloudLogin'),
 
-      chkShowOrig: document.getElementById('chkShowOrig'), chkShowPoints: document.getElementById('chkShowPoints'), chkHighlightMod: document.getElementById('chkHighlightMod'), chkZoomXOnly: document.getElementById('chkZoomXOnly'), btnToggleAnnotations: document.getElementById('btnToggleAnnotations'), btnResetView: document.getElementById('btnResetView'),
+      chkShowOrig: document.getElementById('chkShowOrig'), chkShowPoints: document.getElementById('chkShowPoints'), chkHighlightMod: document.getElementById('chkHighlightMod'), chkZoomXOnly: document.getElementById('chkZoomXOnly'), chkCompareOrig: document.getElementById('chkCompareOrig'), btnToggleAnnotations: document.getElementById('btnToggleAnnotations'), btnResetView: document.getElementById('btnResetView'),
       dropZone: document.getElementById('dropZone'), dropOverlay: document.getElementById('dropOverlay'), canvas: document.getElementById('plotCanvas'), canvasCoordTooltip: document.getElementById('canvasCoordTooltip'), btnCanvasHelp: document.getElementById('btnCanvasHelp'), canvasSubHint: document.getElementById('canvasSubHint'),
       plotViewTabs: document.getElementById('plotViewTabs'), btnViewCurve: document.getElementById('btnViewCurve'), btnViewSplit: document.getElementById('btnViewSplit'), btnViewLod: document.getElementById('btnViewLod'), btnViewErrBar: document.getElementById('btnViewErrBar'),
       splitPlotResizer: document.getElementById('splitPlotResizer'), splitLodPane: document.getElementById('splitLodPane'), splitLodCanvas: document.getElementById('splitLodCanvas'), splitR2Badge: document.getElementById('splitR2Badge'), splitLodBadge: document.getElementById('splitLodBadge'), lodDragModeBtns: Array.from(document.querySelectorAll('[data-lod-drag-mode]')), btnSplitTogglePiecewise: document.getElementById('btnSplitTogglePiecewise'), splitLodRankBar: document.getElementById('splitLodRankBar'), splitRankSummary: document.getElementById('splitRankSummary'), splitRankGap: document.getElementById('splitRankGap'), splitRankTrack: document.getElementById('splitRankTrack'),
@@ -8036,6 +8074,13 @@
       dom.chkShowPoints.addEventListener('change', () => { AppState.showPoints = dom.chkShowPoints.checked; renderPlot(); });
       dom.chkHighlightMod.addEventListener('change', () => { AppState.highlightMod = dom.chkHighlightMod.checked; renderPlot(); });
       dom.chkZoomXOnly.addEventListener('change', () => { AppState.zoomXOnly = dom.chkZoomXOnly.checked; });
+      if (dom.chkCompareOrig) {
+        dom.chkCompareOrig.addEventListener('change', () => {
+          AppState.compareOrigView = dom.chkCompareOrig.checked;
+          renderPlot();
+          setStatus(AppState.compareOrigView ? '已切换至初始曲线视图（只读对比），取消勾选或按 Esc 恢复。' : '已切回当前处理视图。');
+        });
+      }
       if (dom.btnToggleAnnotations) {
         dom.btnToggleAnnotations.addEventListener('click', () => {
           AppState.hideAnnotations = !AppState.hideAnnotations;
