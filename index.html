@@ -447,7 +447,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.4.2</span>
+        <span class="ver">v6.4.3</span>
         <button type="button" class="sidebar-icon-btn is-open" id="btnToggleLeft" title="收起左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -1119,8 +1119,9 @@
           <label class="checkbox-row"><input type="checkbox" id="chkShowPoints" /><span>显示当前曲线所有数据点</span></label>
           <label class="checkbox-row"><input type="checkbox" id="chkHighlightMod" checked /><span>高亮已修改数据点</span></label>
           <label class="checkbox-row"><input type="checkbox" id="chkZoomXOnly" /><span>滚轮仅缩放 X 轴</span></label>
-          <div class="field-row" style="margin-top:9px;">
-            <button class="btn" id="btnResetView" style="width:100%; justify-content:center;">重置视图 / 适应窗口</button>
+          <div class="field-row" style="margin-top:9px; gap:6px;">
+            <button class="btn" id="btnToggleAnnotations" style="flex:1; justify-content:center;" title="一键隐藏/恢复视图上的峰坐标、σ取样点、参考线等所有图上标注，显现完整原曲线">隐藏标注</button>
+            <button class="btn" id="btnResetView" style="flex:1; justify-content:center;">重置视图</button>
           </div>
         </div>
       </aside>
@@ -1531,7 +1532,7 @@
       'statAllVisible', 'showPeakMarkers',
       'simCount', 'simPeakRsd', 'simShiftX', 'simPeakShape', 'simBaseNoise',
       'sigmaPickMode', 'sigmaUnit', 'lodFactor', 'lodConcUnit',
-      'showOrig', 'showPoints', 'highlightMod', 'zoomXOnly',
+      'showOrig', 'showPoints', 'highlightMod', 'zoomXOnly', 'hideAnnotations',
       'showOrigCols', 'showEditCols', 'onlyModifiedRows', 'autoSaveMinutes'
     ];
 
@@ -1656,7 +1657,7 @@
       cloudSyncBusy: false,
 
       // 视图与右侧表格状态
-      showOrig: true, showPoints: false, highlightMod: true, zoomXOnly: false,
+      showOrig: true, showPoints: false, highlightMod: true, zoomXOnly: false, hideAnnotations: false,
       plotView: 'curve',        // 'curve' | 'lod' | 'errbar' (与右侧功能标签双向联动，可扩展)
       rightTab: 'data',         // 'data' | 'stats' | 'sigma' | 'lod' | 'errbar'
       showOrigCols: true, showEditCols: true, onlyModifiedRows: false,
@@ -4854,7 +4855,7 @@
           ctx.beginPath(); ctx.moveTo(pr.x, pyT); ctx.lineTo(pr.x + pr.pw, pyT); ctx.stroke(); ctx.setLineDash([]);
         }
       }
-      if (AppState.mode === 'baseline') {
+      if (!AppState.hideAnnotations && AppState.mode === 'baseline') {
         if (AppState.blMode === 'whole') {
           AppState.blZones.forEach((z, zi) => {
             const pxL = dataToPx(z.xMin, 0, pr).x, pxR = dataToPx(z.xMax, 0, pr).x;
@@ -4873,7 +4874,7 @@
           ctx.fillText(`目标基线 Y = ${formatTick(AppState.blTargetY)}`, pr.x + 8, pyT - 3);
         }
       }
-      if (AppState.mode === 'peak_tilt' && AppState.peakTiltSelection) {
+      if (!AppState.hideAnnotations && AppState.mode === 'peak_tilt' && AppState.peakTiltSelection) {
         const ts = AppState.peakTiltSelection;
         const showSel = AppState.peakTiltScope === 'visible' || ts.seriesId === activeS.id;
         if (showSel) {
@@ -4882,7 +4883,7 @@
           ctx.strokeStyle = '#4f46e5'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 3]); ctx.strokeRect(Math.min(pxL, pxR), pr.y, Math.abs(pxR - pxL), pr.ph); ctx.setLineDash([]);
         }
       }
-      if (AppState.mode === 'peak_reshape') {
+      if (!AppState.hideAnnotations && AppState.mode === 'peak_reshape') {
         if (!Number.isNaN(AppState.globalBrushBaseY)) {
           const pyT = dataToPx(0, AppState.globalBrushBaseY, pr).y;
           ctx.strokeStyle = '#2563eb'; ctx.lineWidth = 1.4; ctx.setLineDash([6, 4]);
@@ -4898,7 +4899,7 @@
           ctx.fillText(`顶点 X = ${formatTick(AppState.globalBrushPeakX)}`, pxV + 5, pr.y + 6);
         }
       }
-      if (AppState.mode === 'stat_sim') {
+      if (!AppState.hideAnnotations && AppState.mode === 'stat_sim') {
         AppState.simZones.forEach((z, zi) => {
           const pxL = dataToPx(z.xMin, 0, pr).x, pxR = dataToPx(z.xMax, 0, pr).x;
           const l = Math.min(pxL, pxR), w = Math.abs(pxR - pxL);
@@ -4997,7 +4998,7 @@
       }
 
       // 6) 统计模式峰点标注
-      if (AppState.showPeakMarkers && AppState.peakStats.length > 0) {
+      if (!AppState.hideAnnotations && AppState.showPeakMarkers && AppState.peakStats.length > 0) {
         for (const st of AppState.peakStats) {
           const s = AppState.series[st.seriesIdx]; if (!s || !s.visible) continue;
           const pt = dataToPx(st.xVal, st.yVal, pr);
@@ -5011,7 +5012,7 @@
       }
 
       // 7) 计算 σ 模式下已提取空白点标注（紫色空心圆）
-      if (AppState.mode === 'calc_sigma' && AppState.sigmaPoints.length > 0) {
+      if (!AppState.hideAnnotations && AppState.mode === 'calc_sigma' && AppState.sigmaPoints.length > 0) {
         for (const p of AppState.sigmaPoints) {
           const pt = dataToPx(p.xVal, p.yVal, pr);
           ctx.beginPath(); ctx.arc(pt.x, pt.y, 5, 0, Math.PI * 2);
@@ -5020,7 +5021,7 @@
       }
 
       // 8) 表格点击行定位高亮 + 十字准星与悬停点
-      if (AppState.selectedTableRow >= 0 && AppState.selectedTableRow < n && activeS.visible) {
+      if (!AppState.hideAnnotations && AppState.selectedTableRow >= 0 && AppState.selectedTableRow < n && activeS.visible) {
         const sr = AppState.selectedTableRow;
         const pt = dataToPx(activeS.curX[sr], activeS.curY[sr], pr);
         ctx.save();
@@ -6052,7 +6053,7 @@
       ddAccount: document.getElementById('ddAccount'), btnAccountMenu: document.getElementById('btnAccountMenu'), miCloudLogin: document.getElementById('miCloudLogin'), miCloudSyncNow: document.getElementById('miCloudSyncNow'), miCloudPush: document.getElementById('miCloudPush'), miCloudPull: document.getElementById('miCloudPull'), sepCloudLogout: document.getElementById('sepCloudLogout'), miCloudLogout: document.getElementById('miCloudLogout'),
       cloudAuthModal: document.getElementById('cloudAuthModal'), cloudStatusBox: document.getElementById('cloudStatusBox'), txtGitHubToken: document.getElementById('txtGitHubToken'), cloudSyncSpinner: document.getElementById('cloudSyncSpinner'), btnCancelCloudAuth: document.getElementById('btnCancelCloudAuth'), btnConfirmCloudLogin: document.getElementById('btnConfirmCloudLogin'),
 
-      chkShowOrig: document.getElementById('chkShowOrig'), chkShowPoints: document.getElementById('chkShowPoints'), chkHighlightMod: document.getElementById('chkHighlightMod'), chkZoomXOnly: document.getElementById('chkZoomXOnly'), btnResetView: document.getElementById('btnResetView'),
+      chkShowOrig: document.getElementById('chkShowOrig'), chkShowPoints: document.getElementById('chkShowPoints'), chkHighlightMod: document.getElementById('chkHighlightMod'), chkZoomXOnly: document.getElementById('chkZoomXOnly'), btnToggleAnnotations: document.getElementById('btnToggleAnnotations'), btnResetView: document.getElementById('btnResetView'),
       dropZone: document.getElementById('dropZone'), dropOverlay: document.getElementById('dropOverlay'), canvas: document.getElementById('plotCanvas'), canvasCoordTooltip: document.getElementById('canvasCoordTooltip'), btnCanvasHelp: document.getElementById('btnCanvasHelp'), canvasSubHint: document.getElementById('canvasSubHint'),
       plotViewTabs: document.getElementById('plotViewTabs'), btnViewCurve: document.getElementById('btnViewCurve'), btnViewSplit: document.getElementById('btnViewSplit'), btnViewLod: document.getElementById('btnViewLod'), btnViewErrBar: document.getElementById('btnViewErrBar'),
       splitPlotResizer: document.getElementById('splitPlotResizer'), splitLodPane: document.getElementById('splitLodPane'), splitLodCanvas: document.getElementById('splitLodCanvas'), splitR2Badge: document.getElementById('splitR2Badge'), splitLodBadge: document.getElementById('splitLodBadge'), lodDragModeBtns: Array.from(document.querySelectorAll('[data-lod-drag-mode]')), btnSplitTogglePiecewise: document.getElementById('btnSplitTogglePiecewise'), splitLodRankBar: document.getElementById('splitLodRankBar'), splitRankSummary: document.getElementById('splitRankSummary'), splitRankGap: document.getElementById('splitRankGap'), splitRankTrack: document.getElementById('splitRankTrack'),
@@ -8025,10 +8026,24 @@
         copyToClipboard(txt, '已复制拟合方程与 LOD 计算结论。');
       });
 
+      function updateHideAnnotationsBtn() {
+        if (!dom.btnToggleAnnotations) return;
+        const hidden = Boolean(AppState.hideAnnotations);
+        dom.btnToggleAnnotations.textContent = hidden ? '显示标注' : '隐藏标注';
+        dom.btnToggleAnnotations.classList.toggle('btn-primary', hidden);
+      }
       dom.chkShowOrig.addEventListener('change', () => { AppState.showOrig = dom.chkShowOrig.checked; renderPlot(); });
       dom.chkShowPoints.addEventListener('change', () => { AppState.showPoints = dom.chkShowPoints.checked; renderPlot(); });
       dom.chkHighlightMod.addEventListener('change', () => { AppState.highlightMod = dom.chkHighlightMod.checked; renderPlot(); });
       dom.chkZoomXOnly.addEventListener('change', () => { AppState.zoomXOnly = dom.chkZoomXOnly.checked; });
+      if (dom.btnToggleAnnotations) {
+        dom.btnToggleAnnotations.addEventListener('click', () => {
+          AppState.hideAnnotations = !AppState.hideAnnotations;
+          updateHideAnnotationsBtn();
+          renderPlot();
+          setStatus(AppState.hideAnnotations ? '已一键隐藏图上峰坐标等标注，显现干净曲线。' : '已恢复显示图上峰坐标等标注。');
+        });
+      }
       dom.btnResetView.addEventListener('click', () => { fitViewToData(); renderPlot(); });
       if (dom.btnQuickPan) {
         dom.btnQuickPan.addEventListener('click', () => {
@@ -8446,6 +8461,10 @@
       dom.chkShowPoints.checked = Boolean(AppState.showPoints);
       dom.chkHighlightMod.checked = Boolean(AppState.highlightMod);
       dom.chkZoomXOnly.checked = Boolean(AppState.zoomXOnly);
+      if (dom.btnToggleAnnotations) {
+        dom.btnToggleAnnotations.textContent = AppState.hideAnnotations ? '显示标注' : '隐藏标注';
+        dom.btnToggleAnnotations.classList.toggle('btn-primary', Boolean(AppState.hideAnnotations));
+      }
       dom.chkShowOrigCols.checked = Boolean(AppState.showOrigCols);
       dom.chkShowEditCols.checked = Boolean(AppState.showEditCols);
       dom.chkOnlyModified.checked = Boolean(AppState.onlyModifiedRows);
@@ -8546,7 +8565,7 @@
             <div style="margin-top:6px;font-size:11.5px;color:#334155;line-height:1.65;display:flex;flex-direction:column;gap:4px;">
               <div><strong>编辑参数：</strong>抹峰(${t(AppState.interpMethod)}/参考${AppState.anchorSpan}点/噪声${onOff(AppState.keepNoise)}) · 平滑(${t(AppState.smoothMethod)}/窗${AppState.smoothWindow}/${AppState.smoothIter}次/加密${AppState.smoothDensify}×) · 平移(${t(AppState.moveScope)}/${t(AppState.localMoveOp)}/${t(AppState.moveAxis)}/羽化${AppState.moveFeather}/压幅${AppState.moveCompressScale}%) · 基线调平(${t(AppState.blScope)}/${t(AppState.blModel)}/强度${AppState.blStrength}%/${t(AppState.blProtect)}) · 笔刷(半径${AppState.brushRadius}/${t(AppState.brushKernel)})</div>
               <div><strong>统计与计算：</strong>寻峰(全可见${onOff(AppState.statAllVisible)}/标注${onOff(AppState.showPeakMarkers)}) · 仿真(${AppState.simCount}组/波动${AppState.simPeakRsd}%/ΔX${AppState.simShiftX}/峰形${AppState.simPeakShape}%/分离${AppState.simBaseNoise}%) · σ(${t(AppState.sigmaPickMode)}/单位${AppState.sigmaUnit}) · LOD(${AppState.lodFactor}σ/单位${AppState.lodConcUnit})</div>
-              <div><strong>视图与保存：</strong>自动保存(${AppState.autoSaveMinutes > 0 ? `每${AppState.autoSaveMinutes}分钟` : '关闭'}) · 原虚线(${onOff(AppState.showOrig)}) · 显示点(${onOff(AppState.showPoints)}) · 改点高亮(${onOff(AppState.highlightMod)}) · 仅缩X(${onOff(AppState.zoomXOnly)}) · 表格(原${onOff(AppState.showOrigCols)}/改${onOff(AppState.showEditCols)}/仅改行${onOff(AppState.onlyModifiedRows)})</div>
+              <div><strong>视图与保存：</strong>自动保存(${AppState.autoSaveMinutes > 0 ? `每${AppState.autoSaveMinutes}分钟` : '关闭'}) · 原虚线(${onOff(AppState.showOrig)}) · 显示点(${onOff(AppState.showPoints)}) · 改点高亮(${onOff(AppState.highlightMod)}) · 仅缩X(${onOff(AppState.zoomXOnly)}) · 隐标注(${onOff(AppState.hideAnnotations)}) · 表格(原${onOff(AppState.showOrigCols)}/改${onOff(AppState.showEditCols)}/仅改行${onOff(AppState.onlyModifiedRows)})</div>
             </div>
           </details>
         `;
