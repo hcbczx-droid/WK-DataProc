@@ -447,7 +447,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.4.5</span>
+        <span class="ver">v6.4.6</span>
         <button type="button" class="sidebar-icon-btn is-open" id="btnToggleLeft" title="收起左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -1119,8 +1119,17 @@
           <label class="checkbox-row"><input type="checkbox" id="chkShowPoints" /><span>显示当前曲线所有数据点</span></label>
           <label class="checkbox-row"><input type="checkbox" id="chkHighlightMod" checked /><span>高亮已修改数据点</span></label>
           <label class="checkbox-row"><input type="checkbox" id="chkZoomXOnly" /><span>滚轮仅缩放 X 轴</span></label>
-          <label class="checkbox-row" title="切换显示最初始导入的曲线（只读，不改动当前处理进度；也可按住键盘 \ 键瞬时预览）"><input type="checkbox" id="chkCompareOrig" /><span>切换视图</span></label>
-          <div class="field-row" style="margin-top:9px; gap:6px;">
+          <div class="field-row" style="margin-top:7px;">
+            <button class="btn" id="btnCycleView" style="width:100%; justify-content:center;" title="连续点击循环切换 4 档视角：常规 → 原图显化 → 无平行图显化 → 所有图显化">切换视图</button>
+          </div>
+          <div id="compareFadeRow" style="display:none; margin-top:6px;">
+            <div class="range-head" style="font-size:11.5px; color:var(--text-muted);">
+              <span>淡化层不透明度</span>
+              <span class="range-val" id="lblCompareFade">22%</span>
+            </div>
+            <input type="range" id="rngCompareFade" min="0" max="100" step="1" value="22" style="width:100%;" />
+          </div>
+          <div class="field-row" style="margin-top:7px; gap:6px;">
             <button class="btn" id="btnToggleAnnotations" style="flex:1; justify-content:center;" title="一键隐藏/恢复视图上的峰坐标、σ取样点、参考线等所有图上标注，显现完整原曲线">隐藏标注</button>
             <button class="btn" id="btnResetView" style="flex:1; justify-content:center;">重置视图</button>
           </div>
@@ -1533,7 +1542,7 @@
       'statAllVisible', 'showPeakMarkers',
       'simCount', 'simPeakRsd', 'simShiftX', 'simPeakShape', 'simBaseNoise',
       'sigmaPickMode', 'sigmaUnit', 'lodFactor', 'lodConcUnit',
-      'showOrig', 'showPoints', 'highlightMod', 'zoomXOnly', 'hideAnnotations',
+      'showOrig', 'showPoints', 'highlightMod', 'zoomXOnly', 'hideAnnotations', 'compareFadeOpacity',
       'showOrigCols', 'showEditCols', 'onlyModifiedRows', 'autoSaveMinutes'
     ];
 
@@ -1658,7 +1667,7 @@
       cloudSyncBusy: false,
 
       // 视图与右侧表格状态
-      showOrig: true, showPoints: false, highlightMod: true, zoomXOnly: false, hideAnnotations: false, compareOrigView: false,
+      showOrig: true, showPoints: false, highlightMod: true, zoomXOnly: false, hideAnnotations: false, compareViewMode: 'normal', compareFadeOpacity: 22,
       plotView: 'curve',        // 'curve' | 'lod' | 'errbar' (与右侧功能标签双向联动，可扩展)
       rightTab: 'data',         // 'data' | 'stats' | 'sigma' | 'lod' | 'errbar'
       showOrigCols: true, showEditCols: true, onlyModifiedRows: false,
@@ -4803,7 +4812,8 @@
       ctx.save(); ctx.beginPath(); ctx.rect(pr.x, pr.y, pr.pw, pr.ph); ctx.clip();
 
       // 1) 框选高亮
-      const isOrigCompare = Boolean(AppState.compareOrigView);
+      const viewMode = AppState.compareViewMode || 'normal';
+      const isOrigCompare = viewMode !== 'normal';
       const hideAnno = Boolean(AppState.hideAnnotations) || isOrigCompare;
       if (!isOrigCompare && AppState.dragState && ['erase', 'smooth', 'peak_select', 'peak_tilt_select', 'move_select', 'bl_zone', 'bl_region', 'global_brush', 'sim_zone', 'stat_box', 'sigma_box'].includes(AppState.dragState.type)) {
         const left = Math.min(AppState.dragState.xPxStart, AppState.dragState.xPxEnd);
@@ -4922,23 +4932,71 @@
       const selIdxSet = new Set(getSelectedSeriesIndices('active'));
       const isSimSer = s => Boolean(s && (s.isSimulated || /\[模拟_\d+\]|\[仿真_\d+\]/.test(s.name || '')));
       if (isOrigCompare) {
-        // 切换视图对比模式：调整后的图变淡垫底，最初始原图清晰高亮置顶（自动过滤模拟平行曲线）
-        AppState.series.forEach(s => {
-          if (!s.visible || isSimSer(s)) return;
-          ctx.save(); ctx.globalAlpha = 0.22;
-          ctx.strokeStyle = s.color; ctx.lineWidth = 1.4;
-          drawPolyline(ctx, s.curX, s.curY, pr); ctx.restore();
-        });
-        AppState.series.forEach((s, idx) => {
-          if (!s.visible || isSimSer(s) || idx === AppState.activeSeriesIdx) return;
-          ctx.save(); ctx.globalAlpha = 0.94;
-          ctx.strokeStyle = s.color; ctx.lineWidth = 2.0;
-          drawPolyline(ctx, s.origX, s.origY, pr); ctx.restore();
-        });
-        if (activeS.visible && !isSimSer(activeS)) {
-          ctx.save(); ctx.globalAlpha = 1.0;
-          ctx.strokeStyle = activeS.color; ctx.lineWidth = 2.6;
-          drawPolyline(ctx, activeS.origX, activeS.origY, pr); ctx.restore();
+        // 4 档叠层对比模式：背景层按用户设定不透明度淡化垫底，主显层清晰高亮置顶
+        const fadeAlpha = Math.max(0, Math.min(1, (Number(AppState.compareFadeOpacity) || 0) / 100));
+        if (viewMode === 'orig') {
+          // 档2：原图显化（改后无平行主曲线淡化垫底 + 最初始原图清晰置顶）
+          if (fadeAlpha > 0) {
+            AppState.series.forEach(s => {
+              if (!s.visible || isSimSer(s)) return;
+              ctx.save(); ctx.globalAlpha = fadeAlpha;
+              ctx.strokeStyle = s.color; ctx.lineWidth = 1.4;
+              drawPolyline(ctx, s.curX, s.curY, pr); ctx.restore();
+            });
+          }
+          AppState.series.forEach((s, idx) => {
+            if (!s.visible || isSimSer(s) || idx === AppState.activeSeriesIdx) return;
+            ctx.save(); ctx.globalAlpha = 0.94;
+            ctx.strokeStyle = s.color; ctx.lineWidth = 2.0;
+            drawPolyline(ctx, s.origX, s.origY, pr); ctx.restore();
+          });
+          if (activeS.visible && !isSimSer(activeS)) {
+            ctx.save(); ctx.globalAlpha = 1.0;
+            ctx.strokeStyle = activeS.color; ctx.lineWidth = 2.6;
+            drawPolyline(ctx, activeS.origX, activeS.origY, pr); ctx.restore();
+          }
+        } else if (viewMode === 'no_sim') {
+          // 档3：无平行图显化（最初始原图淡化垫底 + 调整后主曲线无平行清晰置顶）
+          if (fadeAlpha > 0) {
+            AppState.series.forEach(s => {
+              if (!s.visible || isSimSer(s)) return;
+              ctx.save(); ctx.globalAlpha = fadeAlpha;
+              ctx.strokeStyle = s.color; ctx.lineWidth = 1.4;
+              drawPolyline(ctx, s.origX, s.origY, pr); ctx.restore();
+            });
+          }
+          AppState.series.forEach((s, idx) => {
+            if (!s.visible || isSimSer(s) || idx === AppState.activeSeriesIdx) return;
+            ctx.save(); ctx.globalAlpha = 0.94;
+            ctx.strokeStyle = s.color; ctx.lineWidth = 2.0;
+            drawPolyline(ctx, s.curX, s.curY, pr); ctx.restore();
+          });
+          if (activeS.visible && !isSimSer(activeS)) {
+            ctx.save(); ctx.globalAlpha = 1.0;
+            ctx.strokeStyle = activeS.color; ctx.lineWidth = 2.6;
+            drawPolyline(ctx, activeS.curX, activeS.curY, pr); ctx.restore();
+          }
+        } else {
+          // 档4：所有图显化（最初始原图淡化垫底 + 当前所有可见曲线含平行清晰置顶）
+          if (fadeAlpha > 0) {
+            AppState.series.forEach(s => {
+              if (!s.visible || isSimSer(s)) return;
+              ctx.save(); ctx.globalAlpha = fadeAlpha;
+              ctx.strokeStyle = s.color; ctx.lineWidth = 1.4;
+              drawPolyline(ctx, s.origX, s.origY, pr); ctx.restore();
+            });
+          }
+          AppState.series.forEach((s, idx) => {
+            if (!s.visible || idx === AppState.activeSeriesIdx) return;
+            ctx.save(); ctx.globalAlpha = 0.92;
+            ctx.strokeStyle = s.color; ctx.lineWidth = 1.9;
+            drawPolyline(ctx, s.curX, s.curY, pr); ctx.restore();
+          });
+          if (activeS.visible) {
+            ctx.save(); ctx.globalAlpha = 1.0;
+            ctx.strokeStyle = activeS.color; ctx.lineWidth = 2.4;
+            drawPolyline(ctx, activeS.curX, activeS.curY, pr); ctx.restore();
+          }
         }
       } else {
         AppState.series.forEach((s, idx) => {
@@ -5073,7 +5131,8 @@
       // 9) 右上角图例
       AppState.legendHitBoxes = [];
       if (AppState.series.length > 1) {
-        const visibleList = AppState.series.map((s, idx) => ({ s, idx })).filter(o => o.s.visible && !(isOrigCompare && isSimSer(o.s)));
+        const hideSimInLegend = viewMode === 'orig' || viewMode === 'no_sim';
+        const visibleList = AppState.series.map((s, idx) => ({ s, idx })).filter(o => o.s.visible && !(hideSimInLegend && isSimSer(o.s)));
         if (visibleList.length > 0 && visibleList.length <= 16) {
           ctx.font = '11.5px "Microsoft YaHei", sans-serif';
           const maxW = Math.min(140, Math.max(...visibleList.map(o => ctx.measureText(o.s.name).width)));
@@ -5341,8 +5400,8 @@
           canvas.style.cursor = 'grabbing'; return;
         }
         if (e.button !== 0) return;
-        if (AppState.compareOrigView) {
-          setStatus('当前处于「切换视图」（初始曲线只读），取消勾选或松开 \\ 键返回编辑。');
+        if (AppState.compareViewMode && AppState.compareViewMode !== 'normal') {
+          setStatus('当前处于叠层对比视角（只读），连续点击「切换视图」回到常规模式即可编辑。');
           return;
         }
 
@@ -5981,24 +6040,40 @@
 
       canvas.addEventListener('mouseleave', () => { hideCoordTooltip(); });
       canvas.addEventListener('dblclick', () => { if (AppState.mode === 'pan') { fitViewToData(); renderPlot(); } });
-      let _slashTempCompare = false;
       let _savedViewBeforeCompare = null;
-      function applyCompareOrigViewState(enable) {
-        const next = Boolean(enable);
-        if (next === Boolean(AppState.compareOrigView)) return;
-        AppState.compareOrigView = next;
-        if (next) {
+      const VIEW_MODE_ORDER = ['normal', 'orig', 'no_sim', 'all'];
+      const VIEW_MODE_META = {
+        normal: { btn: '切换视图', tip: '已切回常规模式（可编辑）。' },
+        orig: { btn: '切换视图 · 原图', tip: '已切换至【原图显化】：最初始原图清晰置顶，调整后主曲线淡化垫底。' },
+        no_sim: { btn: '切换视图 · 无平行', tip: '已切换至【无平行图显化】：调整后主曲线清晰置顶，原图淡化垫底（已隐藏平行样）。' },
+        all: { btn: '切换视图 · 全部', tip: '已切换至【所有图显化】：调整后全部曲线（含平行样）清晰置顶，原图淡化垫底。' }
+      };
+      function updateCompareViewUI() {
+        const mode = VIEW_MODE_META[AppState.compareViewMode] ? AppState.compareViewMode : 'normal';
+        const isComp = mode !== 'normal';
+        if (dom.btnCycleView) {
+          dom.btnCycleView.textContent = VIEW_MODE_META[mode].btn;
+          dom.btnCycleView.classList.toggle('btn-primary', isComp);
+        }
+        if (dom.compareFadeRow) dom.compareFadeRow.style.display = isComp ? '' : 'none';
+        if (dom.rngCompareFade) dom.rngCompareFade.value = String(AppState.compareFadeOpacity);
+        if (dom.lblCompareFade) dom.lblCompareFade.textContent = `${AppState.compareFadeOpacity}%`;
+      }
+      function setCompareViewMode(nextMode) {
+        const prev = AppState.compareViewMode || 'normal';
+        const next = VIEW_MODE_META[nextMode] ? nextMode : 'normal';
+        if (prev === next) return;
+        AppState.compareViewMode = next;
+        if (prev === 'normal' && next !== 'normal') {
           _savedViewBeforeCompare = { ...AppState.view };
-          // 若当前视野装不下初始原图，自动扩展至同时完整包住原图与调整后曲线的联合范围
           let xMin = Infinity, xMax = -Infinity, yMin = Infinity, yMax = -Infinity;
           for (const s of AppState.series) {
-            if (!s.visible || s.isSimulated || /\[模拟_\d+\]|\[仿真_\d+\]/.test(s.name || '')) continue;
-            for (const arr of [s.origX, s.curX]) {
-              for (let i = 0; i < arr.length; i++) { const v = arr[i]; if (Number.isFinite(v)) { if (v < xMin) xMin = v; if (v > xMax) xMax = v; } }
-            }
-            for (const arr of [s.origY, s.curY]) {
-              for (let i = 0; i < arr.length; i++) { const v = arr[i]; if (Number.isFinite(v)) { if (v < yMin) yMin = v; if (v > yMax) yMax = v; } }
-            }
+            if (!s.visible) continue;
+            const sim = Boolean(s.isSimulated || /\[模拟_\d+\]|\[仿真_\d+\]/.test(s.name || ''));
+            const xArrs = sim ? [s.curX] : [s.origX, s.curX];
+            const yArrs = sim ? [s.curY] : [s.origY, s.curY];
+            for (const arr of xArrs) for (let i = 0; i < arr.length; i++) { const v = arr[i]; if (Number.isFinite(v)) { if (v < xMin) xMin = v; if (v > xMax) xMax = v; } }
+            for (const arr of yArrs) for (let i = 0; i < arr.length; i++) { const v = arr[i]; if (Number.isFinite(v)) { if (v < yMin) yMin = v; if (v > yMax) yMax = v; } }
           }
           if (Number.isFinite(xMin) && Number.isFinite(yMin)) {
             const xPad = (xMax - xMin || 1) * 0.04, yPad = (yMax - yMin || 1) * 0.08;
@@ -6012,42 +6087,28 @@
               };
             }
           }
-        } else if (_savedViewBeforeCompare) {
+        } else if (next === 'normal' && _savedViewBeforeCompare) {
           AppState.view = { ..._savedViewBeforeCompare };
           _savedViewBeforeCompare = null;
         }
+        updateCompareViewUI();
         renderPlot();
+        setStatus(VIEW_MODE_META[next].tip);
       }
-      window.applyCompareOrigViewState = applyCompareOrigViewState;
+      window.cycleCompareViewMode = () => {
+        const curIdx = VIEW_MODE_ORDER.indexOf(AppState.compareViewMode || 'normal');
+        const nextMode = VIEW_MODE_ORDER[(curIdx + 1) % VIEW_MODE_ORDER.length];
+        setCompareViewMode(nextMode);
+      };
+      window.updateCompareViewUI = updateCompareViewUI;
       window.addEventListener('keydown', e => {
         if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
         if (e.code === 'Space') { AppState.spaceDown = true; canvas.style.cursor = 'grab'; }
-        if ((e.code === 'Backslash' || e.key === '\\') && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
-          if (!AppState.compareOrigView) {
-            _slashTempCompare = true;
-            applyCompareOrigViewState(true);
-          }
-        }
-        if (e.key === 'Escape' && AppState.compareOrigView && !_slashTempCompare) {
-          if (dom.chkCompareOrig) dom.chkCompareOrig.checked = false;
-          applyCompareOrigViewState(false);
-          setStatus('已切回当前处理视图。');
-        }
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
       });
       window.addEventListener('keyup', e => {
         if (e.code === 'Space') { AppState.spaceDown = false; updateCanvasCursor(); }
-        if ((e.code === 'Backslash' || e.key === '\\') && _slashTempCompare) {
-          _slashTempCompare = false;
-          applyCompareOrigViewState(Boolean(dom.chkCompareOrig && dom.chkCompareOrig.checked));
-        }
-      });
-      window.addEventListener('blur', () => {
-        if (_slashTempCompare) {
-          _slashTempCompare = false;
-          applyCompareOrigViewState(Boolean(dom.chkCompareOrig && dom.chkCompareOrig.checked));
-        }
       });
     }
 
@@ -6145,7 +6206,7 @@
       ddAccount: document.getElementById('ddAccount'), btnAccountMenu: document.getElementById('btnAccountMenu'), miCloudLogin: document.getElementById('miCloudLogin'), miCloudSyncNow: document.getElementById('miCloudSyncNow'), miCloudPush: document.getElementById('miCloudPush'), miCloudPull: document.getElementById('miCloudPull'), sepCloudLogout: document.getElementById('sepCloudLogout'), miCloudLogout: document.getElementById('miCloudLogout'),
       cloudAuthModal: document.getElementById('cloudAuthModal'), cloudStatusBox: document.getElementById('cloudStatusBox'), txtGitHubToken: document.getElementById('txtGitHubToken'), cloudSyncSpinner: document.getElementById('cloudSyncSpinner'), btnCancelCloudAuth: document.getElementById('btnCancelCloudAuth'), btnConfirmCloudLogin: document.getElementById('btnConfirmCloudLogin'),
 
-      chkShowOrig: document.getElementById('chkShowOrig'), chkShowPoints: document.getElementById('chkShowPoints'), chkHighlightMod: document.getElementById('chkHighlightMod'), chkZoomXOnly: document.getElementById('chkZoomXOnly'), chkCompareOrig: document.getElementById('chkCompareOrig'), btnToggleAnnotations: document.getElementById('btnToggleAnnotations'), btnResetView: document.getElementById('btnResetView'),
+      chkShowOrig: document.getElementById('chkShowOrig'), chkShowPoints: document.getElementById('chkShowPoints'), chkHighlightMod: document.getElementById('chkHighlightMod'), chkZoomXOnly: document.getElementById('chkZoomXOnly'), btnCycleView: document.getElementById('btnCycleView'), compareFadeRow: document.getElementById('compareFadeRow'), rngCompareFade: document.getElementById('rngCompareFade'), lblCompareFade: document.getElementById('lblCompareFade'), btnToggleAnnotations: document.getElementById('btnToggleAnnotations'), btnResetView: document.getElementById('btnResetView'),
       dropZone: document.getElementById('dropZone'), dropOverlay: document.getElementById('dropOverlay'), canvas: document.getElementById('plotCanvas'), canvasCoordTooltip: document.getElementById('canvasCoordTooltip'), btnCanvasHelp: document.getElementById('btnCanvasHelp'), canvasSubHint: document.getElementById('canvasSubHint'),
       plotViewTabs: document.getElementById('plotViewTabs'), btnViewCurve: document.getElementById('btnViewCurve'), btnViewSplit: document.getElementById('btnViewSplit'), btnViewLod: document.getElementById('btnViewLod'), btnViewErrBar: document.getElementById('btnViewErrBar'),
       splitPlotResizer: document.getElementById('splitPlotResizer'), splitLodPane: document.getElementById('splitLodPane'), splitLodCanvas: document.getElementById('splitLodCanvas'), splitR2Badge: document.getElementById('splitR2Badge'), splitLodBadge: document.getElementById('splitLodBadge'), lodDragModeBtns: Array.from(document.querySelectorAll('[data-lod-drag-mode]')), btnSplitTogglePiecewise: document.getElementById('btnSplitTogglePiecewise'), splitLodRankBar: document.getElementById('splitLodRankBar'), splitRankSummary: document.getElementById('splitRankSummary'), splitRankGap: document.getElementById('splitRankGap'), splitRankTrack: document.getElementById('splitRankTrack'),
@@ -8128,11 +8189,16 @@
       dom.chkShowPoints.addEventListener('change', () => { AppState.showPoints = dom.chkShowPoints.checked; renderPlot(); });
       dom.chkHighlightMod.addEventListener('change', () => { AppState.highlightMod = dom.chkHighlightMod.checked; renderPlot(); });
       dom.chkZoomXOnly.addEventListener('change', () => { AppState.zoomXOnly = dom.chkZoomXOnly.checked; });
-      if (dom.chkCompareOrig) {
-        dom.chkCompareOrig.addEventListener('change', () => {
-          if (window.applyCompareOrigViewState) window.applyCompareOrigViewState(dom.chkCompareOrig.checked);
-          else { AppState.compareOrigView = dom.chkCompareOrig.checked; renderPlot(); }
-          setStatus(AppState.compareOrigView ? '已切换对比视图：原图清晰置顶，调整后曲线淡化垫底（取消勾选或按 Esc 恢复）。' : '已切回当前处理视图。');
+      if (dom.btnCycleView) {
+        dom.btnCycleView.addEventListener('click', () => {
+          if (window.cycleCompareViewMode) window.cycleCompareViewMode();
+        });
+      }
+      if (dom.rngCompareFade) {
+        dom.rngCompareFade.addEventListener('input', () => {
+          AppState.compareFadeOpacity = Number(dom.rngCompareFade.value);
+          if (dom.lblCompareFade) dom.lblCompareFade.textContent = `${AppState.compareFadeOpacity}%`;
+          renderPlot();
         });
       }
       if (dom.btnToggleAnnotations) {
@@ -8564,6 +8630,7 @@
         dom.btnToggleAnnotations.textContent = AppState.hideAnnotations ? '显示标注' : '隐藏标注';
         dom.btnToggleAnnotations.classList.toggle('btn-primary', Boolean(AppState.hideAnnotations));
       }
+      if (window.updateCompareViewUI) window.updateCompareViewUI();
       dom.chkShowOrigCols.checked = Boolean(AppState.showOrigCols);
       dom.chkShowEditCols.checked = Boolean(AppState.showEditCols);
       dom.chkOnlyModified.checked = Boolean(AppState.onlyModifiedRows);
