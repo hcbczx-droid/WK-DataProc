@@ -447,7 +447,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.5.0</span>
+        <span class="ver">v6.5.1</span>
         <button type="button" class="sidebar-icon-btn is-open" id="btnToggleLeft" title="收起左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -4383,8 +4383,9 @@
           }
         }
 
-        // 1b) 峰高幅值波动
-        const ampFactor = clamp(randn(), -2.2, 2.2) * (Math.max(0, peakRsdPct) / 100);
+        // 1b) 峰高幅值波动（优先使用外部解耦槽位 ampUnit，保证同组高低分布并围绕原峰居中）
+        const ampUnit = Number.isFinite(opts?.ampUnit) ? clamp(opts.ampUnit + clamp(randn(), -1, 1) * 0.06, -2.2, 2.2) : clamp(randn(), -2.2, 2.2);
+        const ampFactor = ampUnit * (Math.max(0, peakRsdPct) / 100);
         const edge = Math.min(4, Math.max(1, Math.floor(len * 0.15)));
         for (let k = 0; k < len; k++) {
           const i = idxStart + k;
@@ -4394,7 +4395,7 @@
           outY[i] = base + warpedRel[k] * (1 + ampFactor * env);
         }
         if (shiftXMax > 0) {
-          const shiftX = (Math.random() * 2 - 1) * shiftXMax;
+          const shiftX = (Number.isFinite(opts?.shiftUnit) ? clamp(opts.shiftUnit, -1, 1) : (Math.random() * 2 - 1)) * shiftXMax;
           if (Math.abs(shiftX) > 1e-15) outY = computeLocalPeakShift(outX, outY, idxStart, idxEnd, shiftX, 'linear');
         }
       }
@@ -4945,7 +4946,7 @@
           ctx.beginPath(); ctx.moveTo(pr.x, pyT); ctx.lineTo(pr.x + pr.pw, pyT); ctx.stroke(); ctx.setLineDash([]);
         }
       }
-      if (!hideAnno && AppState.mode === 'baseline') {
+      if (!isOrigCompare && AppState.mode === 'baseline') {
         if (AppState.blMode === 'whole') {
           AppState.blZones.forEach((z, zi) => {
             const pxL = dataToPx(z.xMin, 0, pr).x, pxR = dataToPx(z.xMax, 0, pr).x;
@@ -4964,7 +4965,7 @@
           ctx.fillText(`目标基线 Y = ${formatTick(AppState.blTargetY)}`, pr.x + 8, pyT - 3);
         }
       }
-      if (!hideAnno && AppState.mode === 'peak_tilt' && AppState.peakTiltSelection) {
+      if (!isOrigCompare && AppState.mode === 'peak_tilt' && AppState.peakTiltSelection) {
         const ts = AppState.peakTiltSelection;
         const showSel = AppState.peakTiltScope === 'visible' || ts.seriesId === activeS.id;
         if (showSel) {
@@ -4973,7 +4974,7 @@
           ctx.strokeStyle = '#4f46e5'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 3]); ctx.strokeRect(Math.min(pxL, pxR), pr.y, Math.abs(pxR - pxL), pr.ph); ctx.setLineDash([]);
         }
       }
-      if (!hideAnno && AppState.mode === 'peak_sym' && AppState.peakSymSelection) {
+      if (!isOrigCompare && AppState.mode === 'peak_sym' && AppState.peakSymSelection) {
         const ss = AppState.peakSymSelection;
         const showSel = AppState.peakSymScope === 'visible' || ss.seriesId === activeS.id;
         if (showSel) {
@@ -4982,7 +4983,7 @@
           ctx.strokeStyle = '#0284c7'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 3]); ctx.strokeRect(Math.min(pxL, pxR), pr.y, Math.abs(pxR - pxL), pr.ph); ctx.setLineDash([]);
         }
       }
-      if (!hideAnno && AppState.mode === 'peak_reshape') {
+      if (!isOrigCompare && AppState.mode === 'peak_reshape') {
         if (!Number.isNaN(AppState.globalBrushBaseY)) {
           const pyT = dataToPx(0, AppState.globalBrushBaseY, pr).y;
           ctx.strokeStyle = '#2563eb'; ctx.lineWidth = 1.4; ctx.setLineDash([6, 4]);
@@ -4998,12 +4999,13 @@
           ctx.fillText(`顶点 X = ${formatTick(AppState.globalBrushPeakX)}`, pxV + 5, pr.y + 6);
         }
       }
-      if (!hideAnno && AppState.mode === 'stat_sim') {
+      // 工作区框（微扰区/保护区/选区）属于操作必需辅助，不受「隐藏标注」影响，仅在叠层对比视角下隐藏
+      if (!isOrigCompare && AppState.mode === 'stat_sim') {
         AppState.simZones.forEach((z, zi) => {
           const pxL = dataToPx(z.xMin, 0, pr).x, pxR = dataToPx(z.xMax, 0, pr).x;
           const l = Math.min(pxL, pxR), w = Math.abs(pxR - pxL);
-          ctx.fillStyle = 'rgba(13,148,136,0.12)'; ctx.fillRect(l, pr.y, w, pr.ph);
-          ctx.strokeStyle = '#0d9488'; ctx.lineWidth = 1.3; ctx.setLineDash([4, 3]); ctx.strokeRect(l, pr.y, w, pr.ph); ctx.setLineDash([]);
+          ctx.fillStyle = 'rgba(13,148,136,0.16)'; ctx.fillRect(l, pr.y, w, pr.ph);
+          ctx.strokeStyle = '#0d9488'; ctx.lineWidth = 1.4; ctx.setLineDash([4, 3]); ctx.strokeRect(l, pr.y, w, pr.ph); ctx.setLineDash([]);
           ctx.font = '600 10.5px "Microsoft YaHei", sans-serif'; ctx.fillStyle = '#0f766e'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
           ctx.fillText(`微扰区${zi + 1}`, l + w / 2, pr.y + 4);
         });
@@ -7872,6 +7874,45 @@
         spans.sort((a, b) => a - b);
         return spans[Math.floor(spans.length / 2)];
       };
+      /** 峰位微漂 × 峰强波动解耦抽样：
+       *  - 峰强采用分层互斥槽位（同组有高有低、围绕原峰居中，均值不跑偏）；
+       *  - 峰位禁止全部同向大幅漂移，且各条间距不过小；
+       *  - 把基准曲线视为 (0,0) 一员，在多组候选中选「峰位-峰强」秩相关最弱的一组，打断「左高-中-右低」阶梯感。 */
+      const makeDecorrelatedShiftAmp = (count, hasShift) => {
+        const AMP_MAX = 1.7;
+        if (count <= 0) return { shifts: [], amps: [] };
+        const ampsBase = makeStratifiedValues(count, AMP_MAX);
+        if (!hasShift) return { shifts: new Array(count).fill(0), amps: ampsBase };
+        const rankOf = arr => {
+          const idx = arr.map((v, i) => i).sort((a, b) => arr[a] - arr[b]);
+          const r = new Array(arr.length);
+          idx.forEach((id, k) => { r[id] = k; });
+          return r;
+        };
+        const spearman = (a, b) => {
+          const m = a.length; if (m < 3) return 0;
+          const ra = rankOf(a), rb = rankOf(b);
+          let d2 = 0; for (let i = 0; i < m; i++) d2 += (ra[i] - rb[i]) ** 2;
+          return 1 - (6 * d2) / (m * (m * m - 1));
+        };
+        let best = null;
+        for (let trial = 0; trial < 80; trial++) {
+          const shifts = Array.from({ length: count }, () => (Math.random() * 2 - 1));
+          const amps = makeStratifiedValues(count, AMP_MAX);
+          const strong = shifts.filter(v => Math.abs(v) > 0.3);
+          const allSameStrong = count >= 2 && strong.length === count && (strong.every(v => v > 0) || strong.every(v => v < 0));
+          const sorted = [...shifts].sort((a, b) => a - b);
+          let minGap = Infinity; for (let i = 1; i < sorted.length; i++) minGap = Math.min(minGap, sorted[i] - sorted[i - 1]);
+          const meanAbs = shifts.reduce((s, v) => s + Math.abs(v), 0) / count;
+          const rho = Math.abs(spearman([0, ...shifts], [0, ...amps]));
+          const score = rho
+            + (allSameStrong ? 2 : 0)
+            + (count >= 2 && minGap < 0.5 / count ? 0.6 : 0)
+            + (meanAbs < 0.25 ? 0.5 : 0);
+          if (!best || score < best.score) best = { score, shifts, amps };
+        }
+        return { shifts: best.shifts, amps: best.amps };
+      };
       dom.numSimPeakRsd.addEventListener('change', () => { AppState.simPeakRsd = parseSimPeakRsd(); dom.numSimPeakRsd.value = String(AppState.simPeakRsd); });
       dom.numSimShiftX.addEventListener('change', () => { AppState.simShiftX = Math.max(0, Number(dom.numSimShiftX.value) || 0); });
       dom.numSimFwhmSpread.addEventListener('change', () => { AppState.simFwhmSpread = parseSimFwhmSpread(); dom.numSimFwhmSpread.value = String(AppState.simFwhmSpread); });
@@ -7896,8 +7937,9 @@
           const slots = makeShuffledSlots(cnt);
           const fwhmDeltas = makeStratifiedValues(cnt, fwhmSpread);
           const skewDeltas = makeStratifiedValues(cnt, skewSpread);
+          const sa = makeDecorrelatedShiftAmp(cnt, shiftX > 0);
           for (let k = 1; k <= cnt; k++) {
-            const gen = generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseSep, { fwhmDeltaPct: fwhmDeltas[k - 1], skewDeltaPct: skewDeltas[k - 1], slotIndex: slots[k - 1], slotCount: cnt, refSpan });
+            const gen = generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseSep, { fwhmDeltaPct: fwhmDeltas[k - 1], skewDeltaPct: skewDeltas[k - 1], shiftUnit: sa.shifts[k - 1], ampUnit: sa.amps[k - 1], slotIndex: slots[k - 1], slotCount: cnt, refSpan });
             const simIdx = existingForBase + k;
             AppState.series.push({
               id: `sim_${Date.now()}_${totalAdded}_${Math.random().toString(36).slice(2, 6)}`,
@@ -7972,8 +8014,9 @@
             const slots = makeShuffledSlots(matched.length);
             const fwhmDeltas = makeStratifiedValues(matched.length, fwhmSpread);
             const skewDeltas = makeStratifiedValues(matched.length, skewSpread);
+            const sa = makeDecorrelatedShiftAmp(matched.length, shiftX > 0);
             matched.forEach((idx, j) => {
-              const gen = generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseSep, { fwhmDeltaPct: fwhmDeltas[j], skewDeltaPct: skewDeltas[j], slotIndex: slots[j], slotCount: matched.length, refSpan });
+              const gen = generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseSep, { fwhmDeltaPct: fwhmDeltas[j], skewDeltaPct: skewDeltas[j], shiftUnit: sa.shifts[j], ampUnit: sa.amps[j], slotIndex: slots[j], slotCount: matched.length, refSpan });
               AppState.series[idx].curX = gen.curX; AppState.series[idx].curY = gen.curY; AppState.series[idx].simBaseId = baseS.id;
               updatedCnt++;
             });
@@ -7981,8 +8024,9 @@
             const slots = makeShuffledSlots(cnt);
             const fwhmDeltas = makeStratifiedValues(cnt, fwhmSpread);
             const skewDeltas = makeStratifiedValues(cnt, skewSpread);
+            const sa = makeDecorrelatedShiftAmp(cnt, shiftX > 0);
             for (let k = 1; k <= cnt; k++) {
-              const gen = generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseSep, { fwhmDeltaPct: fwhmDeltas[k - 1], skewDeltaPct: skewDeltas[k - 1], slotIndex: slots[k - 1], slotCount: cnt, refSpan });
+              const gen = generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseSep, { fwhmDeltaPct: fwhmDeltas[k - 1], skewDeltaPct: skewDeltas[k - 1], shiftUnit: sa.shifts[k - 1], ampUnit: sa.amps[k - 1], slotIndex: slots[k - 1], slotCount: cnt, refSpan });
               AppState.series.push({
                 id: `sim_${Date.now()}_${createdCnt}_${Math.random().toString(36).slice(2, 6)}`,
                 name: `${baseS.name}[模拟_${k}]`,
