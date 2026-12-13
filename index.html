@@ -447,7 +447,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.5.3</span>
+        <span class="ver">v6.5.4</span>
         <button type="button" class="sidebar-icon-btn is-open" id="btnToggleLeft" title="收起左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -720,7 +720,7 @@
           </div>
           <div class="range-wrap">
             <div class="range-header"><span>实测微起伏（光滑 ← 0 → 实测感）</span><strong id="lblPeakSymRipple">0%</strong></div>
-            <input type="range" id="rngPeakSymRipple" min="0" max="100" step="2" value="0" disabled />
+            <input type="range" id="rngPeakSymRipple" min="0" max="200" step="2" value="0" disabled />
           </div>
           <label class="checkbox-row" style="margin-top:6px;" title="多条曲线批量调整时，按曲线顺序自动叠加轻微峰宽/拖尾梯度差（±6%），打破完全一致的套娃感">
             <input type="checkbox" id="chkPeakSymGrad" /><span>多曲线自动梯度微差</span>
@@ -4269,7 +4269,7 @@
       if (len < 4) return outY;
       const w = Math.max(0.5, Math.min(2.0, (Number(fwhmPct) || 100) / 100));
       const sk = Math.max(-0.6, Math.min(0.6, (Number(skewPct) || 0) / 100));
-      const rp = Math.max(0, Math.min(1, (Number(ripplePct) || 0) / 100));
+      const rp = Math.max(0, Math.min(2.0, (Number(ripplePct) || 0) / 100));
       if (Math.abs(w - 1) < 1e-4 && Math.abs(sk) < 1e-4 && rp < 1e-4) return outY;
 
       const x0 = xArr[idxStart], x1 = xArr[idxEnd];
@@ -4334,6 +4334,17 @@
           + (-2 * s3 + 3 * s2) * rel[hi] + (s3 - s2) * h * mSlope[hi];
       };
 
+      // 预备实测微起伏伪随机参数（同时作用于横向坡度微顿挫与纵向微起伏，确保陡峭下降沿与平缓上升沿同等自然生效）
+      const seed = Number.isFinite(rippleSeed) ? rippleSeed : 1;
+      const prng = s => {
+        const v = Math.sin(s * 12.9898 + 78.233) * 43758.5453;
+        return v - Math.floor(v);
+      };
+      const phL1 = prng(seed + 1.1) * Math.PI * 2, phL2 = prng(seed + 2.3) * Math.PI * 2, phL3 = prng(seed + 3.7) * Math.PI * 2;
+      const phR1 = prng(seed + 4.9) * Math.PI * 2, phR2 = prng(seed + 6.1) * Math.PI * 2, phR3 = prng(seed + 7.4) * Math.PI * 2;
+      const fL1 = 1.6 + prng(seed + 8.2) * 0.7, fL2 = 3.1 + prng(seed + 9.5) * 1.1, fL3 = 5.2 + prng(seed + 10.8) * 1.5;
+      const fR1 = 1.7 + prng(seed + 11.4) * 0.7, fR2 = 3.3 + prng(seed + 12.6) * 1.1, fR3 = 5.4 + prng(seed + 13.9) * 1.5;
+
       for (let k = 1; k < len - 1; k++) {
         const i = idxStart + k;
         if (Number.isNaN(yArr[i])) continue;
@@ -4341,33 +4352,34 @@
         let xSrc = x;
         if (x < xPeak) {
           const d = Math.max(0, Math.min(1, (xPeak - x) / spanL));
-          xSrc = xPeak - spanL * mobius(d, kL);
+          let dm = mobius(d, kL);
+          if (rp > 1e-4) {
+            const env = Math.pow(Math.sin(Math.PI * d), 1.25);
+            const wX = 0.55 * Math.sin(Math.PI * fL1 * d + phL1) + 0.30 * Math.sin(Math.PI * fL2 * d + phL2) + 0.15 * Math.sin(Math.PI * fL3 * d + phL3);
+            dm = Math.max(0, Math.min(1, dm + 0.022 * rp * wX * env));
+          }
+          xSrc = xPeak - spanL * dm;
         } else if (x > xPeak) {
           const d = Math.max(0, Math.min(1, (x - xPeak) / spanR));
-          xSrc = xPeak + spanR * mobius(d, kR);
+          let dm = mobius(d, kR);
+          if (rp > 1e-4) {
+            const env = Math.pow(Math.sin(Math.PI * d), 1.25);
+            const wX = 0.55 * Math.sin(Math.PI * fR1 * d + phR1) + 0.30 * Math.sin(Math.PI * fR2 * d + phR2) + 0.15 * Math.sin(Math.PI * fR3 * d + phR3);
+            dm = Math.max(0, Math.min(1, dm + 0.022 * rp * wX * env));
+          }
+          xSrc = xPeak + spanR * dm;
         }
         const base = y0 + (y1 - y0) * tGrid[k];
         outY[i] = base + sampleRelAtX(xSrc);
       }
 
-      // 实测微起伏：在上升沿/下降沿峰腰叠加确定性低频斜率微起伏 + 轻微采样离散折角感（峰顶与两端包络严格为 0）
+      // 实测微起伏纵向叠加 + 轻度离散折角感（峰顶与两端包络严格为 0，陡坡与缓坡均清晰自然）
       if (rp > 1e-4) {
-        const seed = Number.isFinite(rippleSeed) ? rippleSeed : 1;
-        const prng = s => {
-          const v = Math.sin(s * 12.9898 + 78.233) * 43758.5453;
-          return v - Math.floor(v);
-        };
-        const phL1 = prng(seed + 1.1) * Math.PI * 2, phL2 = prng(seed + 2.3) * Math.PI * 2, phL3 = prng(seed + 3.7) * Math.PI * 2;
-        const phR1 = prng(seed + 4.9) * Math.PI * 2, phR2 = prng(seed + 6.1) * Math.PI * 2, phR3 = prng(seed + 7.4) * Math.PI * 2;
-        const fL1 = 1.6 + prng(seed + 8.2) * 0.7, fL2 = 3.1 + prng(seed + 9.5) * 1.1, fL3 = 5.2 + prng(seed + 10.8) * 1.5;
-        const fR1 = 1.7 + prng(seed + 11.4) * 0.7, fR2 = 3.3 + prng(seed + 12.6) * 1.1, fR3 = 5.4 + prng(seed + 13.9) * 1.5;
-
         const warpedY = new Float64Array(len);
         for (let k = 0; k < len; k++) warpedY[k] = outY[idxStart + k];
 
-        // 轻微离散步长折线混合（还原工作站离散采样在拐弯处的微妙折角）
-        const chordStep = Math.max(2, Math.min(6, Math.round(len / 13)));
-        const polyMix = 0.32 * rp;
+        const chordStep = Math.max(2, Math.min(5, Math.round(len / 14)));
+        const polyMix = Math.min(0.65, 0.28 * rp);
         for (let k = 1; k < len - 1; k++) {
           if (k === kPeak) continue;
           const i = idxStart + k;
@@ -4377,20 +4389,21 @@
           const d = isLeft
             ? Math.max(0, Math.min(1, (xPeak - x) / spanL))
             : Math.max(0, Math.min(1, (x - xPeak) / spanR));
-          // 包络在峰顶(d=0)和边界(d=1)严格归零，仅作用于上升/下降峰腰
-          const env = Math.pow(Math.sin(Math.PI * d), 1.35);
+          const env = Math.pow(Math.sin(Math.PI * d), 1.25);
           if (env < 1e-5) continue;
 
           const base = y0 + (y1 - y0) * tGrid[k];
           const relCur = warpedY[k] - base;
+          const normH = Math.max(0, Math.min(1, Math.abs(relCur) / peakAbs));
+          // 混合幅值尺度：避免陡峭下降沿因 relCur 衰减过快而失去微起伏感
+          const effAmp = (0.5 * Math.abs(relCur) + 0.5 * peakAbs * Math.sqrt(normH)) * (relCur >= 0 ? 1 : -1);
           const wave = isLeft
-            ? (0.55 * Math.sin(Math.PI * fL1 * d + phL1) + 0.30 * Math.sin(Math.PI * fL2 * d + phL2) + 0.15 * Math.sin(Math.PI * fL3 * d + phL3))
-            : (0.55 * Math.sin(Math.PI * fR1 * d + phR1) + 0.30 * Math.sin(Math.PI * fR2 * d + phR2) + 0.15 * Math.sin(Math.PI * fR3 * d + phR3));
-          const microJitter = (prng(seed * 31.7 + k * 7.13) * 2 - 1) * 0.0045 * peakAbs * rp * env;
+            ? (0.55 * Math.sin(Math.PI * fL1 * d + phL1 + 0.7) + 0.30 * Math.sin(Math.PI * fL2 * d + phL2 + 1.1) + 0.15 * Math.sin(Math.PI * fL3 * d + phL3))
+            : (0.55 * Math.sin(Math.PI * fR1 * d + phR1 + 0.7) + 0.30 * Math.sin(Math.PI * fR2 * d + phR2 + 1.1) + 0.15 * Math.sin(Math.PI * fR3 * d + phR3));
+          const microJitter = (prng(seed * 31.7 + k * 7.13) * 2 - 1) * 0.004 * peakAbs * rp * env;
 
-          // 局部粗步长弦线插值（带来自然微折角）
           let yBase = warpedY[k];
-          if (len >= 12 && chordStep >= 2) {
+          if (len >= 10 && chordStep >= 2) {
             const k0 = Math.max(0, Math.floor(k / chordStep) * chordStep);
             const k1 = Math.min(len - 1, k0 + chordStep);
             if (k1 > k0 && k0 !== kPeak && k1 !== kPeak && !(k0 < kPeak && k1 > kPeak)) {
@@ -4399,7 +4412,7 @@
               yBase = warpedY[k] * (1 - polyMix * env) + yChord * (polyMix * env);
             }
           }
-          outY[i] = yBase + relCur * (0.032 * rp * wave * env) + microJitter;
+          outY[i] = yBase + effAmp * (0.022 * rp * wave * env) + microJitter;
         }
       }
       return outY;
