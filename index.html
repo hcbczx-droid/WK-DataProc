@@ -447,7 +447,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.5.2</span>
+        <span class="ver">v6.5.3</span>
         <button type="button" class="sidebar-icon-btn is-open" id="btnToggleLeft" title="收起左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -718,15 +718,20 @@
             <div class="range-header"><span>左右拖尾（左拖 ← 0 → 右拖）</span><strong id="lblPeakSymSkew">0%</strong></div>
             <input type="range" id="rngPeakSymSkew" min="-50" max="50" step="1" value="0" disabled />
           </div>
+          <div class="range-wrap">
+            <div class="range-header"><span>实测微起伏（光滑 ← 0 → 实测感）</span><strong id="lblPeakSymRipple">0%</strong></div>
+            <input type="range" id="rngPeakSymRipple" min="0" max="100" step="2" value="0" disabled />
+          </div>
           <label class="checkbox-row" style="margin-top:6px;" title="多条曲线批量调整时，按曲线顺序自动叠加轻微峰宽/拖尾梯度差（±6%），打破完全一致的套娃感">
             <input type="checkbox" id="chkPeakSymGrad" /><span>多曲线自动梯度微差</span>
           </label>
           <div class="field-row" style="margin-top:8px;gap:4px;">
-            <button class="btn btn-sm" id="btnPeakSymReset" disabled style="flex:1;justify-content:center;" title="将滑块复位至 100% / 0% 并还原当前选区">复位参数</button>
+            <button class="btn btn-sm" id="btnPeakSymReseed" disabled title="随机换一套自然的上升/下降沿微起伏波形">换微纹</button>
+            <button class="btn btn-sm" id="btnPeakSymReset" disabled style="flex:1;justify-content:center;" title="将滑块复位至 100% / 0% / 0% 并还原当前选区">复位</button>
             <button class="btn btn-sm" id="btnClearPeakSymSel" disabled>清除选区</button>
           </div>
           <div style="font-size:11px;color:var(--text-muted);margin-top:6px;line-height:1.45;">
-            横向框选峰区后拖动滑块实时生效：严格锁死峰位 X 与峰高 Y 不变（不影响 LOD/R²），仅调节峰宽胖瘦与左右不对称拖尾（SWASV 推荐右拖 +10%~+25%）。
+            横向框选峰区后拖动滑块实时生效：严格锁死峰位 X 与峰高 Y 不变（不影响 LOD/R²），可自由调节峰宽、左右拖尾及上升/下降沿实测微起伏与轻折感。
           </div>
         </div>
 
@@ -1653,7 +1658,7 @@
       errBarScale: 1,
       errBarYUnit: 'A',
       peakSubMode: 'peak_reshape', adjustSubMode: 'move', peakTiltScope: 'active', peakTiltDensify: 1, peakTiltSelection: null,
-      peakSymScope: 'active', peakSymFwhm: 100, peakSymSkew: 0, peakSymGrad: false, peakSymSelection: null,
+      peakSymScope: 'active', peakSymFwhm: 100, peakSymSkew: 0, peakSymRipple: 0, peakSymSeed: 1, peakSymGrad: false, peakSymSelection: null,
       selectedSeriesIds: new Set(), lastSeriesAnchorIdx: 0, simLastAnchorIdx: -1,
       lastLiveOp: null,
       brushRadius: 12, brushKernel: 'gaussian',
@@ -4255,16 +4260,17 @@
     }
 
     /** 误差仿真测试曲线生成器（v5.5.4：框选区内平滑峰形微变 + 框选区外有界低频基线分离，强制 [模拟] 标识） */
-    /** Möbius 分式平滑重映射 + 三次保形插值：围绕真实峰顶独立调整半峰宽（FWHM）与左右不对称拖尾
-     *  相比幂函数 d^γ，Möbius 映射 M(d,k)=d/(k+(1-k)d) 在峰顶 d=0 处斜率严格有限且平滑，
-     *  彻底消除大幅拖尾时的「峰顶发平/一刀切」畸变，严格锁死峰位/峰高与左右基线端点不变。 */
-    function computePeakSymmetryWarp(xArr, yArr, idxStart, idxEnd, fwhmPct = 100, skewPct = 0) {
+    /** Möbius 分式平滑重映射 + PCHIP 三次保形插值 + 可选实测微起伏：
+     *  围绕真实峰顶独立调整半峰宽（FWHM）、左右不对称拖尾与上升/下降沿实测微起伏（轻度斜率顿挫与采样微折感），
+     *  严格锁死峰位/峰高与左右基线端点不变。 */
+    function computePeakSymmetryWarp(xArr, yArr, idxStart, idxEnd, fwhmPct = 100, skewPct = 0, ripplePct = 0, rippleSeed = 1) {
       const outY = new Float64Array(yArr);
       const len = idxEnd - idxStart + 1;
       if (len < 4) return outY;
       const w = Math.max(0.5, Math.min(2.0, (Number(fwhmPct) || 100) / 100));
       const sk = Math.max(-0.6, Math.min(0.6, (Number(skewPct) || 0) / 100));
-      if (Math.abs(w - 1) < 1e-4 && Math.abs(sk) < 1e-4) return outY;
+      const rp = Math.max(0, Math.min(1, (Number(ripplePct) || 0) / 100));
+      if (Math.abs(w - 1) < 1e-4 && Math.abs(sk) < 1e-4 && rp < 1e-4) return outY;
 
       const x0 = xArr[idxStart], x1 = xArr[idxEnd];
       const y0 = yArr[idxStart], y1 = yArr[idxEnd];
@@ -4342,6 +4348,59 @@
         }
         const base = y0 + (y1 - y0) * tGrid[k];
         outY[i] = base + sampleRelAtX(xSrc);
+      }
+
+      // 实测微起伏：在上升沿/下降沿峰腰叠加确定性低频斜率微起伏 + 轻微采样离散折角感（峰顶与两端包络严格为 0）
+      if (rp > 1e-4) {
+        const seed = Number.isFinite(rippleSeed) ? rippleSeed : 1;
+        const prng = s => {
+          const v = Math.sin(s * 12.9898 + 78.233) * 43758.5453;
+          return v - Math.floor(v);
+        };
+        const phL1 = prng(seed + 1.1) * Math.PI * 2, phL2 = prng(seed + 2.3) * Math.PI * 2, phL3 = prng(seed + 3.7) * Math.PI * 2;
+        const phR1 = prng(seed + 4.9) * Math.PI * 2, phR2 = prng(seed + 6.1) * Math.PI * 2, phR3 = prng(seed + 7.4) * Math.PI * 2;
+        const fL1 = 1.6 + prng(seed + 8.2) * 0.7, fL2 = 3.1 + prng(seed + 9.5) * 1.1, fL3 = 5.2 + prng(seed + 10.8) * 1.5;
+        const fR1 = 1.7 + prng(seed + 11.4) * 0.7, fR2 = 3.3 + prng(seed + 12.6) * 1.1, fR3 = 5.4 + prng(seed + 13.9) * 1.5;
+
+        const warpedY = new Float64Array(len);
+        for (let k = 0; k < len; k++) warpedY[k] = outY[idxStart + k];
+
+        // 轻微离散步长折线混合（还原工作站离散采样在拐弯处的微妙折角）
+        const chordStep = Math.max(2, Math.min(6, Math.round(len / 13)));
+        const polyMix = 0.32 * rp;
+        for (let k = 1; k < len - 1; k++) {
+          if (k === kPeak) continue;
+          const i = idxStart + k;
+          if (Number.isNaN(warpedY[k])) continue;
+          const x = xArr[i];
+          const isLeft = x < xPeak;
+          const d = isLeft
+            ? Math.max(0, Math.min(1, (xPeak - x) / spanL))
+            : Math.max(0, Math.min(1, (x - xPeak) / spanR));
+          // 包络在峰顶(d=0)和边界(d=1)严格归零，仅作用于上升/下降峰腰
+          const env = Math.pow(Math.sin(Math.PI * d), 1.35);
+          if (env < 1e-5) continue;
+
+          const base = y0 + (y1 - y0) * tGrid[k];
+          const relCur = warpedY[k] - base;
+          const wave = isLeft
+            ? (0.55 * Math.sin(Math.PI * fL1 * d + phL1) + 0.30 * Math.sin(Math.PI * fL2 * d + phL2) + 0.15 * Math.sin(Math.PI * fL3 * d + phL3))
+            : (0.55 * Math.sin(Math.PI * fR1 * d + phR1) + 0.30 * Math.sin(Math.PI * fR2 * d + phR2) + 0.15 * Math.sin(Math.PI * fR3 * d + phR3));
+          const microJitter = (prng(seed * 31.7 + k * 7.13) * 2 - 1) * 0.0045 * peakAbs * rp * env;
+
+          // 局部粗步长弦线插值（带来自然微折角）
+          let yBase = warpedY[k];
+          if (len >= 12 && chordStep >= 2) {
+            const k0 = Math.max(0, Math.floor(k / chordStep) * chordStep);
+            const k1 = Math.min(len - 1, k0 + chordStep);
+            if (k1 > k0 && k0 !== kPeak && k1 !== kPeak && !(k0 < kPeak && k1 > kPeak)) {
+              const frac = (k - k0) / (k1 - k0);
+              const yChord = warpedY[k0] + (warpedY[k1] - warpedY[k0]) * frac;
+              yBase = warpedY[k] * (1 - polyMix * env) + yChord * (polyMix * env);
+            }
+          }
+          outY[i] = yBase + relCur * (0.032 * rp * wave * env) + microJitter;
+        }
       }
       return outY;
     }
@@ -6030,7 +6089,7 @@
           if (idxStart >= 0 && idxEnd > idxStart + 2) {
             const xStart = Math.min(s.curX[idxStart], s.curX[idxEnd]), xEnd = Math.max(s.curX[idxStart], s.curX[idxEnd]);
             AppState.peakSymSelection = { seriesId: s.id, idxStart, idxEnd, xStart, xEnd };
-            AppState.peakSymFwhm = 100; AppState.peakSymSkew = 0;
+            AppState.peakSymFwhm = 100; AppState.peakSymSkew = 0; AppState.peakSymRipple = 0;
             if (AppState.lastLiveOp && AppState.lastLiveOp.type === 'peak_sym') AppState.lastLiveOp = null;
             updatePeakSymControls();
             setStatus(`已锁定峰型对称区间 [#${idxStart + 1}~#${idxEnd + 1}]：拖动左侧「半峰宽」与「左右拖尾」滑块即可实时调形（峰高/峰位不变）。`);
@@ -6342,7 +6401,7 @@
       panelAdjustToolsNav: document.getElementById('panelAdjustToolsNav'), adjustSubBtns: Array.from(document.querySelectorAll('[data-adjust-sub]')),
       panelPeakReshapeOpts: document.getElementById('panelPeakReshapeOpts'),
       panelPeakTiltOpts: document.getElementById('panelPeakTiltOpts'), selPeakTiltScope: document.getElementById('selPeakTiltScope'), rngPeakTiltPos: document.getElementById('rngPeakTiltPos'), lblPeakTiltPos: document.getElementById('lblPeakTiltPos'), selPeakTiltDensify: document.getElementById('selPeakTiltDensify'), btnPeakTiltCenter: document.getElementById('btnPeakTiltCenter'), btnClearPeakTiltSel: document.getElementById('btnClearPeakTiltSel'),
-      panelPeakSymOpts: document.getElementById('panelPeakSymOpts'), selPeakSymScope: document.getElementById('selPeakSymScope'), rngPeakSymFwhm: document.getElementById('rngPeakSymFwhm'), lblPeakSymFwhm: document.getElementById('lblPeakSymFwhm'), rngPeakSymSkew: document.getElementById('rngPeakSymSkew'), lblPeakSymSkew: document.getElementById('lblPeakSymSkew'), chkPeakSymGrad: document.getElementById('chkPeakSymGrad'), btnPeakSymReset: document.getElementById('btnPeakSymReset'), btnClearPeakSymSel: document.getElementById('btnClearPeakSymSel'),
+      panelPeakSymOpts: document.getElementById('panelPeakSymOpts'), selPeakSymScope: document.getElementById('selPeakSymScope'), rngPeakSymFwhm: document.getElementById('rngPeakSymFwhm'), lblPeakSymFwhm: document.getElementById('lblPeakSymFwhm'), rngPeakSymSkew: document.getElementById('rngPeakSymSkew'), lblPeakSymSkew: document.getElementById('lblPeakSymSkew'), rngPeakSymRipple: document.getElementById('rngPeakSymRipple'), lblPeakSymRipple: document.getElementById('lblPeakSymRipple'), chkPeakSymGrad: document.getElementById('chkPeakSymGrad'), btnPeakSymReseed: document.getElementById('btnPeakSymReseed'), btnPeakSymReset: document.getElementById('btnPeakSymReset'), btnClearPeakSymSel: document.getElementById('btnClearPeakSymSel'),
       panelEraseOpts: document.getElementById('panelEraseOpts'), interpMethodBtns: Array.from(document.querySelectorAll('[data-interp-method]')), numAnchorSpan: document.getElementById('numAnchorSpan'), chkKeepNoise: document.getElementById('chkKeepNoise'),
       panelSmoothOpts: document.getElementById('panelSmoothOpts'), selSmoothScope: document.getElementById('selSmoothScope'), smoothMethodBtns: Array.from(document.querySelectorAll('[data-smooth-method]')), smoothWinWrap: document.getElementById('smoothWinWrap'), smoothIterWrap: document.getElementById('smoothIterWrap'), smoothFilletWrap: document.getElementById('smoothFilletWrap'), rngSmoothFillet: document.getElementById('rngSmoothFillet'), lblSmoothFillet: document.getElementById('lblSmoothFillet'), rngSmoothWin: document.getElementById('rngSmoothWin'), lblSmoothWin: document.getElementById('lblSmoothWin'), numSmoothIter: document.getElementById('numSmoothIter'), selSmoothDensify: document.getElementById('selSmoothDensify'), smoothUpsampleBtns: document.getElementById('smoothUpsampleBtns'), btnUpsampleActive: document.getElementById('btnUpsampleActive'), btnUpsampleVisible: document.getElementById('btnUpsampleVisible'),
       panelPeakShiftOpts: document.getElementById('panelPeakShiftOpts'), peakBaseBtns: Array.from(document.querySelectorAll('[data-peak-base]')), numPeakShiftX: document.getElementById('numPeakShiftX'), btnApplyPeakShift: document.getElementById('btnApplyPeakShift'), btnClearPeakSel: document.getElementById('btnClearPeakSel'),
@@ -6416,12 +6475,16 @@
       const hasSel = Boolean(ss && s && (AppState.peakSymScope === 'visible' || ss.seriesId === s.id));
       dom.rngPeakSymFwhm.disabled = !hasSel;
       dom.rngPeakSymSkew.disabled = !hasSel;
+      if (dom.rngPeakSymRipple) dom.rngPeakSymRipple.disabled = !hasSel;
+      if (dom.btnPeakSymReseed) dom.btnPeakSymReseed.disabled = !hasSel;
       dom.btnPeakSymReset.disabled = !hasSel;
       dom.btnClearPeakSymSel.disabled = !hasSel;
       dom.rngPeakSymFwhm.value = String(AppState.peakSymFwhm);
       dom.lblPeakSymFwhm.textContent = `${AppState.peakSymFwhm}%`;
       dom.rngPeakSymSkew.value = String(AppState.peakSymSkew);
       dom.lblPeakSymSkew.textContent = `${AppState.peakSymSkew > 0 ? '+' : ''}${AppState.peakSymSkew}%`;
+      if (dom.rngPeakSymRipple) dom.rngPeakSymRipple.value = String(AppState.peakSymRipple);
+      if (dom.lblPeakSymRipple) dom.lblPeakSymRipple.textContent = `${AppState.peakSymRipple}%`;
     }
     function updateMoveControls() {
       const isAlign = AppState.blMode === 'region' && AppState.blRegionSub === 'align';
@@ -7112,16 +7175,18 @@
       } else if (expectedType === 'peak_sym') {
         const fwhmBase = Number(AppState.peakSymFwhm) || 100;
         const skewBase = Number(AppState.peakSymSkew) || 0;
+        const rippleBase = Number(AppState.peakSymRipple) || 0;
+        const baseSeed = Number(AppState.peakSymSeed) || 1;
         const useGrad = Boolean(AppState.peakSymGrad) && op.snapshots.length > 1;
         const total = op.snapshots.length;
         op.snapshots.forEach((snap, j) => {
           const ser = AppState.series[snap.seriesIdx]; if (!ser) return;
-          // 开启多曲线梯度微差时，按顺序叠加 ±6% 峰宽与 ±4% 拖尾自然微差
+          // 开启多曲线梯度微差时，按顺序叠加 ±6% 峰宽与 ±4% 拖尾自然微差；每条曲线使用独立微起伏种子
           const gradFrac = useGrad ? ((j / Math.max(1, total - 1)) - 0.5) * 2 : 0;
           const fwhmEff = Math.max(55, Math.min(170, fwhmBase + gradFrac * 6));
           const skewEff = Math.max(-55, Math.min(55, skewBase + gradFrac * 4));
           ser.curX = new Float64Array(snap.baseX);
-          ser.curY = computePeakSymmetryWarp(snap.baseX, snap.baseY, snap.idxStart, snap.idxEnd, fwhmEff, skewEff);
+          ser.curY = computePeakSymmetryWarp(snap.baseX, snap.baseY, snap.idxStart, snap.idxEnd, fwhmEff, skewEff, rippleBase, baseSeed + snap.seriesIdx * 17.3);
         });
       } else if (expectedType === 'erase') {
         const snap = op.snapshots[0], ser = AppState.series[snap.seriesIdx]; if (!ser) return false;
@@ -7515,19 +7580,38 @@
         if (ensurePeakSymLiveOp()) reapplyLastLiveOp('peak_sym', true);
       });
       dom.rngPeakSymSkew.addEventListener('change', () => { reapplyLastLiveOp('peak_sym', false); });
+      if (dom.rngPeakSymRipple) {
+        dom.rngPeakSymRipple.addEventListener('input', () => {
+          AppState.peakSymRipple = Number(dom.rngPeakSymRipple.value) || 0;
+          if (dom.lblPeakSymRipple) dom.lblPeakSymRipple.textContent = `${AppState.peakSymRipple}%`;
+          if (ensurePeakSymLiveOp()) reapplyLastLiveOp('peak_sym', true);
+        });
+        dom.rngPeakSymRipple.addEventListener('change', () => { reapplyLastLiveOp('peak_sym', false); });
+      }
+      if (dom.btnPeakSymReseed) {
+        dom.btnPeakSymReseed.addEventListener('click', () => {
+          AppState.peakSymSeed = Math.floor(Math.random() * 9999) + 1;
+          if (AppState.peakSymRipple <= 0) {
+            AppState.peakSymRipple = 30;
+            updatePeakSymControls();
+          }
+          if (ensurePeakSymLiveOp()) reapplyLastLiveOp('peak_sym', false);
+          setStatus('已切换一组新的实测微起伏波形（峰位/峰高不变）。');
+        });
+      }
       dom.chkPeakSymGrad.addEventListener('change', () => {
         AppState.peakSymGrad = dom.chkPeakSymGrad.checked;
         if (ensurePeakSymLiveOp()) reapplyLastLiveOp('peak_sym', false);
       });
       dom.btnPeakSymReset.addEventListener('click', () => {
-        AppState.peakSymFwhm = 100; AppState.peakSymSkew = 0;
+        AppState.peakSymFwhm = 100; AppState.peakSymSkew = 0; AppState.peakSymRipple = 0;
         updatePeakSymControls();
         reapplyLastLiveOp('peak_sym', false);
-        setStatus('已将峰型对称参数复位至 100% / 0%。');
+        setStatus('已将峰型对称参数复位至 100% / 0% / 0%。');
       });
       dom.btnClearPeakSymSel.addEventListener('click', () => {
         AppState.peakSymSelection = null;
-        AppState.peakSymFwhm = 100; AppState.peakSymSkew = 0;
+        AppState.peakSymFwhm = 100; AppState.peakSymSkew = 0; AppState.peakSymRipple = 0;
         if (AppState.lastLiveOp && AppState.lastLiveOp.type === 'peak_sym') AppState.lastLiveOp = null;
         updatePeakSymControls(); renderPlot();
       });
