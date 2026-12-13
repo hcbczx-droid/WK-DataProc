@@ -447,7 +447,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.5.4</span>
+        <span class="ver">v6.5.5</span>
         <button type="button" class="sidebar-icon-btn is-open" id="btnToggleLeft" title="收起左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -1428,6 +1428,7 @@
       </div>
       <div class="modal-actions" style="margin-top:6px;">
         <button class="btn" id="btnCancelCloudAuth">关闭</button>
+        <button class="btn" id="btnCloudPullNow" style="display:none;" title="从 GitHub 私有云强制拉取最新参数与记录并覆盖回填到本机界面">从云端拉取</button>
         <button class="btn btn-primary" id="btnConfirmCloudLogin">验证并同步登录</button>
       </div>
     </div>
@@ -1572,12 +1573,14 @@
       'smoothMethod', 'smoothScope', 'smoothWindow', 'smoothIter', 'smoothFillet', 'smoothDensify',
       'peakBaseMethod',
       'moveCompressScale', 'moveAxis',
-      'peakSubMode', 'adjustSubMode', 'peakTiltScope', 'peakTiltDensify', 'peakSymScope', 'peakSymGrad',
+      'peakSubMode', 'adjustSubMode', 'peakTiltScope', 'peakTiltDensify',
+      'peakSymScope', 'peakSymFwhm', 'peakSymSkew', 'peakSymRipple', 'peakSymGrad',
       'brushRadius', 'brushKernel', 'globalBrushScope', 'globalBrushSteep', 'globalBrushOuter', 'globalBrushDensify',
       'blMode', 'blRegionSub', 'blScope', 'blModel', 'blStrength', 'blProtect', 'blFeather', 'blRegionRipple', 'blRegionFeather', 'blRegionDensify',
       'statAllVisible', 'showPeakMarkers',
       'simCount', 'simPeakRsd', 'simShiftX', 'simFwhmSpread', 'simSkewSpread', 'simBaseNoise',
-      'sigmaPickMode', 'sigmaUnit', 'lodFactor', 'lodConcUnit',
+      'sigmaPickMode', 'sigmaUnit', 'lodFactor', 'lodConcUnit', 'lodAnalyte', 'lodPiecewise', 'lodDragMode', 'lodTargetGrade',
+      'errBarScale', 'errBarYUnit',
       'showOrig', 'showPoints', 'highlightMod', 'zoomXOnly', 'hideAnnotations', 'compareFadeOpacity',
       'showOrigCols', 'showEditCols', 'onlyModifiedRows', 'autoSaveMinutes'
     ];
@@ -6433,7 +6436,7 @@
       lodLiveCard: document.getElementById('lodLiveCard'), btnSaveLod: document.getElementById('btnSaveLod'), btnCopyLodOriginCols: document.getElementById('btnCopyLodOriginCols'), btnCopyLodSummary: document.getElementById('btnCopyLodSummary'), lodSavedCountBadge: document.getElementById('lodSavedCountBadge'), savedLodList: document.getElementById('savedLodList'),
       panelCalcErrBar: document.getElementById('panelCalcErrBar'), btnErrImportByGroup: document.getElementById('btnErrImportByGroup'), btnErrAppendAsRow: document.getElementById('btnErrAppendAsRow'), btnPasteErrBarData: document.getElementById('btnPasteErrBarData'), selErrScale: document.getElementById('selErrScale'), txtErrYUnit: document.getElementById('txtErrYUnit'), errBarLiveCard: document.getElementById('errBarLiveCard'), btnSendErrBarToLod: document.getElementById('btnSendErrBarToLod'), btnCopyOriginErrCols: document.getElementById('btnCopyOriginErrCols'), btnClearErrBarRows: document.getElementById('btnClearErrBarRows'),
       ddAccount: document.getElementById('ddAccount'), btnAccountMenu: document.getElementById('btnAccountMenu'), miCloudLogin: document.getElementById('miCloudLogin'), miCloudSyncNow: document.getElementById('miCloudSyncNow'), miCloudPush: document.getElementById('miCloudPush'), miCloudPull: document.getElementById('miCloudPull'), sepCloudLogout: document.getElementById('sepCloudLogout'), miCloudLogout: document.getElementById('miCloudLogout'),
-      cloudAuthModal: document.getElementById('cloudAuthModal'), cloudStatusBox: document.getElementById('cloudStatusBox'), txtGitHubToken: document.getElementById('txtGitHubToken'), cloudSyncSpinner: document.getElementById('cloudSyncSpinner'), btnCancelCloudAuth: document.getElementById('btnCancelCloudAuth'), btnConfirmCloudLogin: document.getElementById('btnConfirmCloudLogin'),
+      cloudAuthModal: document.getElementById('cloudAuthModal'), cloudStatusBox: document.getElementById('cloudStatusBox'), txtGitHubToken: document.getElementById('txtGitHubToken'), cloudSyncSpinner: document.getElementById('cloudSyncSpinner'), btnCancelCloudAuth: document.getElementById('btnCancelCloudAuth'), btnCloudPullNow: document.getElementById('btnCloudPullNow'), btnConfirmCloudLogin: document.getElementById('btnConfirmCloudLogin'),
 
       chkShowOrig: document.getElementById('chkShowOrig'), chkShowPoints: document.getElementById('chkShowPoints'), chkHighlightMod: document.getElementById('chkHighlightMod'), chkZoomXOnly: document.getElementById('chkZoomXOnly'), btnCycleView: document.getElementById('btnCycleView'), compareFadeRow: document.getElementById('compareFadeRow'), rngCompareFade: document.getElementById('rngCompareFade'), lblCompareFade: document.getElementById('lblCompareFade'), btnToggleAnnotations: document.getElementById('btnToggleAnnotations'), btnResetView: document.getElementById('btnResetView'),
       dropZone: document.getElementById('dropZone'), dropOverlay: document.getElementById('dropOverlay'), canvas: document.getElementById('plotCanvas'), canvasCoordTooltip: document.getElementById('canvasCoordTooltip'), btnCanvasHelp: document.getElementById('btnCanvasHelp'), canvasSubHint: document.getElementById('canvasSubHint'),
@@ -8883,15 +8886,27 @@
 
       window.addEventListener('resize', () => renderPlot());
 
-      // 自动记忆所有个人习惯参数（任意控件变更后防抖落盘并触发云同步）
+      // 自动记忆所有个人习惯参数（任意输入框/滑块/复选框/平铺模式按钮变更后防抖落盘并触发云同步）
       let prefSaveTimer = null;
-      const onPrefControlChange = e => {
-        if (!e.target || e.target.id === 'txtGitHubToken' || e.target.id === 'pasteTextarea') return;
+      const schedulePrefSave = () => {
         if (prefSaveTimer) clearTimeout(prefSaveTimer);
         prefSaveTimer = setTimeout(() => saveUserPreferences(true), 350);
       };
+      const onPrefControlChange = e => {
+        if (!e.target || e.target.id === 'txtGitHubToken' || e.target.id === 'pasteTextarea') return;
+        schedulePrefSave();
+      };
+      const onPrefButtonClick = e => {
+        const btn = e.target && e.target.closest('button');
+        if (!btn) return;
+        if (btn.classList.contains('submode-btn') || btn.id === 'btnToggleAnnotations' || btn.id === 'btnPeakSymReseed' || btn.id === 'btnPeakSymReset' || btn.hasAttribute('data-lod-drag-mode') || btn.id === 'btnSplitTogglePiecewise') {
+          schedulePrefSave();
+        }
+      };
       dom.sidebarLeft.addEventListener('change', onPrefControlChange);
       dom.sidebarRight.addEventListener('change', onPrefControlChange);
+      dom.sidebarLeft.addEventListener('click', onPrefButtonClick);
+      if (dom.splitLodPane) dom.splitLodPane.addEventListener('click', onPrefButtonClick);
 
       // GitHub 私有 Gist 云同步菜单与弹窗交互 (v5.0)
       dom.miCloudLogin.addEventListener('click', () => {
@@ -8901,10 +8916,18 @@
         dom.cloudAuthModal.classList.add('open');
       });
       dom.btnCancelCloudAuth.addEventListener('click', () => dom.cloudAuthModal.classList.remove('open'));
+      if (dom.btnCloudPullNow) {
+        dom.btnCloudPullNow.addEventListener('click', async () => {
+          dom.cloudSyncSpinner.textContent = '正在从云端拉取...';
+          await syncCloudNow('pull', false);
+          dom.cloudSyncSpinner.textContent = '已从云端拉取并应用';
+        });
+      }
       dom.btnConfirmCloudLogin.addEventListener('click', async () => {
         const token = dom.txtGitHubToken.value.trim();
         if (!token) { alert('请粘贴 GitHub Personal Access Token（勾选 gist 权限）。'); return; }
         if (AppState.cloudAuth && AppState.cloudAuth.token === token && AppState.cloudAuth.user) {
+          saveUserPreferences(false);
           dom.cloudSyncSpinner.textContent = '正在同步...';
           await syncCloudNow('merge', false);
           dom.cloudSyncSpinner.textContent = '已同步';
@@ -9023,10 +9046,19 @@
       dom.numSimBaseNoise.value = String(AppState.simBaseNoise);
       if (dom.selPeakSymScope) dom.selPeakSymScope.value = AppState.peakSymScope;
       if (dom.chkPeakSymGrad) dom.chkPeakSymGrad.checked = Boolean(AppState.peakSymGrad);
+      updatePeakSymControls();
       dom.selSigmaPickMode.value = AppState.sigmaPickMode;
       dom.txtSigmaUnit.value = AppState.sigmaUnit;
       dom.selLodFactor.value = String(AppState.lodFactor);
       dom.txtConcUnit.value = AppState.lodConcUnit;
+      if (dom.selLodAnalyte && AppState.lodAnalyte) dom.selLodAnalyte.value = AppState.lodAnalyte;
+      if (dom.selLodTargetGrade && AppState.lodTargetGrade) dom.selLodTargetGrade.value = AppState.lodTargetGrade;
+      if (dom.lodDragModeBtns) dom.lodDragModeBtns.forEach(b => b.classList.toggle('btn-primary', b.dataset.lodDragMode === AppState.lodDragMode));
+      if (dom.lodFitModeBtns) dom.lodFitModeBtns.forEach(b => b.classList.toggle('active', b.dataset.lodFitMode === (AppState.lodPiecewise ? 'piecewise' : 'single')));
+      if (dom.lodSplitConcWrap) dom.lodSplitConcWrap.style.display = AppState.lodPiecewise ? '' : 'none';
+      if (dom.selErrScale && AppState.errBarScale != null) dom.selErrScale.value = String(AppState.errBarScale);
+      if (dom.txtErrYUnit && AppState.errBarYUnit != null) dom.txtErrYUnit.value = String(AppState.errBarYUnit);
+      if (typeof renderLodBenchmarkPanel === 'function') renderLodBenchmarkPanel();
       dom.chkShowOrig.checked = Boolean(AppState.showOrig);
       dom.chkShowPoints.checked = Boolean(AppState.showPoints);
       dom.chkHighlightMod.checked = Boolean(AppState.highlightMod);
@@ -9089,6 +9121,7 @@
       dom.miCloudPull.style.display = loggedIn ? '' : 'none';
       dom.sepCloudLogout.style.display = loggedIn ? '' : 'none';
       dom.miCloudLogout.style.display = loggedIn ? '' : 'none';
+      if (dom.btnCloudPullNow) dom.btnCloudPullNow.style.display = loggedIn ? '' : 'none';
       if (dom.btnConfirmCloudLogin) dom.btnConfirmCloudLogin.textContent = loggedIn ? '立即同步' : '验证并同步登录';
       if (dom.cloudStatusBox) {
         if (!loggedIn) {
@@ -9110,13 +9143,15 @@
 
         const labelMap = {
           hermite: '三次样条', linear: '线性', poly2: '2次多项式', poly3: '3次多项式',
-          gaussian: '高斯', moving: '移动平均', sg: 'Savitzky-Golay', akima: '保峰样条加密', cosine: '余弦',
-          whole: '整体平移', region: '框选局部', compress: 'Y向压平', shift: '随基线落位/平移',
-          lock: '锁定原坐标', active: '当前曲线', visible: '全部可见', smooth: '分段平滑',
-          both: 'XY自由', x: '仅X', y: '仅Y', box_max: '框选最高点', click_x: '定电位', click_pt: '手动点'
+          gaussian: '高斯圆润', fillet: '拐角倒圆', sg: '保峰SG', akima: '保峰样条加密', cosine: '余弦',
+          whole: '整曲调平', region: '框选抹平', auto: '松手自动', align: '压平对齐',
+          shift: '随基线落位', lock: '锁定原坐标', active: '当前曲线', visible: '全部可见', smooth: '分段平滑',
+          both: 'XY自由', x: '仅X', y: '仅Y', box_max: '框选最高点', click_x: '定电位', click_pt: '手动点',
+          single: '单点微调', lock_r2: '保R²调斜率'
         };
         const t = v => labelMap[v] || String(v);
         const onOff = b => b ? '开' : '关';
+        const benchCount = Array.isArray(AppState.lodBenchmarks) ? AppState.lodBenchmarks.length : 0;
 
         dom.cloudStatusBox.innerHTML = `
           <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;padding-bottom:6px;border-bottom:1px solid var(--border);margin-bottom:6px;">
@@ -9125,18 +9160,19 @@
           </div>
           <div style="margin-bottom:6px;">
             <div style="font-weight:600;color:#1e293b;margin-bottom:2px;">① 已保存 σ 库（${AppState.savedSigmas.length} 条）</div>
-            <div style="max-height:92px;overflow-y:auto;padding-left:6px;font-size:11.5px;">${sigmaHtml}</div>
+            <div style="max-height:84px;overflow-y:auto;padding-left:6px;font-size:11.5px;">${sigmaHtml}</div>
           </div>
           <div style="margin-bottom:6px;">
-            <div style="font-weight:600;color:#1e293b;margin-bottom:2px;">② 已保存 LOD 记录（${AppState.savedLods.length} 条）</div>
-            <div style="max-height:92px;overflow-y:auto;padding-left:6px;font-size:11.5px;">${lodHtml}</div>
+            <div style="font-weight:600;color:#1e293b;margin-bottom:2px;">② 已保存 LOD 记录（${AppState.savedLods.length} 条） · 文献对标库（${benchCount} 条）</div>
+            <div style="max-height:84px;overflow-y:auto;padding-left:6px;font-size:11.5px;">${lodHtml}</div>
           </div>
           <details style="background:#ffffff;border:1px solid var(--border);border-radius:6px;padding:5px 8px;">
-            <summary style="cursor:pointer;font-weight:600;color:#1e293b;user-select:none;">③ 已同步个人习惯参数（40 项 · 点击展开查看）</summary>
+            <summary style="cursor:pointer;font-weight:600;color:#1e293b;user-select:none;">③ 已同步个人习惯参数（${USER_PREF_KEYS.length} 项 · 点击展开查看）</summary>
             <div style="margin-top:6px;font-size:11.5px;color:#334155;line-height:1.65;display:flex;flex-direction:column;gap:4px;">
-              <div><strong>编辑参数：</strong>抹峰(${t(AppState.interpMethod)}/参考${AppState.anchorSpan}点/噪声${onOff(AppState.keepNoise)}) · 平滑(${t(AppState.smoothMethod)}/窗${AppState.smoothWindow}/${AppState.smoothIter}次/加密${AppState.smoothDensify}×) · 平移(${t(AppState.moveScope)}/${t(AppState.localMoveOp)}/${t(AppState.moveAxis)}/羽化${AppState.moveFeather}/压幅${AppState.moveCompressScale}%) · 基线调平(${t(AppState.blScope)}/${t(AppState.blModel)}/强度${AppState.blStrength}%/${t(AppState.blProtect)}) · 笔刷(半径${AppState.brushRadius}/${t(AppState.brushKernel)})</div>
-              <div><strong>统计与计算：</strong>寻峰(全可见${onOff(AppState.statAllVisible)}/标注${onOff(AppState.showPeakMarkers)}) · 仿真(${AppState.simCount}组/波动${AppState.simPeakRsd}%/ΔX${AppState.simShiftX}/半峰宽±${AppState.simFwhmSpread}%/拖尾±${AppState.simSkewSpread}%/分离${AppState.simBaseNoise}%) · σ(${t(AppState.sigmaPickMode)}/单位${AppState.sigmaUnit}) · LOD(${AppState.lodFactor}σ/单位${AppState.lodConcUnit})</div>
-              <div><strong>视图与保存：</strong>自动保存(${AppState.autoSaveMinutes > 0 ? `每${AppState.autoSaveMinutes}分钟` : '关闭'}) · 原虚线(${onOff(AppState.showOrig)}) · 显示点(${onOff(AppState.showPoints)}) · 改点高亮(${onOff(AppState.highlightMod)}) · 仅缩X(${onOff(AppState.zoomXOnly)}) · 隐标注(${onOff(AppState.hideAnnotations)}) · 表格(原${onOff(AppState.showOrigCols)}/改${onOff(AppState.showEditCols)}/仅改行${onOff(AppState.onlyModifiedRows)})</div>
+              <div><strong>峰型调整：</strong>重塑(${t(AppState.globalBrushScope)}/陡度${Number(AppState.globalBrushSteep).toFixed(1)}/分离${Number(AppState.globalBrushOuter).toFixed(1)}%/加密${AppState.globalBrushDensify}×) · 倾斜(${t(AppState.peakTiltScope)}/加密${AppState.peakTiltDensify}×) · 对称(${t(AppState.peakSymScope)}/宽${AppState.peakSymFwhm}%/拖尾${AppState.peakSymSkew > 0 ? '+' : ''}${AppState.peakSymSkew}%/微起伏${AppState.peakSymRipple}%/梯度${onOff(AppState.peakSymGrad)}) · 推拉(半径${AppState.brushRadius}/${t(AppState.brushKernel)}) · 抹峰(${t(AppState.interpMethod)}/参考${AppState.anchorSpan}点/噪声${onOff(AppState.keepNoise)})</div>
+              <div><strong>基线与调整：</strong>基线(${t(AppState.blMode)}/${t(AppState.blScope)}/${t(AppState.blModel)}/强度${AppState.blStrength}%/${t(AppState.blProtect)} · 框选${t(AppState.blRegionSub)}/微幅${Number(AppState.blRegionRipple).toFixed(2)}%/羽化${AppState.blRegionFeather}/加密${AppState.blRegionDensify}×) · 平滑(${t(AppState.smoothScope)}/${t(AppState.smoothMethod)}/窗${AppState.smoothWindow}/${AppState.smoothIter}次/倒圆${AppState.smoothFillet}%/加密${AppState.smoothDensify}×) · 平移(${t(AppState.moveAxis)})</div>
+              <div><strong>统计与计算：</strong>寻峰(全可见${onOff(AppState.statAllVisible)}/标注${onOff(AppState.showPeakMarkers)}) · 仿真(${AppState.simCount}组/波动${AppState.simPeakRsd}%/ΔX${AppState.simShiftX}/半峰宽±${AppState.simFwhmSpread}%/拖尾±${AppState.simSkewSpread}%/分离${AppState.simBaseNoise}%) · σ(${t(AppState.sigmaPickMode)}/单位${AppState.sigmaUnit}) · LOD(${AppState.lodFactor}σ/单位${AppState.lodConcUnit}/${AppState.lodAnalyte}/${AppState.lodPiecewise ? '双段' : '单段'}/${t(AppState.lodDragMode)})</div>
+              <div><strong>视图与保存：</strong>自动保存(${AppState.autoSaveMinutes > 0 ? `每${AppState.autoSaveMinutes}分钟` : '关闭'}) · 原虚线(${onOff(AppState.showOrig)}) · 显示点(${onOff(AppState.showPoints)}) · 改点高亮(${onOff(AppState.highlightMod)}) · 仅缩X(${onOff(AppState.zoomXOnly)}) · 隐标注(${onOff(AppState.hideAnnotations)}) · 对比淡化(${AppState.compareFadeOpacity}%) · 表格(原${onOff(AppState.showOrigCols)}/副${onOff(AppState.showEditCols)}/仅改行${onOff(AppState.onlyModifiedRows)})</div>
             </div>
           </details>
         `;
