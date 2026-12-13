@@ -447,7 +447,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.5.1</span>
+        <span class="ver">v6.5.2</span>
         <button type="button" class="sidebar-icon-btn is-open" id="btnToggleLeft" title="收起左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -4255,7 +4255,9 @@
     }
 
     /** 误差仿真测试曲线生成器（v5.5.4：框选区内平滑峰形微变 + 框选区外有界低频基线分离，强制 [模拟] 标识） */
-    /** 分侧单调幂次重映射：围绕真实峰顶独立调整半峰宽（FWHM）与左右不对称拖尾，严格锁死峰位/峰高与左右基线端点不变 */
+    /** Möbius 分式平滑重映射 + 三次保形插值：围绕真实峰顶独立调整半峰宽（FWHM）与左右不对称拖尾
+     *  相比幂函数 d^γ，Möbius 映射 M(d,k)=d/(k+(1-k)d) 在峰顶 d=0 处斜率严格有限且平滑，
+     *  彻底消除大幅拖尾时的「峰顶发平/一刀切」畸变，严格锁死峰位/峰高与左右基线端点不变。 */
     function computePeakSymmetryWarp(xArr, yArr, idxStart, idxEnd, fwhmPct = 100, skewPct = 0) {
       const outY = new Float64Array(yArr);
       const len = idxEnd - idxStart + 1;
@@ -4284,13 +4286,32 @@
       }
       if (peakAbs < 1e-15 || kPeak <= 0 || kPeak >= len - 1) return outY;
 
+      // 预计算 PCHIP 保形切线（无过冲、峰腰与峰顶插值丝滑无折线感）
+      const mSlope = new Float64Array(len);
+      const sec = new Float64Array(len - 1);
+      for (let k = 0; k < len - 1; k++) {
+        const h = tGrid[k + 1] - tGrid[k];
+        sec[k] = h > 1e-12 ? (rel[k + 1] - rel[k]) / h : 0;
+      }
+      mSlope[0] = sec[0];
+      mSlope[len - 1] = sec[len - 2];
+      for (let k = 1; k < len - 1; k++) {
+        if (sec[k - 1] * sec[k] <= 0) mSlope[k] = 0;
+        else {
+          const h0 = tGrid[k] - tGrid[k - 1], h1 = tGrid[k + 1] - tGrid[k];
+          const w1 = 2 * h1 + h0, w2 = h1 + 2 * h0;
+          mSlope[k] = (w1 + w2) / (w1 / sec[k - 1] + w2 / sec[k]);
+        }
+      }
+
       const xPeak = xArr[idxStart + kPeak];
       const spanL = Math.max(xPeak - xLeft, 1e-15);
       const spanR = Math.max(xRight - xPeak, 1e-15);
-      const gammaBase = Math.pow(w, 1.35);
-      // sk > 0 右拖尾（左陡右缓）：左侧 gammaL < gammaBase 收紧，右侧 gammaR > gammaBase 展宽拖尾
-      const gammaL = Math.max(0.28, Math.min(3.8, gammaBase * Math.pow(2, -sk * 1.4)));
-      const gammaR = Math.max(0.28, Math.min(3.8, gammaBase * Math.pow(2, sk * 1.4)));
+      const kBase = Math.pow(w, 1.5);
+      // sk > 0 右拖尾（左陡右缓）：左侧 kL < kBase 收紧，右侧 kR > kBase 展宽拖尾
+      const kL = Math.max(0.22, Math.min(4.5, kBase * Math.pow(3.2, -sk)));
+      const kR = Math.max(0.22, Math.min(4.5, kBase * Math.pow(3.2, sk)));
+      const mobius = (d, k) => d / (k + (1 - k) * d);
 
       const sampleRelAtX = xQuery => {
         const tQ = Math.max(0, Math.min(1, (xQuery - x0) / dxSpan));
@@ -4299,9 +4320,12 @@
           const mid = (lo + hi) >> 1;
           if (tGrid[mid] <= tQ) lo = mid; else hi = mid;
         }
-        const dt = tGrid[hi] - tGrid[lo];
-        const frac = dt > 1e-12 ? Math.max(0, Math.min(1, (tQ - tGrid[lo]) / dt)) : 0;
-        return rel[lo] + (rel[hi] - rel[lo]) * frac;
+        const h = tGrid[hi] - tGrid[lo];
+        if (h <= 1e-12) return rel[lo];
+        const s = Math.max(0, Math.min(1, (tQ - tGrid[lo]) / h));
+        const s2 = s * s, s3 = s2 * s;
+        return (2 * s3 - 3 * s2 + 1) * rel[lo] + (s3 - 2 * s2 + s) * h * mSlope[lo]
+          + (-2 * s3 + 3 * s2) * rel[hi] + (s3 - s2) * h * mSlope[hi];
       };
 
       for (let k = 1; k < len - 1; k++) {
@@ -4311,10 +4335,10 @@
         let xSrc = x;
         if (x < xPeak) {
           const d = Math.max(0, Math.min(1, (xPeak - x) / spanL));
-          xSrc = xPeak - spanL * Math.pow(d, gammaL);
+          xSrc = xPeak - spanL * mobius(d, kL);
         } else if (x > xPeak) {
           const d = Math.max(0, Math.min(1, (x - xPeak) / spanR));
-          xSrc = xPeak + spanR * Math.pow(d, gammaR);
+          xSrc = xPeak + spanR * mobius(d, kR);
         }
         const base = y0 + (y1 - y0) * tGrid[k];
         outY[i] = base + sampleRelAtX(xSrc);
@@ -4437,14 +4461,44 @@
       const base = computePeakErase(xArr, yArr, idxStart, idxEnd, baseMethod, 6, false);
       const len = idxEnd - idxStart + 1, peakX = new Float64Array(len), peakDelta = new Float64Array(len);
       for (let k = 0; k < len; k++) { peakX[k] = xArr[idxStart + k]; peakDelta[k] = yArr[idxStart + k] - base[k]; outY[idxStart + k] = base[k]; }
+      // 边界 C1 五次平滑羽化（消除单峰挪位后新峰脚处出现硬折角）
+      const smooth5 = u => { const c = Math.max(0, Math.min(1, u)); return c * c * c * (c * (6 * c - 15) + 10); };
+      const fadeLen = Math.min(5, Math.max(2, Math.floor(len * 0.12)));
       peakDelta[0] = 0; peakDelta[len - 1] = 0;
+      for (let k = 1; k < fadeLen && k < len - 1; k++) {
+        const w = smooth5(k / fadeLen);
+        peakDelta[k] *= w;
+        if (len - 1 - k > k) peakDelta[len - 1 - k] *= w;
+      }
       const xMinPeak = Math.min(peakX[0], peakX[len - 1]), xMaxPeak = Math.max(peakX[0], peakX[len - 1]), asc = peakX[len - 1] >= peakX[0];
+      let peakMaxAbs = 0;
+      for (let k = 0; k < len; k++) if (Math.abs(peakDelta[k]) > peakMaxAbs) peakMaxAbs = Math.abs(peakDelta[k]);
+      const shiftedMask = new Uint8Array(n);
+      const addedDelta = new Float64Array(n);
       for (let i = 0; i < n; i++) {
         const xSrc = xArr[i] - shiftX; if (xSrc < xMinPeak || xSrc > xMaxPeak) continue;
         let lo = 0, hi = len - 1;
         while (hi - lo > 1) { const mid = (lo + hi) >> 1; if ((asc && peakX[mid] <= xSrc) || (!asc && peakX[mid] >= xSrc)) lo = mid; else hi = mid; }
         const t = Math.max(0, Math.min(1, (xSrc - peakX[lo]) / ((peakX[hi] - peakX[lo]) || 1)));
-        outY[i] += peakDelta[lo] + (peakDelta[hi] - peakDelta[lo]) * t;
+        const dVal = peakDelta[lo] + (peakDelta[hi] - peakDelta[lo]) * t;
+        outY[i] += dVal;
+        addedDelta[i] = dVal;
+        shiftedMask[i] = 1;
+      }
+      // 对新峰脚落位边缘（仅限高度 <12% 峰高的底部衔接点）做轻度 3 点圆角过渡，绝不碰峰顶与峰腰
+      if (peakMaxAbs > 1e-15) {
+        const edgeIdxs = [];
+        for (let i = 1; i < n - 1; i++) {
+          const isFootEdge = (shiftedMask[i] && (!shiftedMask[i - 1] || !shiftedMask[i + 1]))
+            || (!shiftedMask[i] && (shiftedMask[i - 1] || shiftedMask[i + 1]));
+          if (isFootEdge && Math.abs(addedDelta[i]) < peakMaxAbs * 0.12) edgeIdxs.push(i);
+        }
+        const snapY = new Float64Array(outY);
+        for (const i of edgeIdxs) {
+          if (!Number.isNaN(snapY[i - 1]) && !Number.isNaN(snapY[i]) && !Number.isNaN(snapY[i + 1])) {
+            outY[i] = 0.22 * snapY[i - 1] + 0.56 * snapY[i] + 0.22 * snapY[i + 1];
+          }
+        }
       }
       return outY;
     }
