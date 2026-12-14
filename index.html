@@ -447,7 +447,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.6.2</span>
+        <span class="ver">v6.6.3</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -4568,19 +4568,24 @@
         }
 
         if (isWideOrBlank) {
-          // 真实空白平行曲线结构：~70% 整体平缓互斥偏移 + ~22% 超长周期缓弧（0.5~1.3 周期，无大波浪） + ~8% 细腻工作站微噪
-          const f1 = 0.55 + Math.random() * 0.45;
-          const f2 = 1.05 + Math.random() * 0.40;
+          // 黄金平衡空白平行曲线：38% 互斥偏移 + 85% 三阶独立相位中低频自然缓波（1.2/2.4/4.0 周期，各条独立交错无平行轨道感）+ 8% 细腻工作站微噪
+          const freqScale = Math.max(1, Math.min(1.8, Math.sqrt(Math.max(1, xSpanAbs / 0.8))));
+          const f1 = 1.2 * freqScale * (0.88 + Math.random() * 0.24);
+          const f2 = 2.4 * freqScale * (0.88 + Math.random() * 0.24);
+          const f3 = 4.0 * freqScale * (0.88 + Math.random() * 0.24);
           const ph1 = Math.random() * Math.PI * 2;
           const ph2 = Math.random() * Math.PI * 2;
+          const ph3 = Math.random() * Math.PI * 2;
           const rawNoise = new Float64Array(n);
           for (let i = 0; i < n; i++) rawNoise[i] = clamp(randn(), -1.6, 1.6);
           for (let i = 0; i < n; i++) {
             if (Number.isNaN(outY[i])) continue;
             const u = i / Math.max(1, n - 1);
-            const gentleArc = 0.65 * Math.cos(Math.PI * f1 * u + ph1) + 0.35 * Math.sin(Math.PI * f2 * u + ph2);
+            const naturalWave = 0.48 * Math.cos(Math.PI * f1 * u + ph1)
+              + 0.34 * Math.sin(Math.PI * f2 * u + ph2)
+              + 0.18 * Math.cos(Math.PI * f3 * u + ph3);
             const fineNoise = i > 0 && i < n - 1 ? (0.25 * rawNoise[i - 1] + 0.5 * rawNoise[i] + 0.25 * rawNoise[i + 1]) : rawNoise[i];
-            const rawOff = 0.72 * dcOff + 0.26 * gentleArc + 0.06 * fineNoise;
+            const rawOff = 0.38 * dcOff + 1.05 * naturalWave + 0.08 * fineNoise;
             outY[i] += maxBand * Math.tanh(rawOff);
           }
         } else {
