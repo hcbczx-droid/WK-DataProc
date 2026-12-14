@@ -447,7 +447,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.6.3</span>
+        <span class="ver">v6.6.4</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -971,6 +971,7 @@
               </select>
             </div>
           </div>
+          <div class="field-row"><label for="numSimBaseWave" title="独立控制平行基线的弯曲波浪与交错程度：0% 接近纯平缓偏移，35%~55% 温和独立缓弧，>65% 强起伏交错">基线起伏度 (0~100%)</label><input type="number" id="numSimBaseWave" min="0" max="100" step="5" value="45" /></div>
           <div style="margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);">
             <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:#475569;margin-bottom:4px;">
               <span>重点微扰峰区（图上拖选可多选）</span>
@@ -1613,7 +1614,7 @@
       'brushRadius', 'brushKernel', 'globalBrushScope', 'globalBrushSteep', 'globalBrushOuter', 'globalBrushDensify',
       'blMode', 'blRegionSub', 'blScope', 'blModel', 'blStrength', 'blProtect', 'blFeather', 'blRegionRipple', 'blRegionFeather', 'blRegionDensify',
       'statAllVisible', 'showPeakMarkers',
-      'simCount', 'simPeakRsd', 'simShiftX', 'simFwhmSpread', 'simSkewSpread', 'simBaseNoise', 'simBaseUnit',
+      'simCount', 'simPeakRsd', 'simShiftX', 'simFwhmSpread', 'simSkewSpread', 'simBaseNoise', 'simBaseUnit', 'simBaseWave',
       'sigmaPickMode', 'sigmaUnit', 'sigmaTargetEps', 'lodFactor', 'lodConcUnit', 'lodAnalyte', 'lodPiecewise', 'lodDragMode', 'lodTargetGrade',
       'errBarScale', 'errBarYUnit',
       'showOrig', 'showPoints', 'highlightMod', 'zoomXOnly', 'hideAnnotations', 'compareFadeOpacity',
@@ -1689,7 +1690,7 @@
       blMode: 'whole', blRegionSub: 'auto', blScope: 'active', blTargetY: NaN, blModel: 'smooth', blStrength: 85,
       blProtect: 'shift', blFeather: 10, blRegionRipple: 0.30, blRegionFeather: 5, blRegionDensify: 1, blZones: [], blZoneUidCounter: 1, blPickingY: false,
       // 误差仿真测试参数 (v4.5 / v5.1 支持多曲线选择)
-      simCount: 3, simPeakRsd: 2.0, simShiftX: 0, simFwhmSpread: 8, simSkewSpread: 15, simBaseNoise: 0.8, simBaseUnit: 'pct', simZones: [], simZoneUidCounter: 1, simSelectedIds: new Set(),
+      simCount: 3, simPeakRsd: 2.0, simShiftX: 0, simFwhmSpread: 8, simSkewSpread: 15, simBaseNoise: 0.8, simBaseUnit: 'pct', simBaseWave: 45, simZones: [], simZoneUidCounter: 1, simSelectedIds: new Set(),
       // 误差棒计算状态 (v5.1)
       errBarRows: [],           // Array<{ uid, label, values: number[], source }>
       errBarUidCounter: 1,
@@ -4567,17 +4568,21 @@
           dcOff = clamp(randn(), -1.5, 1.5) * 0.45;
         }
 
+        const waveFrac = clamp((Number.isFinite(opts?.baseWavePct) ? opts.baseWavePct : 45) / 100, 0, 1);
         if (isWideOrBlank) {
-          // 黄金平衡空白平行曲线：38% 互斥偏移 + 85% 三阶独立相位中低频自然缓波（1.2/2.4/4.0 周期，各条独立交错无平行轨道感）+ 8% 细腻工作站微噪
+          // 独立解耦「基线分离度(总带宽)」与「基线起伏度(0~100% 弯曲交错度)」
           const freqScale = Math.max(1, Math.min(1.8, Math.sqrt(Math.max(1, xSpanAbs / 0.8))));
-          const f1 = 1.2 * freqScale * (0.88 + Math.random() * 0.24);
-          const f2 = 2.4 * freqScale * (0.88 + Math.random() * 0.24);
-          const f3 = 4.0 * freqScale * (0.88 + Math.random() * 0.24);
+          const f1 = 1.15 * freqScale * (0.88 + Math.random() * 0.24);
+          const f2 = 2.35 * freqScale * (0.88 + Math.random() * 0.24);
+          const f3 = 3.90 * freqScale * (0.88 + Math.random() * 0.24);
           const ph1 = Math.random() * Math.PI * 2;
           const ph2 = Math.random() * Math.PI * 2;
           const ph3 = Math.random() * Math.PI * 2;
           const rawNoise = new Float64Array(n);
           for (let i = 0; i < n; i++) rawNoise[i] = clamp(randn(), -1.6, 1.6);
+          const dcW = 0.85 - 0.55 * waveFrac;
+          const waveW = 1.25 * waveFrac;
+          const noiseW = 0.06 * (0.4 + 0.6 * waveFrac);
           for (let i = 0; i < n; i++) {
             if (Number.isNaN(outY[i])) continue;
             const u = i / Math.max(1, n - 1);
@@ -4585,13 +4590,13 @@
               + 0.34 * Math.sin(Math.PI * f2 * u + ph2)
               + 0.18 * Math.cos(Math.PI * f3 * u + ph3);
             const fineNoise = i > 0 && i < n - 1 ? (0.25 * rawNoise[i - 1] + 0.5 * rawNoise[i] + 0.25 * rawNoise[i + 1]) : rawNoise[i];
-            const rawOff = 0.38 * dcOff + 1.05 * naturalWave + 0.08 * fineNoise;
+            const rawOff = dcW * dcOff + waveW * naturalWave + noiseW * fineNoise;
             outY[i] += maxBand * Math.tanh(rawOff);
           }
         } else {
-          const slope = clamp(randn(), -1.8, 1.8) * 0.42;
-          const bend1 = clamp(randn(), -1.6, 1.6) * 0.32;
-          const bend2 = clamp(randn(), -1.6, 1.6) * 0.18;
+          const slope = clamp(randn(), -1.8, 1.8) * 0.42 * (0.3 + 0.9 * waveFrac);
+          const bend1 = clamp(randn(), -1.6, 1.6) * 0.32 * (0.2 + 1.1 * waveFrac);
+          const bend2 = clamp(randn(), -1.6, 1.6) * 0.18 * (0.2 + 1.1 * waveFrac);
           const f1 = 1.1 + Math.random() * 0.45, f2 = 2.1 + Math.random() * 0.65;
           const ph1 = Math.random() * Math.PI * 2, ph2 = Math.random() * Math.PI * 2;
           for (let i = 0; i < n; i++) {
@@ -4629,7 +4634,7 @@
     }
 
     /** 宽窗空白多目标平稳批次生成：多组候选筛优，确保所有关注目标电位处的 σ(Ep) 互不相同且稳定落在合理同量级窗口内 */
-    function generateBoundedBlankBatch(baseS, cnt, baseSepVal, baseUnit, targetEps, refSpan) {
+    function generateBoundedBlankBatch(baseS, cnt, baseSepVal, baseUnit, targetEps, refSpan, baseWavePct = 45) {
       const makeShuffled = n => { const a = Array.from({ length: n }, (_, i) => i); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
       const validEps = (targetEps || []).filter(ep => Number.isFinite(interpolateYAtX(baseS.curX, baseS.curY, ep)));
       const trials = (validEps.length >= 2 && cnt >= 2 && baseSepVal > 0) ? 18 : 1;
@@ -4638,7 +4643,7 @@
         const slots = makeShuffled(cnt);
         const batch = [];
         for (let k = 0; k < cnt; k++) {
-          batch.push(generateSyntheticCurveData(baseS.curX, baseS.curY, [], 0, 0, baseSepVal, { baseUnit, slotIndex: slots[k], slotCount: cnt, refSpan }));
+          batch.push(generateSyntheticCurveData(baseS.curX, baseS.curY, [], 0, 0, baseSepVal, { baseUnit, baseWavePct, slotIndex: slots[k], slotCount: cnt, refSpan }));
         }
         if (trials === 1) return batch;
         const sigmas = [];
@@ -6584,7 +6589,7 @@
       panelBrushOpts: document.getElementById('panelBrushOpts'), rngBrushRadius: document.getElementById('rngBrushRadius'), lblBrushRadius: document.getElementById('lblBrushRadius'), brushKernelBtns: Array.from(document.querySelectorAll('[data-brush-kernel]')), selGlobalBrushScope: document.getElementById('selGlobalBrushScope'), numGlobalBrushPeakX: document.getElementById('numGlobalBrushPeakX'), btnGlobalBrushPickX: document.getElementById('btnGlobalBrushPickX'), btnGlobalBrushClearX: document.getElementById('btnGlobalBrushClearX'), numGlobalBrushBaseY: document.getElementById('numGlobalBrushBaseY'), btnGlobalBrushPickY: document.getElementById('btnGlobalBrushPickY'), btnGlobalBrushAutoY: document.getElementById('btnGlobalBrushAutoY'), rngGlobalBrushSteep: document.getElementById('rngGlobalBrushSteep'), lblGlobalBrushSteep: document.getElementById('lblGlobalBrushSteep'), rngGlobalBrushOuter: document.getElementById('rngGlobalBrushOuter'), lblGlobalBrushOuter: document.getElementById('lblGlobalBrushOuter'), selGlobalBrushDensify: document.getElementById('selGlobalBrushDensify'),
       panelBaselineOpts: document.getElementById('panelBaselineOpts'), blModeBtns: Array.from(document.querySelectorAll('[data-bl-mode]')), blWholeWrap: document.getElementById('blWholeWrap'), blRegionWrap: document.getElementById('blRegionWrap'), blRegionSubBtns: Array.from(document.querySelectorAll('[data-bl-region-sub]')), blRegionAutoWrap: document.getElementById('blRegionAutoWrap'), blRegionAlignWrap: document.getElementById('blRegionAlignWrap'), blRegionHintText: document.getElementById('blRegionHintText'), selBlScope: document.getElementById('selBlScope'), numBlTargetY: document.getElementById('numBlTargetY'), btnBlPickY: document.getElementById('btnBlPickY'), btnBlAutoMean: document.getElementById('btnBlAutoMean'), btnBlSetZero: document.getElementById('btnBlSetZero'), blModelBtns: Array.from(document.querySelectorAll('[data-bl-model]')), rngBlStrength: document.getElementById('rngBlStrength'), lblBlStrength: document.getElementById('lblBlStrength'), blProtectBtns: Array.from(document.querySelectorAll('[data-bl-protect]')), blFeatherWrap: document.getElementById('blFeatherWrap'), rngBlFeather: document.getElementById('rngBlFeather'), lblBlFeather: document.getElementById('lblBlFeather'), rngBlRegionRipple: document.getElementById('rngBlRegionRipple'), lblBlRegionRipple: document.getElementById('lblBlRegionRipple'), rngBlRegionFeather: document.getElementById('rngBlRegionFeather'), lblBlRegionFeather: document.getElementById('lblBlRegionFeather'), selBlRegionDensify: document.getElementById('selBlRegionDensify'), btnBlClearZones: document.getElementById('btnBlClearZones'), blZoneList: document.getElementById('blZoneList'), btnApplyBaseline: document.getElementById('btnApplyBaseline'),
       panelStatOpts: document.getElementById('panelStatOpts'), txtPeakGroupName: document.getElementById('txtPeakGroupName'), chkStatAllVisible: document.getElementById('chkStatAllVisible'), chkShowPeakMarkers: document.getElementById('chkShowPeakMarkers'), btnClearAllStats: document.getElementById('btnClearAllStats'),
-      panelStatSimOpts: document.getElementById('panelStatSimOpts'), btnSimSelectAll: document.getElementById('btnSimSelectAll'), btnSimSelectActive: document.getElementById('btnSimSelectActive'), simSourceList: document.getElementById('simSourceList'), numSimCount: document.getElementById('numSimCount'), numSimPeakRsd: document.getElementById('numSimPeakRsd'), numSimShiftX: document.getElementById('numSimShiftX'), numSimFwhmSpread: document.getElementById('numSimFwhmSpread'), numSimSkewSpread: document.getElementById('numSimSkewSpread'), numSimBaseNoise: document.getElementById('numSimBaseNoise'), selSimBaseUnit: document.getElementById('selSimBaseUnit'), btnSimClearZones: document.getElementById('btnSimClearZones'), simZoneList: document.getElementById('simZoneList'), btnRunSim: document.getElementById('btnRunSim'), btnResimSelected: document.getElementById('btnResimSelected'), btnClearSimSeries: document.getElementById('btnClearSimSeries'),
+      panelStatSimOpts: document.getElementById('panelStatSimOpts'), btnSimSelectAll: document.getElementById('btnSimSelectAll'), btnSimSelectActive: document.getElementById('btnSimSelectActive'), simSourceList: document.getElementById('simSourceList'), numSimCount: document.getElementById('numSimCount'), numSimPeakRsd: document.getElementById('numSimPeakRsd'), numSimShiftX: document.getElementById('numSimShiftX'), numSimFwhmSpread: document.getElementById('numSimFwhmSpread'), numSimSkewSpread: document.getElementById('numSimSkewSpread'), numSimBaseNoise: document.getElementById('numSimBaseNoise'), selSimBaseUnit: document.getElementById('selSimBaseUnit'), numSimBaseWave: document.getElementById('numSimBaseWave'), btnSimClearZones: document.getElementById('btnSimClearZones'), simZoneList: document.getElementById('simZoneList'), btnRunSim: document.getElementById('btnRunSim'), btnResimSelected: document.getElementById('btnResimSelected'), btnClearSimSeries: document.getElementById('btnClearSimSeries'),
 
       panelCalcSigma: document.getElementById('panelCalcSigma'), selSigmaPickMode: document.getElementById('selSigmaPickMode'), txtSigmaUnit: document.getElementById('txtSigmaUnit'),
       sigmaMultiEpWrap: document.getElementById('sigmaMultiEpWrap'), sigmaTargetEpList: document.getElementById('sigmaTargetEpList'), btnSyncEpFromProject: document.getElementById('btnSyncEpFromProject'), btnAddSigmaTargetEp: document.getElementById('btnAddSigmaTargetEp'), btnExtractMultiSigma: document.getElementById('btnExtractMultiSigma'), btnSaveAllMultiSigma: document.getElementById('btnSaveAllMultiSigma'),
@@ -8188,6 +8193,7 @@
         if (!Number.isFinite(v)) return unit === 'pct' ? 0.8 : 5;
         return unit === 'pct' ? Math.max(0, Math.min(5, v)) : Math.max(0, Math.min(10000, v));
       };
+      const parseSimBaseWave = () => { const v = Number(dom.numSimBaseWave && dom.numSimBaseWave.value); return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 45; };
       const makeShuffledSlots = n => { const a = Array.from({ length: n }, (_, i) => i); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
       /** 分层互斥槽位抽样：将 [-maxAbs, +maxAbs] 切分为 count 个互不重叠区间并独立洗牌，确保同组平行样各条参数绝不相同 */
       const makeStratifiedValues = (count, maxAbs) => {
@@ -8260,6 +8266,7 @@
       dom.numSimFwhmSpread.addEventListener('change', () => { AppState.simFwhmSpread = parseSimFwhmSpread(); dom.numSimFwhmSpread.value = String(AppState.simFwhmSpread); });
       dom.numSimSkewSpread.addEventListener('change', () => { AppState.simSkewSpread = parseSimSkewSpread(); dom.numSimSkewSpread.value = String(AppState.simSkewSpread); });
       dom.numSimBaseNoise.addEventListener('change', () => { AppState.simBaseNoise = parseSimBaseSep(); dom.numSimBaseNoise.value = String(AppState.simBaseNoise); });
+      if (dom.numSimBaseWave) dom.numSimBaseWave.addEventListener('change', () => { AppState.simBaseWave = parseSimBaseWave(); dom.numSimBaseWave.value = String(AppState.simBaseWave); });
       if (dom.selSimBaseUnit) {
         dom.selSimBaseUnit.addEventListener('change', () => {
           AppState.simBaseUnit = dom.selSimBaseUnit.value;
@@ -8279,6 +8286,7 @@
         const skewSpread = parseSimSkewSpread();
         const baseSep = parseSimBaseSep();
         const baseUnit = dom.selSimBaseUnit ? dom.selSimBaseUnit.value : (AppState.simBaseUnit || 'pct');
+        const baseWave = parseSimBaseWave();
         const refSpan = computeMedianRefSpan(targets);
         const enabledEps = (AppState.sigmaTargetEps || []).filter(t => t && t.enabled && Number.isFinite(Number(t.ep))).map(t => Number(t.ep));
         let totalAdded = 0;
@@ -8287,7 +8295,7 @@
           const existingForBase = AppState.series.filter(ser => ser.isSimulated && (ser.simBaseId === baseS.id || ser.name.startsWith(`${baseS.name}[平行_`) || ser.name.startsWith(`${baseS.name}[模拟_`))).length;
           let gens = null;
           if (AppState.simZones.length === 0 && enabledEps.length >= 2) {
-            gens = generateBoundedBlankBatch(baseS, cnt, baseSep, baseUnit, enabledEps, refSpan);
+            gens = generateBoundedBlankBatch(baseS, cnt, baseSep, baseUnit, enabledEps, refSpan, baseWave);
           } else {
             const slots = makeShuffledSlots(cnt);
             const fwhmDeltas = makeStratifiedValues(cnt, fwhmSpread);
@@ -8295,7 +8303,7 @@
             const sa = makeDecorrelatedShiftAmp(cnt, shiftX > 0);
             gens = [];
             for (let k = 1; k <= cnt; k++) {
-              gens.push(generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseSep, { baseUnit, fwhmDeltaPct: fwhmDeltas[k - 1], skewDeltaPct: skewDeltas[k - 1], shiftUnit: sa.shifts[k - 1], ampUnit: sa.amps[k - 1], slotIndex: slots[k - 1], slotCount: cnt, refSpan }));
+              gens.push(generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseSep, { baseUnit, baseWavePct: baseWave, fwhmDeltaPct: fwhmDeltas[k - 1], skewDeltaPct: skewDeltas[k - 1], shiftUnit: sa.shifts[k - 1], ampUnit: sa.amps[k - 1], slotIndex: slots[k - 1], slotCount: cnt, refSpan }));
             }
           }
           for (let k = 1; k <= cnt; k++) {
@@ -8338,11 +8346,12 @@
         const skewSpread = parseSimSkewSpread();
         const baseSep = parseSimBaseSep();
         const baseUnit = dom.selSimBaseUnit ? dom.selSimBaseUnit.value : (AppState.simBaseUnit || 'pct');
+        const baseWave = parseSimBaseWave();
         const refSpan = computeMedianRefSpan(AppState.series.filter(ser => !ser.isSimulated));
         pushHistory(`原地重算 ${simS.name}`, seriesIdx);
         const fwhmD = makeStratifiedValues(1, fwhmSpread)[0];
         const skewD = makeStratifiedValues(1, skewSpread)[0];
-        const gen = generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseSep, { baseUnit, fwhmDeltaPct: fwhmD, skewDeltaPct: skewD, refSpan });
+        const gen = generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseSep, { baseUnit, baseWavePct: baseWave, fwhmDeltaPct: fwhmD, skewDeltaPct: skewD, refSpan });
         simS.curX = gen.curX; simS.curY = gen.curY;
         setStatus(`已原地重算「${simS.name}」，并自动级联更新峰统计、σ、LOD 与误差棒。`);
         refreshAll();
@@ -8358,6 +8367,7 @@
         const skewSpread = parseSimSkewSpread();
         const baseSep = parseSimBaseSep();
         const baseUnit = dom.selSimBaseUnit ? dom.selSimBaseUnit.value : (AppState.simBaseUnit || 'pct');
+        const baseWave = parseSimBaseWave();
         const refSpan = computeMedianRefSpan(targets);
         const enabledEps = (AppState.sigmaTargetEps || []).filter(t => t && t.enabled && Number.isFinite(Number(t.ep))).map(t => Number(t.ep));
 
@@ -8378,13 +8388,13 @@
           if (matched.length > 0) {
             let gens;
             if (AppState.simZones.length === 0 && enabledEps.length >= 2) {
-              gens = generateBoundedBlankBatch(baseS, matched.length, baseSep, baseUnit, enabledEps, refSpan);
+              gens = generateBoundedBlankBatch(baseS, matched.length, baseSep, baseUnit, enabledEps, refSpan, baseWave);
             } else {
               const slots = makeShuffledSlots(matched.length);
               const fwhmDeltas = makeStratifiedValues(matched.length, fwhmSpread);
               const skewDeltas = makeStratifiedValues(matched.length, skewSpread);
               const sa = makeDecorrelatedShiftAmp(matched.length, shiftX > 0);
-              gens = matched.map((_, j) => generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseSep, { baseUnit, fwhmDeltaPct: fwhmDeltas[j], skewDeltaPct: skewDeltas[j], shiftUnit: sa.shifts[j], ampUnit: sa.amps[j], slotIndex: slots[j], slotCount: matched.length, refSpan }));
+              gens = matched.map((_, j) => generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseSep, { baseUnit, baseWavePct: baseWave, fwhmDeltaPct: fwhmDeltas[j], skewDeltaPct: skewDeltas[j], shiftUnit: sa.shifts[j], ampUnit: sa.amps[j], slotIndex: slots[j], slotCount: matched.length, refSpan }));
             }
             matched.forEach((idx, j) => {
               AppState.series[idx].curX = gens[j].curX; AppState.series[idx].curY = gens[j].curY; AppState.series[idx].simBaseId = baseS.id;
@@ -8393,13 +8403,13 @@
           } else {
             let gens;
             if (AppState.simZones.length === 0 && enabledEps.length >= 2) {
-              gens = generateBoundedBlankBatch(baseS, cnt, baseSep, baseUnit, enabledEps, refSpan);
+              gens = generateBoundedBlankBatch(baseS, cnt, baseSep, baseUnit, enabledEps, refSpan, baseWave);
             } else {
               const slots = makeShuffledSlots(cnt);
               const fwhmDeltas = makeStratifiedValues(cnt, fwhmSpread);
               const skewDeltas = makeStratifiedValues(cnt, skewSpread);
               const sa = makeDecorrelatedShiftAmp(cnt, shiftX > 0);
-              gens = Array.from({ length: cnt }, (_, j) => generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseSep, { baseUnit, fwhmDeltaPct: fwhmDeltas[j], skewDeltaPct: skewDeltas[j], shiftUnit: sa.shifts[j], ampUnit: sa.amps[j], slotIndex: slots[j], slotCount: cnt, refSpan }));
+              gens = Array.from({ length: cnt }, (_, j) => generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseSep, { baseUnit, baseWavePct: baseWave, fwhmDeltaPct: fwhmDeltas[j], skewDeltaPct: skewDeltas[j], shiftUnit: sa.shifts[j], ampUnit: sa.amps[j], slotIndex: slots[j], slotCount: cnt, refSpan }));
             }
             for (let k = 1; k <= cnt; k++) {
               const gen = gens[k - 1];
@@ -9492,6 +9502,7 @@
       dom.numSimSkewSpread.value = String(AppState.simSkewSpread);
       dom.numSimBaseNoise.value = String(AppState.simBaseNoise);
       if (dom.selSimBaseUnit) dom.selSimBaseUnit.value = AppState.simBaseUnit || 'pct';
+      if (dom.numSimBaseWave) dom.numSimBaseWave.value = String(AppState.simBaseWave ?? 45);
       if (dom.selPeakSymScope) dom.selPeakSymScope.value = AppState.peakSymScope;
       if (dom.chkPeakSymGrad) dom.chkPeakSymGrad.checked = Boolean(AppState.peakSymGrad);
       updatePeakSymControls();
