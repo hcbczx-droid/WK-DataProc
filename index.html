@@ -447,7 +447,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.6.1</span>
+        <span class="ver">v6.6.2</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -589,7 +589,7 @@
           <div id="statModesGrid" class="mode-grid" style="display:none;">
             <button class="btn mode-btn" data-mode="stat_box">框选寻峰</button>
             <button class="btn mode-btn" data-mode="stat_pick">手动选点</button>
-            <button class="btn mode-btn" data-mode="stat_sim" style="grid-column:span 2;">误差仿真测试 [模拟]</button>
+            <button class="btn mode-btn" data-mode="stat_sim" style="grid-column:span 2;">误差仿真测试 [平行]</button>
           </div>
 
           <div id="calcModesGrid" class="mode-grid" style="display:none;">
@@ -979,9 +979,9 @@
             <div id="simZoneList" style="max-height:84px;overflow-y:auto;display:flex;flex-direction:column;gap:3px;"></div>
           </div>
           <div class="field-row" style="margin-top:8px;gap:4px;">
-            <button class="btn btn-sm btn-stat" id="btnRunSim" style="flex:1;justify-content:center;" title="为勾选的基准曲线追加生成新的[模拟]曲线">新增生成</button>
-            <button class="btn btn-sm btn-primary" id="btnResimSelected" style="flex:1;justify-content:center;" title="仅覆盖重算所选基准曲线的[模拟]曲线，其他曲线不变并自动级联更新峰统计/σ/LOD/误差棒">覆盖重算所选</button>
-            <button class="btn btn-sm btn-danger" id="btnClearSimSeries" title="删除当前数据集全部带[模拟]标识的曲线">清空</button>
+            <button class="btn btn-sm btn-stat" id="btnRunSim" style="flex:1;justify-content:center;" title="为勾选的基准曲线追加生成新的[平行]曲线">新增生成</button>
+            <button class="btn btn-sm btn-primary" id="btnResimSelected" style="flex:1;justify-content:center;" title="仅覆盖重算所选基准曲线的[平行]曲线，其他曲线不变并自动级联更新峰统计/σ/LOD/误差棒">覆盖重算所选</button>
+            <button class="btn btn-sm btn-danger" id="btnClearSimSeries" title="删除当前数据集全部带[平行]标识的曲线">清空</button>
           </div>
         </div>
 
@@ -1155,7 +1155,7 @@
         <div class="panel-section calc-theme" id="panelCalcErrBar" style="display:none;">
           <div class="panel-title" style="color:var(--calc-color);"><span>误差棒计算（Origin 绘图格式）</span></div>
           <div style="display:flex; flex-direction:column; gap:5px;">
-            <button class="btn btn-sm btn-calc" id="btnErrImportByGroup" style="width:100%;justify-content:center;" title="自动识别曲线名称中的条件/浓度（去除[模拟_k]、-1/_1/平行1等后缀），将各条件下的平行峰值分别归类汇总">从峰统计导入（自动按条件归类）</button>
+            <button class="btn btn-sm btn-calc" id="btnErrImportByGroup" style="width:100%;justify-content:center;" title="自动识别曲线名称中的条件/浓度（去除[平行_k]、-1/_1/平行1等后缀），将各条件下的平行峰值分别归类汇总">从峰统计导入（自动按条件归类）</button>
             <button class="btn btn-sm" id="btnErrAppendAsRow" style="width:100%;justify-content:center;" title="把当前全部峰统计峰值作为同一条件的平行样本追加为 1 行">追加当前峰统计为 1 行条件</button>
             <button class="btn btn-sm" id="btnPasteErrBarData" style="width:100%;justify-content:center;">粘贴平行数据（每行: 条件 平行1 平行2...）</button>
           </div>
@@ -2361,7 +2361,7 @@
       pan:        '平移视图：左键拖动画布平移视角，滚轮缩放，双击重置视图。',
       stat_box:   '框选寻峰：横向框选区间，自动按数据表顺序找出可见曲线最高峰 (X, Y) 并记录标注。',
       stat_pick:  '手动选点：直接点击图上数据点记录 (X, Y)；也可在统计表点“重选”修改错误点。',
-      stat_sim:   '误差仿真测试：可先框选重点微扰峰区（可多选），点击生成带 [模拟] 标识的仿真曲线用于算法与敏感性验证。',
+      stat_sim:   '误差仿真测试：可先框选重点微扰峰区（可多选），点击生成带 [平行] 标识的平行曲线用于算法与敏感性验证。',
       calc_sigma: '计算 σ：在空白曲线图上框选峰区间、点击固定电位或逐点取数，实时算样本标准偏差 σ 并命名永久保存。',
       calc_lod:   'LOD 计算：从峰统计表一键导入或粘贴 (浓度C, 峰高Y)，勾选线性段自动画散点拟合直线得斜率 S，选用已存 σ 即得 LOD。',
       calc_errbar:'误差棒计算：从峰统计一键导入或粘贴多组平行峰值，实时计算均值 Mean、样本标准偏差 SD (yEr±) 与 RSD%，支持预览与导出至 Origin 绘误差棒。'
@@ -2754,7 +2754,7 @@
         let colCursor = 0;
         AppState.series.forEach(s => {
           colOffsets.push({ start: colCursor, span: s.isSimulated ? 2 : 4 });
-          if (s.isSimulated) { gRow.push(s.name, ''); subRow.push('模拟X', '模拟Y'); colCursor += 2; }
+          if (s.isSimulated) { gRow.push(s.name, ''); subRow.push('平行X', '平行Y'); colCursor += 2; }
           else { gRow.push(s.name, '', '', ''); subRow.push('原X', '原Y', '副X', '副Y'); colCursor += 4; }
         });
         const strMatrix = [], numMatrix = [];
@@ -4568,19 +4568,19 @@
         }
 
         if (isWideOrBlank) {
-          // 等幅平稳 5 阶多频余弦叠加（无大斜坡，在 -1.1V~+2.0V 任意位置处理论标准差恒定一致）
-          const freqScale = Math.max(1, xSpanAbs / 0.65);
-          const freqs = [1.4, 2.7, 4.3, 6.8, 10.5].map(f => f * Math.min(2.6, Math.sqrt(freqScale)) * (0.9 + Math.random() * 0.2));
-          const phases = freqs.map(() => Math.random() * Math.PI * 2);
-          const weights = [0.34, 0.27, 0.20, 0.12, 0.07];
-          const dcW = 0.35;
+          // 真实空白平行曲线结构：~70% 整体平缓互斥偏移 + ~22% 超长周期缓弧（0.5~1.3 周期，无大波浪） + ~8% 细腻工作站微噪
+          const f1 = 0.55 + Math.random() * 0.45;
+          const f2 = 1.05 + Math.random() * 0.40;
+          const ph1 = Math.random() * Math.PI * 2;
+          const ph2 = Math.random() * Math.PI * 2;
+          const rawNoise = new Float64Array(n);
+          for (let i = 0; i < n; i++) rawNoise[i] = clamp(randn(), -1.6, 1.6);
           for (let i = 0; i < n; i++) {
             if (Number.isNaN(outY[i])) continue;
             const u = i / Math.max(1, n - 1);
-            let wave = 0;
-            for (let m = 0; m < freqs.length; m++) wave += weights[m] * Math.cos(Math.PI * freqs[m] * u + phases[m]);
-            // 归一化使宽窗内各电位自然波动贴近 maxBand 且偶有交错
-            const rawOff = dcW * dcOff + 1.55 * wave;
+            const gentleArc = 0.65 * Math.cos(Math.PI * f1 * u + ph1) + 0.35 * Math.sin(Math.PI * f2 * u + ph2);
+            const fineNoise = i > 0 && i < n - 1 ? (0.25 * rawNoise[i - 1] + 0.5 * rawNoise[i] + 0.25 * rawNoise[i + 1]) : rawNoise[i];
+            const rawOff = 0.72 * dcOff + 0.26 * gentleArc + 0.06 * fineNoise;
             outY[i] += maxBand * Math.tanh(rawOff);
           }
         } else {
@@ -4968,7 +4968,7 @@
     /** 从曲线名称提取条件/浓度基准名（自动剥离 [模拟_k]、-1、_1、#1、(1)、平行1、rep1 等平行后缀） */
     function extractConditionNameFromSeries(name) {
       let s = String(name || '').trim();
-      s = s.replace(/\[模拟[_\-\s]*\d+\]$/i, '').trim();
+      s = s.replace(/\[(?:平行|模拟)[_\-\s]*\d+\]$/i, '').trim();
       s = s.replace(/(?:[_\-\s#]+(?:平行|rep|run|trial|test)?\s*\d+|\(\d+\)|（\d+）)$/i, '').trim();
       return s || String(name || '').trim();
     }
@@ -5270,7 +5270,7 @@
 
       // 2) 非激活参考曲线（Ctrl 多选中的曲线在编辑模式下同样高亮加粗）
       const selIdxSet = new Set(getSelectedSeriesIndices('active'));
-      const isSimSer = s => Boolean(s && (s.isSimulated || /\[模拟_\d+\]|\[仿真_\d+\]/.test(s.name || '')));
+      const isSimSer = s => Boolean(s && (s.isSimulated || /\[(?:平行|模拟|仿真)_\d+\]/.test(s.name || '')));
       if (isOrigCompare) {
         // 4 档叠层对比模式：背景层按用户设定不透明度淡化垫底，主显层清晰高亮置顶
         const fadeAlpha = Math.max(0, Math.min(1, (Number(AppState.compareFadeOpacity) || 0) / 100));
@@ -6454,7 +6454,7 @@
           let xMin = Infinity, xMax = -Infinity, yMin = Infinity, yMax = -Infinity;
           for (const s of AppState.series) {
             if (!s.visible) continue;
-            const sim = Boolean(s.isSimulated || /\[模拟_\d+\]|\[仿真_\d+\]/.test(s.name || ''));
+            const sim = Boolean(s.isSimulated || /\[(?:平行|模拟|仿真)_\d+\]/.test(s.name || ''));
             const xArrs = sim ? [s.curX] : [s.origX, s.curX];
             const yArrs = sim ? [s.curY] : [s.origY, s.curY];
             for (const arr of xArrs) for (let i = 0; i < arr.length; i++) { const v = arr[i]; if (Number.isFinite(v)) { if (v < xMin) xMin = v; if (v > xMax) xMax = v; } }
@@ -6755,7 +6755,7 @@
         const isAct = selSet.has(idx), modCnt = countSeriesModified(s), addedPts = s.curX.length - s.origX.length;
         const badgeText = addedPts > 0 ? `改${modCnt}/+${addedPts}点` : `改${modCnt}`;
         const div = document.createElement('div'); div.className = 'series-item' + (isAct ? ' active' : '');
-        const resimBtnHtml = s.isSimulated ? `<button class="btn btn-xs" data-resim-one="${idx}" title="原地重算此条模拟曲线并自动更新关联表" style="padding:1px 5px;font-size:10px;">重算</button>` : '';
+        const resimBtnHtml = s.isSimulated ? `<button class="btn btn-xs" data-resim-one="${idx}" title="原地重算此条平行曲线并自动更新关联表" style="padding:1px 5px;font-size:10px;">重算</button>` : '';
         div.innerHTML = `<input type="checkbox" ${s.visible ? 'checked' : ''} title="显隐" /><span class="series-swatch" style="background:${s.color};"></span><span class="series-name" title="${s.name}（单击单选，Ctrl+单击多选，Shift+单击连选）">${s.name}</span>${modCnt > 0 ? `<span class="series-badge">${badgeText}</span>` : ''}${resimBtnHtml}`;
         div.querySelector('input').addEventListener('click', e => { e.stopPropagation(); s.visible = e.target.checked; renderPlot(); });
         const rb = div.querySelector('[data-resim-one]');
@@ -6985,8 +6985,8 @@
         const isAct = sIdx === AppState.activeSeriesIdx, sepG = sIdx > 0 ? ' sep-group-left' : '';
         const kinds = [];
         if (s.isSimulated) {
-          // 模拟曲线无原始采集列，仅展示 模拟 X / 模拟 Y（2 列）
-          kinds.push({ kind: 'editX', sub: '模拟 X', isOrig: false }, { kind: 'editY', sub: '模拟 Y', isOrig: false });
+          // 平行曲线无原始采集列，仅展示 平行 X / 平行 Y（2 列）
+          kinds.push({ kind: 'editX', sub: '平行 X', isOrig: false }, { kind: 'editY', sub: '平行 Y', isOrig: false });
         } else {
           if (showOrig) kinds.push({ kind: 'origX', sub: '原 X', isOrig: true }, { kind: 'origY', sub: '原 Y', isOrig: true });
           if (showEdit) kinds.push({ kind: 'editX', sub: '副 X', isOrig: false }, { kind: 'editY', sub: '副 Y', isOrig: false });
@@ -8265,7 +8265,7 @@
       dom.btnSimClearZones.addEventListener('click', () => { AppState.simZones = []; renderSimZoneList(); renderPlot(); });
       dom.btnRunSim.addEventListener('click', () => {
         const targets = AppState.series.filter(ser => !ser.isSimulated && AppState.simSelectedIds.has(ser.id));
-        if (targets.length === 0) { alert('请至少勾选 1 条基准曲线进行模拟。'); return; }
+        if (targets.length === 0) { alert('请至少勾选 1 条基准曲线生成平行数据。'); return; }
         const cnt = Math.max(1, Math.min(20, Math.round(Number(dom.numSimCount.value) || 3)));
         AppState.simCount = cnt; dom.numSimCount.value = String(cnt);
         const peakRsd = parseSimPeakRsd();
@@ -8279,7 +8279,7 @@
         let totalAdded = 0;
         for (const baseS of targets) {
           if (!baseS.curX || baseS.curX.length < 3) continue;
-          const existingForBase = AppState.series.filter(ser => ser.isSimulated && ser.name.startsWith(`${baseS.name}[模拟_`)).length;
+          const existingForBase = AppState.series.filter(ser => ser.isSimulated && (ser.simBaseId === baseS.id || ser.name.startsWith(`${baseS.name}[平行_`) || ser.name.startsWith(`${baseS.name}[模拟_`))).length;
           let gens = null;
           if (AppState.simZones.length === 0 && enabledEps.length >= 2) {
             gens = generateBoundedBlankBatch(baseS, cnt, baseSep, baseUnit, enabledEps, refSpan);
@@ -8298,7 +8298,7 @@
             const simIdx = existingForBase + k;
             AppState.series.push({
               id: `sim_${Date.now()}_${totalAdded}_${Math.random().toString(36).slice(2, 6)}`,
-              name: `${baseS.name}[模拟_${simIdx}]`,
+              name: `${baseS.name}[平行_${simIdx}]`,
               xCol: baseS.xCol, yCol: baseS.yCol,
               color: PALETTE[(AppState.series.length) % PALETTE.length],
               visible: true, isSimulated: true, simBaseId: baseS.id,
@@ -8309,8 +8309,8 @@
           }
         }
         setStatus(AppState.simZones.length === 0
-          ? `已生成 ${totalAdded} 条宽窗平稳空白 [模拟] 曲线（带宽 ${baseSep}${baseUnit === 'pct' ? '%' : baseUnit}，各目标电位 σ 互异且同量级）。`
-          : `已基于 ${targets.length} 条基准曲线共生成 ${totalAdded} 条 [模拟] 曲线（每组 ${cnt} 条，同组半峰宽与左右拖尾互斥差异化）。`);
+          ? `已生成 ${totalAdded} 条宽窗平稳空白 [平行] 曲线（带宽 ${baseSep}${baseUnit === 'pct' ? '%' : baseUnit}，各目标电位 σ 互异且同量级）。`
+          : `已基于 ${targets.length} 条基准曲线共生成 ${totalAdded} 条 [平行] 曲线（每组 ${cnt} 条，同组半峰宽与左右拖尾互斥差异化）。`);
         refreshAll();
       });
       function findBaseSeriesForSim(simS) {
@@ -8345,7 +8345,7 @@
       window.resimulateSingleSeries = resimulateSingleSeries;
       dom.btnResimSelected.addEventListener('click', () => {
         const targets = AppState.series.filter(ser => !ser.isSimulated && AppState.simSelectedIds.has(ser.id));
-        if (targets.length === 0) { alert('请至少勾选 1 条需要重新模拟的基准曲线。'); return; }
+        if (targets.length === 0) { alert('请至少勾选 1 条需要重算的基准曲线。'); return; }
         const cnt = Math.max(1, Math.min(20, Math.round(Number(dom.numSimCount.value) || 3)));
         const peakRsd = parseSimPeakRsd();
         const shiftX = Math.max(0, Number(dom.numSimShiftX.value) || 0);
@@ -8359,16 +8359,16 @@
         const replaceIdxs = [];
         for (const baseS of targets) {
           AppState.series.forEach((ser, i) => {
-            if (ser.isSimulated && (ser.simBaseId === baseS.id || ser.name.startsWith(`${baseS.name}[模拟_`))) replaceIdxs.push({ idx: i, baseS });
+            if (ser.isSimulated && (ser.simBaseId === baseS.id || ser.name.startsWith(`${baseS.name}[平行_`) || ser.name.startsWith(`${baseS.name}[模拟_`))) replaceIdxs.push({ idx: i, baseS });
           });
         }
-        if (replaceIdxs.length > 0) pushHistoryBatch(`覆盖重算 ${replaceIdxs.length} 条 [模拟] 曲线`, replaceIdxs.map(o => o.idx));
+        if (replaceIdxs.length > 0) pushHistoryBatch(`覆盖重算 ${replaceIdxs.length} 条 [平行] 曲线`, replaceIdxs.map(o => o.idx));
 
         let updatedCnt = 0, createdCnt = 0;
         for (const baseS of targets) {
           const matched = [];
           AppState.series.forEach((ser, i) => {
-            if (ser.isSimulated && (ser.simBaseId === baseS.id || ser.name.startsWith(`${baseS.name}[模拟_`))) matched.push(i);
+            if (ser.isSimulated && (ser.simBaseId === baseS.id || ser.name.startsWith(`${baseS.name}[平行_`) || ser.name.startsWith(`${baseS.name}[模拟_`))) matched.push(i);
           });
           if (matched.length > 0) {
             let gens;
@@ -8400,7 +8400,7 @@
               const gen = gens[k - 1];
               AppState.series.push({
                 id: `sim_${Date.now()}_${createdCnt}_${Math.random().toString(36).slice(2, 6)}`,
-                name: `${baseS.name}[模拟_${k}]`,
+                name: `${baseS.name}[平行_${k}]`,
                 xCol: baseS.xCol, yCol: baseS.yCol,
                 color: PALETTE[(AppState.series.length) % PALETTE.length],
                 visible: true, isSimulated: true, simBaseId: baseS.id,
@@ -8411,18 +8411,18 @@
             }
           }
         }
-        setStatus(`已定向重算 ${updatedCnt} 条${createdCnt > 0 ? `、新增 ${createdCnt} 条` : ''} [模拟] 曲线（其他曲线保持不变），下游峰统计/σ/LOD/误差棒已自动级联更新。`);
+        setStatus(`已定向重算 ${updatedCnt} 条${createdCnt > 0 ? `、新增 ${createdCnt} 条` : ''} [平行] 曲线（其他曲线保持不变），下游峰统计/σ/LOD/误差棒已自动级联更新。`);
         refreshAll();
       });
       dom.btnClearSimSeries.addEventListener('click', () => {
         const before = AppState.series.length;
         AppState.series = AppState.series.filter(ser => !ser.isSimulated);
         const removed = before - AppState.series.length;
-        if (removed === 0) { setStatus('当前数据集没有 [模拟] 曲线。'); return; }
+        if (removed === 0) { setStatus('当前数据集没有 [平行] 曲线。'); return; }
         if (AppState.activeSeriesIdx >= AppState.series.length) AppState.activeSeriesIdx = Math.max(0, AppState.series.length - 1);
         AppState.peakStats = AppState.peakStats.filter(st => st.seriesIdx < AppState.series.length);
         AppState.sigmaPoints = AppState.sigmaPoints.filter(p => p.seriesIdx < AppState.series.length);
-        setStatus(`已清空 ${removed} 条 [模拟] 曲线。`);
+        setStatus(`已清空 ${removed} 条 [平行] 曲线。`);
         refreshAll();
       });
 
