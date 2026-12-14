@@ -447,7 +447,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.6.4</span>
+        <span class="ver">v6.6.5</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -610,7 +610,7 @@
             <button class="submode-btn" data-peak-sub="peak_sym">峰型对称</button>
             <button class="submode-btn" data-peak-sub="brush">峰型推拉</button>
             <button class="submode-btn" data-peak-sub="erase">框选抹峰</button>
-            <button class="submode-btn" data-peak-sub="peakshift">单峰挪位</button>
+            <button class="submode-btn" data-peak-sub="peakshift">峰挪位</button>
           </div>
         </div>
 
@@ -788,12 +788,31 @@
         </div>
 
         <div class="panel-section" id="panelPeakShiftOpts" style="display:none;">
-          <div class="panel-title"><span>单峰挪位（原位基线方式）</span></div>
+          <div class="panel-title"><span>峰挪位（单峰 / 多峰同步）</span></div>
+          <div class="submode-grid" style="margin-bottom:6px;">
+            <button class="submode-btn active" data-peak-shift-multi="single" title="每次框选单个峰区（按住 Ctrl/Shift 也可追加多峰）">单峰选区</button>
+            <button class="submode-btn" data-peak-shift-multi="multi" title="连续框选多个峰区，拖动或精确位移时全部同步一起挪位">多峰同步</button>
+          </div>
+          <div class="field-row" style="margin-bottom:6px;">
+            <label for="selPeakShiftScope">作用对象</label>
+            <select id="selPeakShiftScope">
+              <option value="active">当前选中曲线（支持 Ctrl/Shift 多选）</option>
+              <option value="visible">全部可见曲线（批量同步挪位）</option>
+            </select>
+          </div>
+          <div style="font-size:11.5px;color:#475569;margin-bottom:4px;">原位基线方式</div>
           <div class="submode-grid">
             <button class="submode-btn active" data-peak-base="linear">线性基线（稳健）</button>
             <button class="submode-btn" data-peak-base="hermite">三次样条基线</button>
           </div>
-          <div class="field-row"><label for="numPeakShiftX">精确位移 ΔX</label><input type="number" id="numPeakShiftX" step="any" value="0" /></div>
+          <div id="peakShiftZoneWrap" style="display:none;margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:#475569;margin-bottom:4px;">
+              <span id="lblPeakShiftZoneCnt">已选峰区 (0)</span>
+              <span style="font-size:10.5px;color:var(--muted);">拖动任意紫区即同步挪位</span>
+            </div>
+            <div id="peakShiftZoneList" style="max-height:92px;overflow-y:auto;display:flex;flex-direction:column;gap:3px;"></div>
+          </div>
+          <div class="field-row" style="margin-top:6px;"><label for="numPeakShiftX">精确位移 ΔX</label><input type="number" id="numPeakShiftX" step="any" value="0" /></div>
           <div class="field-row" style="margin-top:8px;">
             <button class="btn btn-sm btn-primary" id="btnApplyPeakShift" disabled style="flex:1;justify-content:center;">应用精确位移</button>
             <button class="btn btn-sm" id="btnClearPeakSel" disabled>清除选区</button>
@@ -1607,7 +1626,7 @@
     const USER_PREF_KEYS = [
       'interpMethod', 'anchorSpan', 'keepNoise',
       'smoothMethod', 'smoothScope', 'smoothWindow', 'smoothIter', 'smoothFillet', 'smoothDensify',
-      'peakBaseMethod',
+      'peakBaseMethod', 'peakShiftScope', 'peakShiftMulti',
       'moveCompressScale', 'moveAxis',
       'peakSubMode', 'adjustSubMode', 'peakTiltScope', 'peakTiltDensify',
       'peakSymScope', 'peakSymFwhm', 'peakSymSkew', 'peakSymRipple', 'peakSymGrad',
@@ -1683,7 +1702,7 @@
       // 编辑参数
       interpMethod: 'hermite', anchorSpan: 6, keepNoise: false,
       smoothMethod: 'gaussian', smoothScope: 'active', smoothWindow: 9, smoothIter: 3, smoothFillet: 75, smoothDensify: 1,
-      peakBaseMethod: 'linear',
+      peakBaseMethod: 'linear', peakShiftScope: 'active', peakShiftMulti: false,
       moveScope: 'whole', localMoveOp: 'compress', moveCompressScale: 70, moveAxis: 'both', moveFeather: 8, moveDensify: 1,
       moveSelection: null, movePickingRefY: false, moveTargetY: NaN,
       // 基线调平参数 (v4.5 / v5.7 支持框选抹平 / v6.2 整合压平对齐)
@@ -1703,7 +1722,7 @@
       brushRadius: 12, brushKernel: 'gaussian',
       globalBrushScope: 'active', globalBrushPeakX: NaN, globalBrushPickingX: false, globalBrushBaseY: NaN, globalBrushPickingY: false,
       globalBrushSteep: 1.6, globalBrushOuter: 2.5, globalBrushDensify: 1,
-      peakSelection: null,
+      peakSelection: null, peakSelections: [],
 
       // 统计模式状态
       statAllVisible: true, showPeakMarkers: true,
@@ -1790,7 +1809,7 @@
       'fileName', 'headerRows', 'colNames', 'colGroups', 'colFormats',
       'rawRows', 'numericCols', 'layoutMode', 'series', 'activeSeriesIdx',
       'manualXCol', 'manualYCol', 'peakStats', 'peakGroupCounter', 'sigmaPoints',
-      'view', 'history', 'redoStack', 'peakSelection', 'moveSelection', 'editingStatUid'
+      'view', 'history', 'redoStack', 'peakSelection', 'peakSelections', 'moveSelection', 'editingStatUid'
     ];
 
     function createEmptyDatasetState() {
@@ -1799,7 +1818,7 @@
         rawRows: [], numericCols: [], layoutMode: 'xyxy', series: [], activeSeriesIdx: 0,
         manualXCol: 0, manualYCol: 1, peakStats: [], peakGroupCounter: 1, sigmaPoints: [],
         view: { xMin: 0, xMax: 1, yMin: 0, yMax: 1 }, history: [], redoStack: [],
-        peakSelection: null, moveSelection: null, editingStatUid: null
+        peakSelection: null, peakSelections: [], moveSelection: null, editingStatUid: null
       };
     }
 
@@ -1814,6 +1833,7 @@
     function applyDatasetState(ds) {
       AppState.activeDatasetId = ds.id;
       for (const k of DATASET_KEYS) AppState[k] = ds.state[k];
+      if (!Array.isArray(AppState.peakSelections)) AppState.peakSelections = AppState.peakSelection ? [AppState.peakSelection] : [];
       AppState.selectedTableCols.clear();
       AppState.selectedTableRow = -1;
       dom.selLayoutMode.value = AppState.layoutMode;
@@ -2092,7 +2112,7 @@
             peakGroupCounter: st.peakGroupCounter || 1,
             sigmaPoints: st.sigmaPoints || [],
             view: st.view || { xMin: 0, xMax: 1, yMin: 0, yMax: 1 },
-            history: [], redoStack: [], peakSelection: null, moveSelection: null, editingStatUid: null
+            history: [], redoStack: [], peakSelection: null, peakSelections: [], moveSelection: null, editingStatUid: null
           }
         };
       });
@@ -2354,7 +2374,7 @@
       peak_sym:     '峰型对称：横向框选峰区后拖动「半峰宽」与「左右拖尾」滑块，严格锁死峰位与峰高不变，打破对称公式峰的刻板感。',
       erase:        '框选抹峰：按住左键横向框选尖峰区间，松手按两侧趋势平滑抹平。',
       smooth:       '局部平滑：拉出 XY 矩形框，自动锁定连续区间并 C1 无缝衔接边缘（可选保峰样条加密）。',
-      peakshift:    '单峰挪位：第1步框选峰区间；第2步按住紫色选区左右拖动，峰平滑移位且整条曲线不断开。',
+      peakshift:    '峰挪位：支持单峰与多峰一起挪位。框选峰区后按住紫色选区左右拖动（或输入 ΔX）；切「多峰同步」或按住 Ctrl/Shift 可连续框选多个峰一起挪位，也可批量作用于多条曲线。',
       move:         '整体平移：按住左键直接拖动整条曲线平移（可锁定仅 X / 仅 Y），或输入精确 ΔX / ΔY 应用。',
       brush:        '峰型推拉：按住当前曲线上下拖动，影响半径内的点按平滑权重核跟随形变。',
       point:      '单点拖拽：靠近当前曲线某点按住左键上下拖动，仅修改该点 Y 值。',
@@ -2458,9 +2478,12 @@
         AppState.lastSeriesAnchorIdx = idx;
         s.visible = true;
       }
-      AppState.peakSelection = null; AppState.moveSelection = null; AppState.movePickingRefY = false;
-      updatePeakShiftControls(); updateMoveControls();
       const selCnt = getSelectedSeriesIndices('active').length;
+      if (AppState.peakShiftScope !== 'visible' && selCnt <= 1 && !AppState.peakShiftMulti) {
+        AppState.peakSelection = null; AppState.peakSelections = [];
+      }
+      AppState.moveSelection = null; AppState.movePickingRefY = false;
+      updatePeakShiftControls(); updateMoveControls();
       setStatus(selCnt > 1 ? `已多选 ${selCnt} 条曲线（编辑工具将对所选曲线批量生效，普通单击可恢复单选）。` : `已切换目标曲线：${AppState.series[AppState.activeSeriesIdx]?.name || s.name}`);
       refreshAll();
     }
@@ -2656,7 +2679,7 @@
           list.push(mk(0, AppState.colNames[yCol] || `Col_${yCol + 1}`, xCol, yCol, 0));
         }
       }
-      AppState.series = list; AppState.activeSeriesIdx = 0; AppState.peakSelection = null; AppState.moveSelection = null; AppState.movePickingRefY = false;
+      AppState.series = list; AppState.activeSeriesIdx = 0; AppState.peakSelection = null; AppState.peakSelections = []; AppState.moveSelection = null; AppState.movePickingRefY = false;
       AppState.peakStats = []; AppState.peakGroupCounter = 1; AppState.editingStatUid = null;
       AppState.sigmaPoints = []; AppState.selectedTableCols.clear();
       AppState.history = []; AppState.redoStack = [];
@@ -4711,6 +4734,89 @@
       return outY;
     }
 
+    /** 多峰同步挪位：一次性提取所有不重叠峰区的原位基线与纯峰高，再同时平移叠加，避免多峰依次挪动互相干扰 */
+    function computeMultiPeakShift(xArr, yArr, ranges, shiftX, baseMethod) {
+      const n = yArr.length, outY = new Float64Array(yArr);
+      if (!Array.isArray(ranges) || ranges.length === 0 || Math.abs(shiftX) < 1e-15) return outY;
+      // 过滤并按索引升序合并重叠区间
+      const sorted = ranges
+        .filter(r => r && r.idxEnd > r.idxStart && r.idxStart >= 0 && r.idxEnd < n)
+        .map(r => ({ idxStart: r.idxStart, idxEnd: r.idxEnd }))
+        .sort((a, b) => a.idxStart - b.idxStart);
+      if (sorted.length === 0) return outY;
+      const merged = [sorted[0]];
+      for (let i = 1; i < sorted.length; i++) {
+        const prev = merged[merged.length - 1], cur = sorted[i];
+        if (cur.idxStart <= prev.idxEnd) prev.idxEnd = Math.max(prev.idxEnd, cur.idxEnd);
+        else merged.push(cur);
+      }
+      if (merged.length === 1) {
+        return computeLocalPeakShift(xArr, yArr, merged[0].idxStart, merged[0].idxEnd, shiftX, baseMethod);
+      }
+      const smooth5 = u => { const c = Math.max(0, Math.min(1, u)); return c * c * c * (c * (6 * c - 15) + 10); };
+      const extracted = [];
+      let globalPeakMaxAbs = 0;
+      for (const r of merged) {
+        const base = computePeakErase(xArr, yArr, r.idxStart, r.idxEnd, baseMethod, 6, false);
+        const len = r.idxEnd - r.idxStart + 1;
+        const peakX = new Float64Array(len), peakDelta = new Float64Array(len);
+        for (let k = 0; k < len; k++) {
+          peakX[k] = xArr[r.idxStart + k];
+          peakDelta[k] = yArr[r.idxStart + k] - base[k];
+          outY[r.idxStart + k] = base[k];
+        }
+        const fadeLen = Math.min(5, Math.max(2, Math.floor(len * 0.12)));
+        peakDelta[0] = 0; peakDelta[len - 1] = 0;
+        for (let k = 1; k < fadeLen && k < len - 1; k++) {
+          const w = smooth5(k / fadeLen);
+          peakDelta[k] *= w;
+          if (len - 1 - k > k) peakDelta[len - 1 - k] *= w;
+        }
+        let maxAbs = 0;
+        for (let k = 0; k < len; k++) if (Math.abs(peakDelta[k]) > maxAbs) maxAbs = Math.abs(peakDelta[k]);
+        if (maxAbs > globalPeakMaxAbs) globalPeakMaxAbs = maxAbs;
+        extracted.push({
+          peakX, peakDelta, len, maxAbs,
+          xMinPeak: Math.min(peakX[0], peakX[len - 1]),
+          xMaxPeak: Math.max(peakX[0], peakX[len - 1]),
+          asc: peakX[len - 1] >= peakX[0]
+        });
+      }
+      const shiftedMask = new Uint8Array(n);
+      const addedDelta = new Float64Array(n);
+      for (const pk of extracted) {
+        for (let i = 0; i < n; i++) {
+          const xSrc = xArr[i] - shiftX;
+          if (xSrc < pk.xMinPeak || xSrc > pk.xMaxPeak) continue;
+          let lo = 0, hi = pk.len - 1;
+          while (hi - lo > 1) {
+            const mid = (lo + hi) >> 1;
+            if ((pk.asc && pk.peakX[mid] <= xSrc) || (!pk.asc && pk.peakX[mid] >= xSrc)) lo = mid; else hi = mid;
+          }
+          const t = Math.max(0, Math.min(1, (xSrc - pk.peakX[lo]) / ((pk.peakX[hi] - pk.peakX[lo]) || 1)));
+          const dVal = pk.peakDelta[lo] + (pk.peakDelta[hi] - pk.peakDelta[lo]) * t;
+          outY[i] += dVal;
+          addedDelta[i] += dVal;
+          shiftedMask[i] = 1;
+        }
+      }
+      if (globalPeakMaxAbs > 1e-15) {
+        const edgeIdxs = [];
+        for (let i = 1; i < n - 1; i++) {
+          const isFootEdge = (shiftedMask[i] && (!shiftedMask[i - 1] || !shiftedMask[i + 1]))
+            || (!shiftedMask[i] && (shiftedMask[i - 1] || shiftedMask[i + 1]));
+          if (isFootEdge && Math.abs(addedDelta[i]) < globalPeakMaxAbs * 0.12) edgeIdxs.push(i);
+        }
+        const snapY = new Float64Array(outY);
+        for (const i of edgeIdxs) {
+          if (!Number.isNaN(snapY[i - 1]) && !Number.isNaN(snapY[i]) && !Number.isNaN(snapY[i + 1])) {
+            outY[i] = 0.22 * snapY[i - 1] + 0.56 * snapY[i] + 0.22 * snapY[i + 1];
+          }
+        }
+      }
+      return outY;
+    }
+
     function estimateSlope(xArr, yArr, i0, i1) {
       if (i1 <= i0) return 0; let sx = 0, sy = 0, sxx = 0, sxy = 0, cnt = 0;
       for (let i = i0; i <= i1; i++) { if (Number.isNaN(xArr[i]) || Number.isNaN(yArr[i])) continue; sx += xArr[i]; sy += yArr[i]; sxx += xArr[i] * xArr[i]; sxy += xArr[i] * yArr[i]; cnt++; }
@@ -5179,11 +5285,20 @@
         ctx.strokeStyle = strokeC; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]); ctx.strokeRect(left, top, width, height); ctx.setLineDash([]);
       }
 
-      if (AppState.mode === 'peakshift' && AppState.peakSelection && AppState.peakSelection.seriesId === activeS.id) {
-        const ps = AppState.peakSelection, shiftX = (AppState.dragState && AppState.dragState.type === 'peak_drag') ? AppState.dragState.shiftX : 0;
-        const pxL = dataToPx(ps.xStart + shiftX, 0, pr).x, pxR = dataToPx(ps.xEnd + shiftX, 0, pr).x;
-        ctx.fillStyle = 'rgba(147,51,234,0.13)'; ctx.fillRect(Math.min(pxL, pxR), pr.y, Math.abs(pxR - pxL), pr.ph);
-        ctx.strokeStyle = '#9333ea'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 3]); ctx.strokeRect(Math.min(pxL, pxR), pr.y, Math.abs(pxR - pxL), pr.ph); ctx.setLineDash([]);
+      if (!isOrigCompare && AppState.mode === 'peakshift' && Array.isArray(AppState.peakSelections) && AppState.peakSelections.length > 0) {
+        const shiftX = (AppState.dragState && AppState.dragState.type === 'peak_drag') ? AppState.dragState.shiftX : 0;
+        const showMulti = AppState.peakSelections.length > 1;
+        AppState.peakSelections.forEach((ps, pIdx) => {
+          const pxL = dataToPx(ps.xStart + shiftX, 0, pr).x, pxR = dataToPx(ps.xEnd + shiftX, 0, pr).x;
+          const xL = Math.min(pxL, pxR), w = Math.abs(pxR - pxL);
+          ctx.fillStyle = 'rgba(147,51,234,0.13)'; ctx.fillRect(xL, pr.y, w, pr.ph);
+          ctx.strokeStyle = '#9333ea'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 3]); ctx.strokeRect(xL, pr.y, w, pr.ph); ctx.setLineDash([]);
+          if (showMulti || w >= 28) {
+            ctx.font = '600 10.5px Consolas, "Microsoft YaHei", sans-serif';
+            ctx.fillStyle = '#7e22ce'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+            ctx.fillText(`峰${pIdx + 1}`, xL + w / 2, pr.y + 4);
+          }
+        });
       }
       if (AppState.mode === 'baseline' && AppState.blMode === 'region' && AppState.blRegionSub === 'align' && AppState.moveSelection && AppState.moveSelection.seriesId === activeS.id) {
         const ms = AppState.moveSelection, f = AppState.blRegionFeather;
@@ -5915,12 +6030,31 @@
         } else if (AppState.mode === 'smooth') {
           AppState.dragState = { type: 'smooth', xPxStart: pos.x, yPxStart: pos.y, xPxEnd: pos.x, yPxEnd: pos.y, xDataStart: dPos.x, yDataStart: dPos.y, indices: [], preview: null };
         } else if (AppState.mode === 'peakshift') {
-          const ps = AppState.peakSelection;
-          if (ps && ps.seriesId === s.id && dPos.x >= ps.xStart && dPos.x <= ps.xEnd) {
-            pushHistory(`单峰挪位 (${s.name})`);
-            AppState.dragState = { type: 'peak_drag', startDataX: dPos.x, shiftX: 0, baseY: new Float64Array(s.curY) };
-            canvas.style.cursor = 'ew-resize';
-          } else AppState.dragState = { type: 'peak_select', xPxStart: pos.x, xPxEnd: pos.x, xDataStart: dPos.x };
+          const sels = Array.isArray(AppState.peakSelections) ? AppState.peakSelections : [];
+          const wantAdd = Boolean(e.ctrlKey || e.metaKey || e.shiftKey);
+          const hitAny = !wantAdd && sels.some(ps => dPos.x >= ps.xStart && dPos.x <= ps.xEnd);
+          if (hitAny) {
+            const targetIdxs = getSelectedSeriesIndices(AppState.peakShiftScope);
+            const snapshots = [];
+            for (const i of targetIdxs) {
+              const ser = AppState.series[i];
+              const ranges = [];
+              for (const ps of sels) {
+                const rng = findIndexRangeByX(ser.curX, ps.xStart, ps.xEnd);
+                if (rng.idxStart >= 0 && rng.idxEnd > rng.idxStart + 1) ranges.push(rng);
+              }
+              if (ranges.length > 0) snapshots.push({ seriesIdx: i, baseY: new Float64Array(ser.curY), ranges });
+            }
+            if (snapshots.length > 0) {
+              const peakTag = sels.length > 1 ? `${sels.length}峰同步` : '单峰';
+              const serTag = snapshots.length > 1 ? `${snapshots.length}条曲线` : AppState.series[snapshots[0].seriesIdx].name;
+              pushHistoryBatch(`峰挪位·${peakTag} (${serTag})`, snapshots.map(o => o.seriesIdx));
+              AppState.dragState = { type: 'peak_drag', startDataX: dPos.x, shiftX: 0, snapshots };
+              canvas.style.cursor = 'ew-resize';
+            }
+          } else {
+            AppState.dragState = { type: 'peak_select', xPxStart: pos.x, xPxEnd: pos.x, xDataStart: dPos.x, append: Boolean(AppState.peakShiftMulti || wantAdd) };
+          }
         } else if (AppState.mode === 'move') {
           pushHistory(`整体平移 (${s.name})`);
           AppState.dragState = { type: 'move', startData: dPos, baseX: new Float64Array(s.curX), baseY: new Float64Array(s.curY) };
@@ -6016,8 +6150,9 @@
             const searchAll = (AppState.mode === 'stat_pick' && AppState.statAllVisible && AppState.editingStatUid === null) || (AppState.mode === 'calc_sigma' && AppState.sigmaPickMode === 'click_pt');
             const hit = findNearestPoint(pos, pr, searchAll);
             AppState.hoverIndex = hit.rowIdx; AppState.hoverSeriesIdx = hit.seriesIdx;
-            if (AppState.mode === 'peakshift' && AppState.peakSelection && AppState.peakSelection.seriesId === s.id) {
-              dom.canvas.style.cursor = (AppState.mouseData.x >= AppState.peakSelection.xStart && AppState.mouseData.x <= AppState.peakSelection.xEnd) ? 'ew-resize' : 'crosshair';
+            if (AppState.mode === 'peakshift' && Array.isArray(AppState.peakSelections) && AppState.peakSelections.length > 0) {
+              const overAny = AppState.peakSelections.some(ps => AppState.mouseData.x >= ps.xStart && AppState.mouseData.x <= ps.xEnd);
+              dom.canvas.style.cursor = (overAny && !(e.ctrlKey || e.metaKey || e.shiftKey)) ? 'ew-resize' : 'crosshair';
             } else if (AppState.mode === 'baseline' && AppState.blMode === 'region' && AppState.blRegionSub === 'align') {
               if (AppState.movePickingRefY) dom.canvas.style.cursor = 'crosshair';
               else if (AppState.moveSelection && AppState.moveSelection.seriesId === s.id && AppState.mouseData.x >= AppState.moveSelection.xStart && AppState.mouseData.x <= AppState.moveSelection.xEnd) {
@@ -6142,7 +6277,10 @@
           syncLodLiveDuringDrag(); renderPlot();
         } else if (ds.type === 'peak_drag') {
           ds.shiftX = pxToData(pos.x, pos.y, pr).x - ds.startDataX;
-          s.curY = computeLocalPeakShift(s.curX, ds.baseY, AppState.peakSelection.idxStart, AppState.peakSelection.idxEnd, ds.shiftX, AppState.peakBaseMethod);
+          for (const snap of (ds.snapshots || [])) {
+            const ser = AppState.series[snap.seriesIdx];
+            if (ser) ser.curY = computeMultiPeakShift(ser.curX, snap.baseY, snap.ranges, ds.shiftX, AppState.peakBaseMethod);
+          }
           dom.numPeakShiftX.value = Number(ds.shiftX.toPrecision(5)); syncLodLiveDuringDrag(); renderPlot();
         } else if (ds.type === 'move') {
           const curD = pxToData(pos.x, pos.y, pr), dx = AppState.moveAxis === 'y' ? 0 : (curD.x - ds.startData.x), dy = AppState.moveAxis === 'x' ? 0 : (curD.y - ds.startData.y);
@@ -6294,17 +6432,46 @@
           refreshAll();
         } else if (ds.type === 'peak_select') {
           const pr = getPlotRect(), xEndData = pxToData(ds.xPxEnd, pr.y, pr).x;
-          const { idxStart, idxEnd } = findIndexRangeByX(s.curX, Math.min(ds.xDataStart, xEndData), Math.max(ds.xDataStart, xEndData));
+          const xMinSel = Math.min(ds.xDataStart, xEndData), xMaxSel = Math.max(ds.xDataStart, xEndData);
+          const { idxStart, idxEnd } = findIndexRangeByX(s.curX, xMinSel, xMaxSel);
           if (idxStart >= 0 && idxEnd > idxStart + 1) {
-            AppState.peakSelection = { seriesId: s.id, idxStart, idxEnd, xStart: Math.min(s.curX[idxStart], s.curX[idxEnd]), xEnd: Math.max(s.curX[idxStart], s.curX[idxEnd]) };
-            updatePeakShiftControls(); setStatus(`已选中峰区间 [#${idxStart + 1}~#${idxEnd + 1}]：按住紫色选区左右拖动即可挪动。`);
+            const newSel = { seriesId: s.id, idxStart, idxEnd, xStart: Math.min(s.curX[idxStart], s.curX[idxEnd]), xEnd: Math.max(s.curX[idxStart], s.curX[idxEnd]) };
+            if (ds.append) {
+              const next = [...(AppState.peakSelections || []), newSel].sort((a, b) => a.xStart - b.xStart);
+              const merged = [];
+              for (const item of next) {
+                const prev = merged[merged.length - 1];
+                if (prev && item.xStart <= prev.xEnd) {
+                  prev.xEnd = Math.max(prev.xEnd, item.xEnd);
+                  const r = findIndexRangeByX(s.curX, prev.xStart, prev.xEnd);
+                  prev.idxStart = r.idxStart; prev.idxEnd = r.idxEnd;
+                } else merged.push({ ...item });
+              }
+              AppState.peakSelections = merged;
+            } else {
+              AppState.peakSelections = [newSel];
+            }
+            AppState.peakSelection = AppState.peakSelections[0] || null;
+            updatePeakShiftControls();
+            const cnt = AppState.peakSelections.length;
+            setStatus(cnt > 1
+              ? `已选中 ${cnt} 个峰区：按住任意紫色选区左右拖动即可全部同步挪位。`
+              : `已选中峰区 [#${idxStart + 1}~#${idxEnd + 1}]：按住紫色选区左右拖动即可挪位（切「多峰同步」或按住 Ctrl 拖选可追加更多峰）。`);
           }
           renderPlot();
         } else if (ds.type === 'peak_drag') {
-          if (AppState.peakSelection && Math.abs(ds.shiftX) > 1e-12) {
-            const { idxStart, idxEnd } = findIndexRangeByX(s.curX, AppState.peakSelection.xStart + ds.shiftX, AppState.peakSelection.xEnd + ds.shiftX);
-            if (idxStart >= 0 && idxEnd > idxStart + 1) AppState.peakSelection = { seriesId: s.id, idxStart, idxEnd, xStart: Math.min(s.curX[idxStart], s.curX[idxEnd]), xEnd: Math.max(s.curX[idxStart], s.curX[idxEnd]) };
-            setStatus(`已将峰位平移 ΔX = ${formatTick(ds.shiftX)}。`);
+          if (Array.isArray(AppState.peakSelections) && AppState.peakSelections.length > 0 && Math.abs(ds.shiftX) > 1e-12) {
+            AppState.peakSelections = AppState.peakSelections.map(ps => {
+              const nxStart = ps.xStart + ds.shiftX, nxEnd = ps.xEnd + ds.shiftX;
+              const rng = findIndexRangeByX(s.curX, nxStart, nxEnd);
+              return (rng.idxStart >= 0 && rng.idxEnd > rng.idxStart + 1)
+                ? { seriesId: s.id, idxStart: rng.idxStart, idxEnd: rng.idxEnd, xStart: Math.min(s.curX[rng.idxStart], s.curX[rng.idxEnd]), xEnd: Math.max(s.curX[rng.idxStart], s.curX[rng.idxEnd]) }
+                : { ...ps, xStart: nxStart, xEnd: nxEnd };
+            });
+            AppState.peakSelection = AppState.peakSelections[0] || null;
+            updatePeakShiftControls();
+            const pCnt = AppState.peakSelections.length, sCnt = (ds.snapshots || []).length;
+            setStatus(`已完成 ${pCnt > 1 ? `${pCnt} 个峰同步` : '单峰'}挪位 ΔX = ${formatTick(ds.shiftX)}${sCnt > 1 ? `（共 ${sCnt} 条曲线）` : ''}。`);
           }
           refreshAll();
         } else if (ds.type === 'move_select') {
@@ -6584,7 +6751,7 @@
       panelPeakSymOpts: document.getElementById('panelPeakSymOpts'), selPeakSymScope: document.getElementById('selPeakSymScope'), rngPeakSymFwhm: document.getElementById('rngPeakSymFwhm'), lblPeakSymFwhm: document.getElementById('lblPeakSymFwhm'), rngPeakSymSkew: document.getElementById('rngPeakSymSkew'), lblPeakSymSkew: document.getElementById('lblPeakSymSkew'), rngPeakSymRipple: document.getElementById('rngPeakSymRipple'), lblPeakSymRipple: document.getElementById('lblPeakSymRipple'), chkPeakSymGrad: document.getElementById('chkPeakSymGrad'), btnPeakSymReseed: document.getElementById('btnPeakSymReseed'), btnPeakSymReset: document.getElementById('btnPeakSymReset'), btnClearPeakSymSel: document.getElementById('btnClearPeakSymSel'),
       panelEraseOpts: document.getElementById('panelEraseOpts'), interpMethodBtns: Array.from(document.querySelectorAll('[data-interp-method]')), numAnchorSpan: document.getElementById('numAnchorSpan'), chkKeepNoise: document.getElementById('chkKeepNoise'),
       panelSmoothOpts: document.getElementById('panelSmoothOpts'), selSmoothScope: document.getElementById('selSmoothScope'), smoothMethodBtns: Array.from(document.querySelectorAll('[data-smooth-method]')), smoothWinWrap: document.getElementById('smoothWinWrap'), smoothIterWrap: document.getElementById('smoothIterWrap'), smoothFilletWrap: document.getElementById('smoothFilletWrap'), rngSmoothFillet: document.getElementById('rngSmoothFillet'), lblSmoothFillet: document.getElementById('lblSmoothFillet'), rngSmoothWin: document.getElementById('rngSmoothWin'), lblSmoothWin: document.getElementById('lblSmoothWin'), numSmoothIter: document.getElementById('numSmoothIter'), selSmoothDensify: document.getElementById('selSmoothDensify'), smoothUpsampleBtns: document.getElementById('smoothUpsampleBtns'), btnUpsampleActive: document.getElementById('btnUpsampleActive'), btnUpsampleVisible: document.getElementById('btnUpsampleVisible'),
-      panelPeakShiftOpts: document.getElementById('panelPeakShiftOpts'), peakBaseBtns: Array.from(document.querySelectorAll('[data-peak-base]')), numPeakShiftX: document.getElementById('numPeakShiftX'), btnApplyPeakShift: document.getElementById('btnApplyPeakShift'), btnClearPeakSel: document.getElementById('btnClearPeakSel'),
+      panelPeakShiftOpts: document.getElementById('panelPeakShiftOpts'), peakShiftMultiBtns: Array.from(document.querySelectorAll('[data-peak-shift-multi]')), selPeakShiftScope: document.getElementById('selPeakShiftScope'), peakBaseBtns: Array.from(document.querySelectorAll('[data-peak-base]')), peakShiftZoneWrap: document.getElementById('peakShiftZoneWrap'), lblPeakShiftZoneCnt: document.getElementById('lblPeakShiftZoneCnt'), peakShiftZoneList: document.getElementById('peakShiftZoneList'), numPeakShiftX: document.getElementById('numPeakShiftX'), btnApplyPeakShift: document.getElementById('btnApplyPeakShift'), btnClearPeakSel: document.getElementById('btnClearPeakSel'),
       panelMoveOpts: document.getElementById('panelMoveOpts'), moveAxisBtns: Array.from(document.querySelectorAll('[data-move-axis]')), rngCompressScale: document.getElementById('rngCompressScale'), lblCompressScale: document.getElementById('lblCompressScale'), btnApplyCompress: document.getElementById('btnApplyCompress'), numTargetBaseY: document.getElementById('numTargetBaseY'), btnPickBaseY: document.getElementById('btnPickBaseY'), btnAlignBaseY: document.getElementById('btnAlignBaseY'), btnClearMoveSel: document.getElementById('btnClearMoveSel'), numMoveDx: document.getElementById('numMoveDx'), numMoveDy: document.getElementById('numMoveDy'), btnApplyMove: document.getElementById('btnApplyMove'),
       panelBrushOpts: document.getElementById('panelBrushOpts'), rngBrushRadius: document.getElementById('rngBrushRadius'), lblBrushRadius: document.getElementById('lblBrushRadius'), brushKernelBtns: Array.from(document.querySelectorAll('[data-brush-kernel]')), selGlobalBrushScope: document.getElementById('selGlobalBrushScope'), numGlobalBrushPeakX: document.getElementById('numGlobalBrushPeakX'), btnGlobalBrushPickX: document.getElementById('btnGlobalBrushPickX'), btnGlobalBrushClearX: document.getElementById('btnGlobalBrushClearX'), numGlobalBrushBaseY: document.getElementById('numGlobalBrushBaseY'), btnGlobalBrushPickY: document.getElementById('btnGlobalBrushPickY'), btnGlobalBrushAutoY: document.getElementById('btnGlobalBrushAutoY'), rngGlobalBrushSteep: document.getElementById('rngGlobalBrushSteep'), lblGlobalBrushSteep: document.getElementById('lblGlobalBrushSteep'), rngGlobalBrushOuter: document.getElementById('rngGlobalBrushOuter'), lblGlobalBrushOuter: document.getElementById('lblGlobalBrushOuter'), selGlobalBrushDensify: document.getElementById('selGlobalBrushDensify'),
       panelBaselineOpts: document.getElementById('panelBaselineOpts'), blModeBtns: Array.from(document.querySelectorAll('[data-bl-mode]')), blWholeWrap: document.getElementById('blWholeWrap'), blRegionWrap: document.getElementById('blRegionWrap'), blRegionSubBtns: Array.from(document.querySelectorAll('[data-bl-region-sub]')), blRegionAutoWrap: document.getElementById('blRegionAutoWrap'), blRegionAlignWrap: document.getElementById('blRegionAlignWrap'), blRegionHintText: document.getElementById('blRegionHintText'), selBlScope: document.getElementById('selBlScope'), numBlTargetY: document.getElementById('numBlTargetY'), btnBlPickY: document.getElementById('btnBlPickY'), btnBlAutoMean: document.getElementById('btnBlAutoMean'), btnBlSetZero: document.getElementById('btnBlSetZero'), blModelBtns: Array.from(document.querySelectorAll('[data-bl-model]')), rngBlStrength: document.getElementById('rngBlStrength'), lblBlStrength: document.getElementById('lblBlStrength'), blProtectBtns: Array.from(document.querySelectorAll('[data-bl-protect]')), blFeatherWrap: document.getElementById('blFeatherWrap'), rngBlFeather: document.getElementById('rngBlFeather'), lblBlFeather: document.getElementById('lblBlFeather'), rngBlRegionRipple: document.getElementById('rngBlRegionRipple'), lblBlRegionRipple: document.getElementById('lblBlRegionRipple'), rngBlRegionFeather: document.getElementById('rngBlRegionFeather'), lblBlRegionFeather: document.getElementById('lblBlRegionFeather'), selBlRegionDensify: document.getElementById('selBlRegionDensify'), btnBlClearZones: document.getElementById('btnBlClearZones'), blZoneList: document.getElementById('blZoneList'), btnApplyBaseline: document.getElementById('btnApplyBaseline'),
@@ -6637,8 +6804,22 @@
 
     function setStatus(msg) { dom.statusMsg.textContent = msg; }
     function updatePeakShiftControls() {
-      const hasSel = Boolean(AppState.peakSelection && getActiveSeries() && AppState.peakSelection.seriesId === getActiveSeries().id);
+      const sels = Array.isArray(AppState.peakSelections) ? AppState.peakSelections : [];
+      const hasSel = sels.length > 0 && Boolean(getActiveSeries());
       dom.btnApplyPeakShift.disabled = !hasSel; dom.btnClearPeakSel.disabled = !hasSel;
+      if (dom.peakShiftMultiBtns) {
+        dom.peakShiftMultiBtns.forEach(b => b.classList.toggle('active', (b.dataset.peakShiftMulti === 'multi') === Boolean(AppState.peakShiftMulti)));
+      }
+      if (dom.peakShiftZoneWrap && dom.peakShiftZoneList) {
+        dom.peakShiftZoneWrap.style.display = sels.length > 0 ? '' : 'none';
+        if (dom.lblPeakShiftZoneCnt) dom.lblPeakShiftZoneCnt.textContent = `已选峰区 (${sels.length})`;
+        dom.peakShiftZoneList.innerHTML = sels.map((ps, idx) =>
+          `<div style="display:flex;align-items:center;justify-content:space-between;background:#f5f3ff;border:1px solid #ddd6fe;border-radius:4px;padding:2px 6px;font-size:11px;color:#5b21b6;">
+            <span><strong>峰${idx + 1}</strong>: [${formatTick(ps.xStart)} ~ ${formatTick(ps.xEnd)}]</span>
+            <button class="btn btn-xs" data-del-peak-sel="${idx}" style="padding:0 5px;line-height:1.4;border:none;background:transparent;color:#7c3aed;cursor:pointer;" title="移除此峰区">×</button>
+          </div>`
+        ).join('');
+      }
     }
     function updatePeakTiltControls() {
       const s = getActiveSeries(), ts = AppState.peakTiltSelection;
@@ -7881,20 +8062,71 @@
       };
       dom.btnUpsampleActive.addEventListener('click', () => runBatchUpsample(false));
       dom.btnUpsampleVisible.addEventListener('click', () => runBatchUpsample(true));
+      if (dom.peakShiftMultiBtns) {
+        dom.peakShiftMultiBtns.forEach(btn => btn.addEventListener('click', () => {
+          AppState.peakShiftMulti = btn.dataset.peakShiftMulti === 'multi';
+          updatePeakShiftControls();
+          setStatus(AppState.peakShiftMulti ? '已切换「多峰同步」：可连续框选多个峰区，拖动任意紫区即可全部一起挪位。' : '已切换「单峰选区」：框选单个峰区挪位（按住 Ctrl/Shift 仍可快捷追加多峰）。');
+        }));
+      }
+      if (dom.selPeakShiftScope) {
+        dom.selPeakShiftScope.addEventListener('change', () => {
+          AppState.peakShiftScope = dom.selPeakShiftScope.value;
+          updatePeakShiftControls(); renderPlot();
+        });
+      }
+      if (dom.peakShiftZoneList) {
+        dom.peakShiftZoneList.addEventListener('click', e => {
+          const btn = e.target.closest('[data-del-peak-sel]');
+          if (!btn) return;
+          const idx = Number(btn.dataset.delPeakSel);
+          if (Array.isArray(AppState.peakSelections) && idx >= 0 && idx < AppState.peakSelections.length) {
+            AppState.peakSelections.splice(idx, 1);
+            AppState.peakSelection = AppState.peakSelections[0] || null;
+            updatePeakShiftControls(); renderPlot();
+          }
+        });
+      }
       dom.peakBaseBtns.forEach(btn => btn.addEventListener('click', () => {
         AppState.peakBaseMethod = btn.dataset.peakBase;
         dom.peakBaseBtns.forEach(b => b.classList.toggle('active', b.dataset.peakBase === AppState.peakBaseMethod));
       }));
       dom.btnApplyPeakShift.addEventListener('click', () => {
-        const s = getActiveSeries(), ps = AppState.peakSelection; if (!s || !ps || ps.seriesId !== s.id) return;
+        const s = getActiveSeries(), sels = Array.isArray(AppState.peakSelections) ? AppState.peakSelections : [];
+        if (!s || sels.length === 0) return;
         const shiftX = Number(dom.numPeakShiftX.value); if (Number.isNaN(shiftX) || shiftX === 0) return;
-        pushHistory(`单峰精确挪位 ΔX=${shiftX} (${s.name})`);
-        s.curY = computeLocalPeakShift(s.curX, s.curY, ps.idxStart, ps.idxEnd, shiftX, AppState.peakBaseMethod);
-        const { idxStart, idxEnd } = findIndexRangeByX(s.curX, ps.xStart + shiftX, ps.xEnd + shiftX);
-        if (idxStart >= 0 && idxEnd > idxStart + 1) AppState.peakSelection = { seriesId: s.id, idxStart, idxEnd, xStart: Math.min(s.curX[idxStart], s.curX[idxEnd]), xEnd: Math.max(s.curX[idxStart], s.curX[idxEnd]) };
+        const targetIdxs = getSelectedSeriesIndices(AppState.peakShiftScope);
+        const jobs = [];
+        for (const i of targetIdxs) {
+          const ser = AppState.series[i];
+          const ranges = [];
+          for (const ps of sels) {
+            const rng = findIndexRangeByX(ser.curX, ps.xStart, ps.xEnd);
+            if (rng.idxStart >= 0 && rng.idxEnd > rng.idxStart + 1) ranges.push(rng);
+          }
+          if (ranges.length > 0) jobs.push({ seriesIdx: i, ranges });
+        }
+        if (jobs.length === 0) return;
+        const peakTag = sels.length > 1 ? `${sels.length}峰同步` : '单峰';
+        const serTag = jobs.length > 1 ? `${jobs.length}条曲线` : AppState.series[jobs[0].seriesIdx].name;
+        pushHistoryBatch(`峰精确挪位·${peakTag} ΔX=${shiftX} (${serTag})`, jobs.map(j => j.seriesIdx));
+        for (const job of jobs) {
+          const ser = AppState.series[job.seriesIdx];
+          ser.curY = computeMultiPeakShift(ser.curX, ser.curY, job.ranges, shiftX, AppState.peakBaseMethod);
+        }
+        AppState.peakSelections = sels.map(ps => {
+          const nxStart = ps.xStart + shiftX, nxEnd = ps.xEnd + shiftX;
+          const rng = findIndexRangeByX(s.curX, nxStart, nxEnd);
+          return (rng.idxStart >= 0 && rng.idxEnd > rng.idxStart + 1)
+            ? { seriesId: s.id, idxStart: rng.idxStart, idxEnd: rng.idxEnd, xStart: Math.min(s.curX[rng.idxStart], s.curX[rng.idxEnd]), xEnd: Math.max(s.curX[rng.idxStart], s.curX[rng.idxEnd]) }
+            : { ...ps, xStart: nxStart, xEnd: nxEnd };
+        });
+        AppState.peakSelection = AppState.peakSelections[0] || null;
+        updatePeakShiftControls();
+        setStatus(`已完成 ${sels.length > 1 ? `${sels.length} 个峰同步` : '单峰'}精确挪位 ΔX = ${formatTick(shiftX)}${jobs.length > 1 ? `（共 ${jobs.length} 条曲线）` : ''}。`);
         refreshAll();
       });
-      dom.btnClearPeakSel.addEventListener('click', () => { AppState.peakSelection = null; updatePeakShiftControls(); renderPlot(); });
+      dom.btnClearPeakSel.addEventListener('click', () => { AppState.peakSelection = null; AppState.peakSelections = []; updatePeakShiftControls(); renderPlot(); });
       dom.moveAxisBtns.forEach(btn => btn.addEventListener('click', () => {
         AppState.moveAxis = btn.dataset.moveAxis;
         dom.moveAxisBtns.forEach(b => b.classList.toggle('active', b.dataset.moveAxis === AppState.moveAxis));
@@ -9472,6 +9704,8 @@
       if (dom.rngSmoothFillet) { dom.rngSmoothFillet.value = String(AppState.smoothFillet || 75); dom.lblSmoothFillet.textContent = `${AppState.smoothFillet || 75}%`; }
       dom.selSmoothDensify.value = String(AppState.smoothDensify);
       dom.peakBaseBtns.forEach(b => b.classList.toggle('active', b.dataset.peakBase === AppState.peakBaseMethod));
+      if (dom.selPeakShiftScope) dom.selPeakShiftScope.value = AppState.peakShiftScope || 'active';
+      if (dom.peakShiftMultiBtns) dom.peakShiftMultiBtns.forEach(b => b.classList.toggle('active', (b.dataset.peakShiftMulti === 'multi') === Boolean(AppState.peakShiftMulti)));
       dom.selPeakTiltScope.value = AppState.peakTiltScope;
       dom.selPeakTiltDensify.value = String(AppState.peakTiltDensify);
       dom.rngCompressScale.value = String(AppState.moveCompressScale); dom.lblCompressScale.textContent = `${AppState.moveCompressScale}%`;
@@ -9629,7 +9863,7 @@
           <details style="background:#ffffff;border:1px solid var(--border);border-radius:6px;padding:5px 8px;">
             <summary style="cursor:pointer;font-weight:600;color:#1e293b;user-select:none;">③ 已同步个人习惯参数（${USER_PREF_KEYS.length} 项 · 点击展开查看）</summary>
             <div style="margin-top:6px;font-size:11.5px;color:#334155;line-height:1.65;display:flex;flex-direction:column;gap:4px;">
-              <div><strong>峰型调整：</strong>重塑(${t(AppState.globalBrushScope)}/陡度${Number(AppState.globalBrushSteep).toFixed(1)}/分离${Number(AppState.globalBrushOuter).toFixed(1)}%/加密${AppState.globalBrushDensify}×) · 倾斜(${t(AppState.peakTiltScope)}/加密${AppState.peakTiltDensify}×) · 对称(${t(AppState.peakSymScope)}/宽${AppState.peakSymFwhm}%/拖尾${AppState.peakSymSkew > 0 ? '+' : ''}${AppState.peakSymSkew}%/微起伏${AppState.peakSymRipple}%/梯度${onOff(AppState.peakSymGrad)}) · 推拉(半径${AppState.brushRadius}/${t(AppState.brushKernel)}) · 抹峰(${t(AppState.interpMethod)}/参考${AppState.anchorSpan}点/噪声${onOff(AppState.keepNoise)})</div>
+              <div><strong>峰型调整：</strong>重塑(${t(AppState.globalBrushScope)}/陡度${Number(AppState.globalBrushSteep).toFixed(1)}/分离${Number(AppState.globalBrushOuter).toFixed(1)}%/加密${AppState.globalBrushDensify}×) · 倾斜(${t(AppState.peakTiltScope)}/加密${AppState.peakTiltDensify}×) · 对称(${t(AppState.peakSymScope)}/宽${AppState.peakSymFwhm}%/拖尾${AppState.peakSymSkew > 0 ? '+' : ''}${AppState.peakSymSkew}%/微起伏${AppState.peakSymRipple}%/梯度${onOff(AppState.peakSymGrad)}) · 推拉(半径${AppState.brushRadius}/${t(AppState.brushKernel)}) · 抹峰(${t(AppState.interpMethod)}/参考${AppState.anchorSpan}点/噪声${onOff(AppState.keepNoise)}) · 挪位(${AppState.peakShiftMulti ? '多峰同步' : '单峰'}/${t(AppState.peakShiftScope)}/${t(AppState.peakBaseMethod)})</div>
               <div><strong>基线与调整：</strong>基线(${t(AppState.blMode)}/${t(AppState.blScope)}/${t(AppState.blModel)}/强度${AppState.blStrength}%/${t(AppState.blProtect)} · 框选${t(AppState.blRegionSub)}/微幅${Number(AppState.blRegionRipple).toFixed(2)}%/羽化${AppState.blRegionFeather}/加密${AppState.blRegionDensify}×) · 平滑(${t(AppState.smoothScope)}/${t(AppState.smoothMethod)}/窗${AppState.smoothWindow}/${AppState.smoothIter}次/倒圆${AppState.smoothFillet}%/加密${AppState.smoothDensify}×) · 平移(${t(AppState.moveAxis)})</div>
               <div><strong>统计与计算：</strong>寻峰(全可见${onOff(AppState.statAllVisible)}/标注${onOff(AppState.showPeakMarkers)}) · 仿真(${AppState.simCount}组/波动${AppState.simPeakRsd}%/ΔX${AppState.simShiftX}/半峰宽±${AppState.simFwhmSpread}%/拖尾±${AppState.simSkewSpread}%/分离${AppState.simBaseNoise}%) · σ(${t(AppState.sigmaPickMode)}/单位${AppState.sigmaUnit}) · LOD(${AppState.lodFactor}σ/单位${AppState.lodConcUnit}/${AppState.lodAnalyte}/${AppState.lodPiecewise ? '双段' : '单段'}/${t(AppState.lodDragMode)})</div>
               <div><strong>视图与保存：</strong>自动保存(${AppState.autoSaveMinutes > 0 ? `每${AppState.autoSaveMinutes}分钟` : '关闭'}) · 原虚线(${onOff(AppState.showOrig)}) · 显示点(${onOff(AppState.showPoints)}) · 改点高亮(${onOff(AppState.highlightMod)}) · 仅缩X(${onOff(AppState.zoomXOnly)}) · 隐标注(${onOff(AppState.hideAnnotations)}) · 对比淡化(${AppState.compareFadeOpacity}%) · 表格(原${onOff(AppState.showOrigCols)}/副${onOff(AppState.showEditCols)}/仅改行${onOff(AppState.onlyModifiedRows)})</div>
