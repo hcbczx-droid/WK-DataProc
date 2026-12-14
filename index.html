@@ -447,11 +447,11 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.5.5</span>
-        <button type="button" class="sidebar-icon-btn is-open" id="btnToggleLeft" title="收起左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
+        <span class="ver">v6.6.0</span>
+        <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
-            <rect class="sb-pane-fill" x="3.2" y="4.2" width="4.5" height="11.6" rx="1.2" fill="currentColor" fill-opacity="0.22" stroke="none"></rect>
+            <rect class="sb-pane-fill" x="3.2" y="4.2" width="4.5" height="11.6" rx="1.2" fill="currentColor" fill-opacity="0.22" stroke="none" style="display:none;"></rect>
             <line x1="7.8" y1="3.8" x2="7.8" y2="16.2"></line>
           </svg>
         </button>
@@ -523,10 +523,10 @@
         </div>
 
         <button class="btn btn-calc" id="btnInstallPwa" style="display:none;" title="安装为桌面独立应用程序（支持离线使用与自动更新）">安装应用</button>
-        <button type="button" class="sidebar-icon-btn is-open" id="btnToggleTable" title="收起右侧实时数据表" aria-label="切换右侧数据表">
+        <button type="button" class="sidebar-icon-btn" id="btnToggleTable" title="展开右侧实时数据表" aria-label="切换右侧数据表">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
-            <rect class="sb-pane-fill" x="12.3" y="4.2" width="4.5" height="11.6" rx="1.2" fill="currentColor" fill-opacity="0.22" stroke="none"></rect>
+            <rect class="sb-pane-fill" x="12.3" y="4.2" width="4.5" height="11.6" rx="1.2" fill="currentColor" fill-opacity="0.22" stroke="none" style="display:none;"></rect>
             <line x1="12.2" y1="3.8" x2="12.2" y2="16.2"></line>
           </svg>
         </button>
@@ -541,8 +541,8 @@
     </nav>
 
     <div class="workspace" id="workspace">
-      <!-- 左侧控制栏 -->
-      <aside class="sidebar-left" id="sidebarLeft">
+      <!-- 左侧控制栏（默认收起，呈现纯净画布） -->
+      <aside class="sidebar-left collapsed" id="sidebarLeft">
         <div class="panel-section">
           <div class="panel-title">
             <span>1. 多曲线与列结构</span>
@@ -959,7 +959,18 @@
           <div class="field-row"><label for="numSimShiftX">峰位微漂 (ΔX)</label><input type="number" id="numSimShiftX" min="0" step="any" value="0" /></div>
           <div class="field-row"><label for="numSimFwhmSpread" title="同一基准曲线的各条平行样采用互斥槽位分配不同半峰宽偏移，保证同组内各条胖瘦互不相同">半峰宽差异 (±%)</label><input type="number" id="numSimFwhmSpread" min="0" max="40" step="1" value="8" /></div>
           <div class="field-row"><label for="numSimSkewSpread" title="同一基准曲线的各条平行样采用互斥槽位分配不同左右拖尾/不对称度，保证同组内各条峰形互不相同">左右拖尾差异 (±%)</label><input type="number" id="numSimSkewSpread" min="0" max="45" step="1" value="15" /></div>
-          <div class="field-row"><label for="numSimBaseNoise" title="控制全曲线平滑低频基线分离带宽与线型差异，无缝贯穿峰底无边界台阶，允许自然偶发贴合但不超界">基线分离度 (%)</label><input type="number" id="numSimBaseNoise" min="0" max="5" step="0.05" value="0.8" /></div>
+          <div class="field-row">
+            <label for="numSimBaseNoise" title="控制全曲线平滑基线分离带宽；宽窗空白曲线推荐选 nA / μA 绝对带宽，避免受 -1.1V/+2V 边缘翘尾放大干扰">基线分离度</label>
+            <div style="display:flex;gap:4px;flex:1;min-width:0;">
+              <input type="number" id="numSimBaseNoise" min="0" max="1000" step="any" value="0.8" style="flex:1;min-width:0;" />
+              <select id="selSimBaseUnit" style="width:62px;flex-shrink:0;" title="跨度%：按整条曲线Y跨度比例；nA/μA/A：固定绝对波动带宽（宽窗空白曲线推荐）">
+                <option value="pct">%</option>
+                <option value="nA">nA</option>
+                <option value="uA">μA</option>
+                <option value="A">A</option>
+              </select>
+            </div>
+          </div>
           <div style="margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);">
             <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:#475569;margin-bottom:4px;">
               <span>重点微扰峰区（图上拖选可多选）</span>
@@ -983,11 +994,26 @@
               <option value="box_max">框选区间取最高点</option>
               <option value="click_x">点击定电位取全部曲线</option>
               <option value="click_pt">逐点手动点击取点</option>
+              <option value="multi_ep">多目标电位批量（宽窗推荐）</option>
             </select>
           </div>
           <div class="field-row">
             <label for="txtSigmaUnit">Y 轴单位</label>
             <input type="text" id="txtSigmaUnit" value="A" placeholder="如 A / uA" />
+          </div>
+          <div id="sigmaMultiEpWrap" style="display:none;margin:6px 0;padding:6px 7px;background:#faf5ff;border:1px solid #e9d5ff;border-radius:6px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:#5b21b6;font-weight:600;margin-bottom:5px;">
+              <span>目标电位清单 (V)</span>
+              <span style="display:flex;gap:3px;">
+                <button class="btn btn-xs" id="btnSyncEpFromProject" title="自动扫描本工程其他已寻峰数据集的平均实测峰电位并回填">同步实测Ep</button>
+                <button class="btn btn-xs" id="btnAddSigmaTargetEp" title="新增一个目标检测物电位">+ 新增</button>
+              </span>
+            </div>
+            <div id="sigmaTargetEpList" style="max-height:135px;overflow-y:auto;display:flex;flex-direction:column;gap:3px;margin-bottom:6px;"></div>
+            <div class="field-row" style="gap:4px;">
+              <button class="btn btn-sm btn-calc" id="btnExtractMultiSigma" style="flex:1;justify-content:center;">一键提取全部 σ</button>
+              <button class="btn btn-sm btn-primary" id="btnSaveAllMultiSigma" disabled title="将所有已提取目标 σ 一键批量存入 σ 库并云同步">全部入库</button>
+            </div>
           </div>
           <div class="metric-card" id="sigmaLiveCard">
             <div>样本数 N: <strong>0</strong></div>
@@ -1106,6 +1132,15 @@
                 <input type="range" id="rngSigmaPreview" min="0.1" max="3.0" step="0.05" value="1.0" />
               </div>
               <div id="lodWhatIfBox" style="font-size:11px;color:#64748b;line-height:1.45;">选定 σ 或拖动预演滑块即可反推达标缺口。</div>
+              <div style="margin-top:6px;padding-top:6px;border-top:1px dashed #e9d5ff;display:flex;flex-direction:column;gap:4px;">
+                <div class="field-row" style="margin:0;gap:4px;">
+                  <select id="selReverseSigmaScope" style="flex:1;font-size:11px;padding:2px 4px;border:1px solid #cbd5e1;border-radius:4px;" title="局部模式仅平滑缩放当前目标电位附近的空白离散度，不影响同一套空白曲线上其他目标物的 σ">
+                    <option value="local">仅调当前目标电位区 (±0.08V)</option>
+                    <option value="global">整条空白曲线等比缩放</option>
+                  </select>
+                </div>
+                <button class="btn btn-sm btn-calc" id="btnApplySigmaToBlank" style="width:100%;justify-content:center;" title="按上方预演倍率反向平滑缩放关联空白数据集的平行曲线，使空白数据、σ、LOD 与文献分级四者严格自洽">按预演倍率同步调优空白曲线</button>
+              </div>
             </div>
           </div>
 
@@ -1172,7 +1207,7 @@
         </div>
       </aside>
 
-      <div class="resizer" id="resizerLeft" title="左右拖动调整控制栏宽度"></div>
+      <div class="resizer" id="resizerLeft" style="display:none;" title="左右拖动调整控制栏宽度"></div>
 
       <!-- 中间画布（曲线视图 / LOD 散点拟合视图自动切换） -->
       <main class="canvas-area" id="dropZone">
@@ -1228,10 +1263,10 @@
         </div>
       </main>
 
-      <div class="resizer" id="resizerRight" title="左右拖动调整实时数据表宽度"></div>
+      <div class="resizer" id="resizerRight" style="display:none;" title="左右拖动调整实时数据表宽度"></div>
 
-      <!-- 右侧实时数据表（4 标签：曲线数据 / 峰统计 / σ 计算 / LOD 计算） -->
-      <aside class="sidebar-right" id="sidebarRight">
+      <!-- 右侧实时数据表（默认收起，呈现纯净画布） -->
+      <aside class="sidebar-right collapsed" id="sidebarRight">
         <div class="table-header-bar">
           <div class="seg-tabs">
             <button class="seg-tab active" id="tabDataTable" data-rtab="data">曲线数据</button>
@@ -1578,8 +1613,8 @@
       'brushRadius', 'brushKernel', 'globalBrushScope', 'globalBrushSteep', 'globalBrushOuter', 'globalBrushDensify',
       'blMode', 'blRegionSub', 'blScope', 'blModel', 'blStrength', 'blProtect', 'blFeather', 'blRegionRipple', 'blRegionFeather', 'blRegionDensify',
       'statAllVisible', 'showPeakMarkers',
-      'simCount', 'simPeakRsd', 'simShiftX', 'simFwhmSpread', 'simSkewSpread', 'simBaseNoise',
-      'sigmaPickMode', 'sigmaUnit', 'lodFactor', 'lodConcUnit', 'lodAnalyte', 'lodPiecewise', 'lodDragMode', 'lodTargetGrade',
+      'simCount', 'simPeakRsd', 'simShiftX', 'simFwhmSpread', 'simSkewSpread', 'simBaseNoise', 'simBaseUnit',
+      'sigmaPickMode', 'sigmaUnit', 'sigmaTargetEps', 'lodFactor', 'lodConcUnit', 'lodAnalyte', 'lodPiecewise', 'lodDragMode', 'lodTargetGrade',
       'errBarScale', 'errBarYUnit',
       'showOrig', 'showPoints', 'highlightMod', 'zoomXOnly', 'hideAnnotations', 'compareFadeOpacity',
       'showOrigCols', 'showEditCols', 'onlyModifiedRows', 'autoSaveMinutes'
@@ -1654,7 +1689,7 @@
       blMode: 'whole', blRegionSub: 'auto', blScope: 'active', blTargetY: NaN, blModel: 'smooth', blStrength: 85,
       blProtect: 'shift', blFeather: 10, blRegionRipple: 0.30, blRegionFeather: 5, blRegionDensify: 1, blZones: [], blZoneUidCounter: 1, blPickingY: false,
       // 误差仿真测试参数 (v4.5 / v5.1 支持多曲线选择)
-      simCount: 3, simPeakRsd: 2.0, simShiftX: 0, simFwhmSpread: 8, simSkewSpread: 15, simBaseNoise: 0.8, simZones: [], simZoneUidCounter: 1, simSelectedIds: new Set(),
+      simCount: 3, simPeakRsd: 2.0, simShiftX: 0, simFwhmSpread: 8, simSkewSpread: 15, simBaseNoise: 0.8, simBaseUnit: 'pct', simZones: [], simZoneUidCounter: 1, simSelectedIds: new Set(),
       // 误差棒计算状态 (v5.1)
       errBarRows: [],           // Array<{ uid, label, values: number[], source }>
       errBarUidCounter: 1,
@@ -1676,11 +1711,19 @@
       editingStatUid: null,
 
       // 计算模式 1：σ 空白标准偏差状态
-      sigmaPickMode: 'box_max', // 'box_max' | 'click_x' | 'click_pt'
+      sigmaPickMode: 'box_max', // 'box_max' | 'click_x' | 'click_pt' | 'multi_ep'
       sigmaUnit: 'A',
+      sigmaTargetEps: [
+        { enabled: true, label: 'Cd²⁺', analyte: 'Cd2+', ep: -0.80 },
+        { enabled: true, label: 'Pb²⁺', analyte: 'Pb2+', ep: -0.55 },
+        { enabled: true, label: 'Cu²⁺', analyte: 'Cu2+', ep: 0.05 },
+        { enabled: true, label: 'Hg²⁺', analyte: 'Hg2+', ep: 0.30 },
+        { enabled: true, label: 'RhB',  analyte: 'RhB',  ep: 0.95 }
+      ],
+      sigmaMultiResults: [],    // Array<{ label, analyte, ep, n, mean, sigma, rsdPct, values }>
       sigmaPoints: [],          // Array<{ uid, seriesIdx, seriesName, rowIdx, xVal, yVal, xStr, yStr }>
       sigmaUidCounter: 1,
-      savedSigmas: loadSavedSigmasFromStorage(), // Array<{ id, name, sigma, mean, n, unit, createdAt }>
+      savedSigmas: loadSavedSigmasFromStorage(), // Array<{ id, name, sigma, mean, n, unit, analyte?, targetX?, datasetId?, createdAt }>
 
       // 计算模式 2：LOD 校准曲线与拟合状态
       lodRows: [],              // Array<{ uid, enabled, conc, yVal, yStr, source }>
@@ -4499,11 +4542,21 @@
         }
       }
 
-      // 2) 全曲线平滑低频基线分离（贯穿峰底、取消边界强制捏合，无突兀台阶且严格有界）
-      const sepPct = Math.max(0, Math.min(5, Number(baseNoisePct) || 0));
-      if (sepPct > 0) {
+      // 2) 全曲线平滑基线分离（支持跨度%与 nA/μA/A 绝对带宽；宽窗或无峰空白模式自动切换等幅平稳多频过程，避免边缘翘尾绑架）
+      const baseUnit = opts?.baseUnit || 'pct';
+      const rawSep = Math.max(0, Number(baseNoisePct) || 0);
+      const unitScale = baseUnit === 'nA' ? 1e-9 : (baseUnit === 'uA' ? 1e-6 : (baseUnit === 'A' ? 1 : 0));
+      let maxBand = 0;
+      if (baseUnit === 'pct') {
+        const sepPct = Math.min(5, rawSep);
         const refSpan = (Number.isFinite(opts?.refSpan) && opts.refSpan > 1e-12) ? opts.refSpan : ySpan;
-        const maxBand = refSpan * (sepPct / 100);
+        maxBand = refSpan * (sepPct / 100);
+      } else {
+        maxBand = rawSep * unitScale;
+      }
+      if (maxBand > 0) {
+        const xSpanAbs = Math.abs((outX[n - 1] || 0) - (outX[0] || 0));
+        const isWideOrBlank = (zList.length === 0) || (xSpanAbs > 1.5) || (baseUnit !== 'pct');
         const slotCount = Number(opts?.slotCount) || 0;
         const slotIndex = Number(opts?.slotIndex);
         let dcOff;
@@ -4513,21 +4566,91 @@
         } else {
           dcOff = clamp(randn(), -1.5, 1.5) * 0.45;
         }
-        const slope = clamp(randn(), -1.8, 1.8) * 0.42;
-        const bend1 = clamp(randn(), -1.6, 1.6) * 0.32;
-        const bend2 = clamp(randn(), -1.6, 1.6) * 0.18;
-        const f1 = 1.1 + Math.random() * 0.45, f2 = 2.1 + Math.random() * 0.65;
-        const ph1 = Math.random() * Math.PI * 2, ph2 = Math.random() * Math.PI * 2;
-        for (let i = 0; i < n; i++) {
-          if (Number.isNaN(outY[i])) continue;
-          const u = i / Math.max(1, n - 1);
-          const rawOff = dcOff + slope * (u - 0.5)
-            + bend1 * Math.sin(Math.PI * f1 * u + ph1)
-            + bend2 * Math.cos(Math.PI * f2 * u + ph2);
-          outY[i] += maxBand * Math.tanh(rawOff);
+
+        if (isWideOrBlank) {
+          // 等幅平稳 5 阶多频余弦叠加（无大斜坡，在 -1.1V~+2.0V 任意位置处理论标准差恒定一致）
+          const freqScale = Math.max(1, xSpanAbs / 0.65);
+          const freqs = [1.4, 2.7, 4.3, 6.8, 10.5].map(f => f * Math.min(2.6, Math.sqrt(freqScale)) * (0.9 + Math.random() * 0.2));
+          const phases = freqs.map(() => Math.random() * Math.PI * 2);
+          const weights = [0.34, 0.27, 0.20, 0.12, 0.07];
+          const dcW = 0.35;
+          for (let i = 0; i < n; i++) {
+            if (Number.isNaN(outY[i])) continue;
+            const u = i / Math.max(1, n - 1);
+            let wave = 0;
+            for (let m = 0; m < freqs.length; m++) wave += weights[m] * Math.cos(Math.PI * freqs[m] * u + phases[m]);
+            // 归一化使宽窗内各电位自然波动贴近 maxBand 且偶有交错
+            const rawOff = dcW * dcOff + 1.55 * wave;
+            outY[i] += maxBand * Math.tanh(rawOff);
+          }
+        } else {
+          const slope = clamp(randn(), -1.8, 1.8) * 0.42;
+          const bend1 = clamp(randn(), -1.6, 1.6) * 0.32;
+          const bend2 = clamp(randn(), -1.6, 1.6) * 0.18;
+          const f1 = 1.1 + Math.random() * 0.45, f2 = 2.1 + Math.random() * 0.65;
+          const ph1 = Math.random() * Math.PI * 2, ph2 = Math.random() * Math.PI * 2;
+          for (let i = 0; i < n; i++) {
+            if (Number.isNaN(outY[i])) continue;
+            const u = i / Math.max(1, n - 1);
+            const rawOff = dcOff + slope * (u - 0.5)
+              + bend1 * Math.sin(Math.PI * f1 * u + ph1)
+              + bend2 * Math.cos(Math.PI * f2 * u + ph2);
+            outY[i] += maxBand * Math.tanh(rawOff);
+          }
         }
       }
       return { curX: outX, curY: outY };
+    }
+
+    /** 在曲线 (xArr, yArr) 上精确线性插值求指定电位 targetX 处的电流 Y 值（支持递增与递减电位轴） */
+    function interpolateYAtX(xArr, yArr, targetX) {
+      const n = xArr ? xArr.length : 0;
+      if (n < 2 || !Number.isFinite(targetX)) return NaN;
+      let bestLo = -1, bestHi = -1;
+      for (let i = 0; i < n - 1; i++) {
+        const x0 = xArr[i], x1 = xArr[i + 1];
+        if (!Number.isFinite(x0) || !Number.isFinite(x1)) continue;
+        if ((x0 <= targetX && targetX <= x1) || (x1 <= targetX && targetX <= x0)) {
+          bestLo = i; bestHi = i + 1; break;
+        }
+      }
+      if (bestLo < 0) return NaN;
+      const x0 = xArr[bestLo], x1 = xArr[bestHi], y0 = yArr[bestLo], y1 = yArr[bestHi];
+      if (!Number.isFinite(y0) || !Number.isFinite(y1)) return NaN;
+      const dx = x1 - x0;
+      if (Math.abs(dx) < 1e-15) return y0;
+      const t = (targetX - x0) / dx;
+      return y0 + (y1 - y0) * t;
+    }
+
+    /** 宽窗空白多目标平稳批次生成：多组候选筛优，确保所有关注目标电位处的 σ(Ep) 互不相同且稳定落在合理同量级窗口内 */
+    function generateBoundedBlankBatch(baseS, cnt, baseSepVal, baseUnit, targetEps, refSpan) {
+      const makeShuffled = n => { const a = Array.from({ length: n }, (_, i) => i); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+      const validEps = (targetEps || []).filter(ep => Number.isFinite(interpolateYAtX(baseS.curX, baseS.curY, ep)));
+      const trials = (validEps.length >= 2 && cnt >= 2 && baseSepVal > 0) ? 18 : 1;
+      let bestBatch = null, bestScore = Infinity;
+      for (let tr = 0; tr < trials; tr++) {
+        const slots = makeShuffled(cnt);
+        const batch = [];
+        for (let k = 0; k < cnt; k++) {
+          batch.push(generateSyntheticCurveData(baseS.curX, baseS.curY, [], 0, 0, baseSepVal, { baseUnit, slotIndex: slots[k], slotCount: cnt, refSpan }));
+        }
+        if (trials === 1) return batch;
+        const sigmas = [];
+        for (const ep of validEps) {
+          const vals = [interpolateYAtX(baseS.curX, baseS.curY, ep)];
+          for (const g of batch) vals.push(interpolateYAtX(g.curX, g.curY, ep));
+          const st = computeSampleStats(vals.filter(Number.isFinite));
+          if (st && st.sigma > 0) sigmas.push(st.sigma);
+        }
+        if (sigmas.length < 2) return batch;
+        const mn = Math.min(...sigmas), mx = Math.max(...sigmas);
+        const ratio = mx / Math.max(mn, 1e-18);
+        // 惩罚过大落差（希望不同目标电位有自然差异但 ratio 尽量贴近 1.15~1.55）
+        const score = Math.abs(ratio - 1.32) + (ratio > 1.75 ? (ratio - 1.75) * 4 : 0) + (ratio < 1.05 ? 0.5 : 0);
+        if (score < bestScore) { bestScore = score; bestBatch = batch; }
+      }
+      return bestBatch;
     }
 
     function computeLocalPeakShift(xArr, yArr, idxStart, idxEnd, shiftX, baseMethod) {
@@ -5313,12 +5436,32 @@
         }
       }
 
-      // 7) 计算 σ 模式下已提取空白点标注（紫色空心圆）
-      if (!hideAnno && AppState.mode === 'calc_sigma' && AppState.sigmaPoints.length > 0) {
-        for (const p of AppState.sigmaPoints) {
-          const pt = dataToPx(p.xVal, p.yVal, pr);
-          ctx.beginPath(); ctx.arc(pt.x, pt.y, 5, 0, Math.PI * 2);
-          ctx.fillStyle = '#f5f3ff'; ctx.fill(); ctx.lineWidth = 2.2; ctx.strokeStyle = '#7c3aed'; ctx.stroke();
+      // 7) 计算 σ 模式下已提取空白点标注（紫色空心圆）+ 多目标电位竖虚线标注
+      if (!hideAnno && AppState.mode === 'calc_sigma') {
+        if (AppState.sigmaPickMode === 'multi_ep' && Array.isArray(AppState.sigmaTargetEps)) {
+          const epColors = ['#7c3aed', '#2563eb', '#059669', '#d97706', '#e11d48', '#0891b2'];
+          AppState.sigmaTargetEps.forEach((item, idx) => {
+            if (!item || !item.enabled || !Number.isFinite(Number(item.ep))) return;
+            const epVal = Number(item.ep);
+            const px = dataToPx(epVal, 0, pr).x;
+            if (px < pr.x || px > pr.x + pr.pw) return;
+            const col = epColors[idx % epColors.length];
+            ctx.save();
+            ctx.strokeStyle = col; ctx.lineWidth = 1.25; ctx.setLineDash([4, 3]);
+            ctx.beginPath(); ctx.moveTo(px, pr.y); ctx.lineTo(px, pr.y + pr.ph); ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.font = '600 10.5px Consolas, "Microsoft YaHei", sans-serif';
+            ctx.fillStyle = col; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+            ctx.fillText(`${item.label}(${epVal >= 0 ? '+' : ''}${epVal}V)`, px, pr.y + 5 + (idx % 2) * 14);
+            ctx.restore();
+          });
+        }
+        if (AppState.sigmaPoints.length > 0) {
+          for (const p of AppState.sigmaPoints) {
+            const pt = dataToPx(p.xVal, p.yVal, pr);
+            ctx.beginPath(); ctx.arc(pt.x, pt.y, 5, 0, Math.PI * 2);
+            ctx.fillStyle = '#f5f3ff'; ctx.fill(); ctx.lineWidth = 2.2; ctx.strokeStyle = '#7c3aed'; ctx.stroke();
+          }
         }
       }
 
@@ -6425,9 +6568,10 @@
       panelBrushOpts: document.getElementById('panelBrushOpts'), rngBrushRadius: document.getElementById('rngBrushRadius'), lblBrushRadius: document.getElementById('lblBrushRadius'), brushKernelBtns: Array.from(document.querySelectorAll('[data-brush-kernel]')), selGlobalBrushScope: document.getElementById('selGlobalBrushScope'), numGlobalBrushPeakX: document.getElementById('numGlobalBrushPeakX'), btnGlobalBrushPickX: document.getElementById('btnGlobalBrushPickX'), btnGlobalBrushClearX: document.getElementById('btnGlobalBrushClearX'), numGlobalBrushBaseY: document.getElementById('numGlobalBrushBaseY'), btnGlobalBrushPickY: document.getElementById('btnGlobalBrushPickY'), btnGlobalBrushAutoY: document.getElementById('btnGlobalBrushAutoY'), rngGlobalBrushSteep: document.getElementById('rngGlobalBrushSteep'), lblGlobalBrushSteep: document.getElementById('lblGlobalBrushSteep'), rngGlobalBrushOuter: document.getElementById('rngGlobalBrushOuter'), lblGlobalBrushOuter: document.getElementById('lblGlobalBrushOuter'), selGlobalBrushDensify: document.getElementById('selGlobalBrushDensify'),
       panelBaselineOpts: document.getElementById('panelBaselineOpts'), blModeBtns: Array.from(document.querySelectorAll('[data-bl-mode]')), blWholeWrap: document.getElementById('blWholeWrap'), blRegionWrap: document.getElementById('blRegionWrap'), blRegionSubBtns: Array.from(document.querySelectorAll('[data-bl-region-sub]')), blRegionAutoWrap: document.getElementById('blRegionAutoWrap'), blRegionAlignWrap: document.getElementById('blRegionAlignWrap'), blRegionHintText: document.getElementById('blRegionHintText'), selBlScope: document.getElementById('selBlScope'), numBlTargetY: document.getElementById('numBlTargetY'), btnBlPickY: document.getElementById('btnBlPickY'), btnBlAutoMean: document.getElementById('btnBlAutoMean'), btnBlSetZero: document.getElementById('btnBlSetZero'), blModelBtns: Array.from(document.querySelectorAll('[data-bl-model]')), rngBlStrength: document.getElementById('rngBlStrength'), lblBlStrength: document.getElementById('lblBlStrength'), blProtectBtns: Array.from(document.querySelectorAll('[data-bl-protect]')), blFeatherWrap: document.getElementById('blFeatherWrap'), rngBlFeather: document.getElementById('rngBlFeather'), lblBlFeather: document.getElementById('lblBlFeather'), rngBlRegionRipple: document.getElementById('rngBlRegionRipple'), lblBlRegionRipple: document.getElementById('lblBlRegionRipple'), rngBlRegionFeather: document.getElementById('rngBlRegionFeather'), lblBlRegionFeather: document.getElementById('lblBlRegionFeather'), selBlRegionDensify: document.getElementById('selBlRegionDensify'), btnBlClearZones: document.getElementById('btnBlClearZones'), blZoneList: document.getElementById('blZoneList'), btnApplyBaseline: document.getElementById('btnApplyBaseline'),
       panelStatOpts: document.getElementById('panelStatOpts'), txtPeakGroupName: document.getElementById('txtPeakGroupName'), chkStatAllVisible: document.getElementById('chkStatAllVisible'), chkShowPeakMarkers: document.getElementById('chkShowPeakMarkers'), btnClearAllStats: document.getElementById('btnClearAllStats'),
-      panelStatSimOpts: document.getElementById('panelStatSimOpts'), btnSimSelectAll: document.getElementById('btnSimSelectAll'), btnSimSelectActive: document.getElementById('btnSimSelectActive'), simSourceList: document.getElementById('simSourceList'), numSimCount: document.getElementById('numSimCount'), numSimPeakRsd: document.getElementById('numSimPeakRsd'), numSimShiftX: document.getElementById('numSimShiftX'), numSimFwhmSpread: document.getElementById('numSimFwhmSpread'), numSimSkewSpread: document.getElementById('numSimSkewSpread'), numSimBaseNoise: document.getElementById('numSimBaseNoise'), btnSimClearZones: document.getElementById('btnSimClearZones'), simZoneList: document.getElementById('simZoneList'), btnRunSim: document.getElementById('btnRunSim'), btnResimSelected: document.getElementById('btnResimSelected'), btnClearSimSeries: document.getElementById('btnClearSimSeries'),
+      panelStatSimOpts: document.getElementById('panelStatSimOpts'), btnSimSelectAll: document.getElementById('btnSimSelectAll'), btnSimSelectActive: document.getElementById('btnSimSelectActive'), simSourceList: document.getElementById('simSourceList'), numSimCount: document.getElementById('numSimCount'), numSimPeakRsd: document.getElementById('numSimPeakRsd'), numSimShiftX: document.getElementById('numSimShiftX'), numSimFwhmSpread: document.getElementById('numSimFwhmSpread'), numSimSkewSpread: document.getElementById('numSimSkewSpread'), numSimBaseNoise: document.getElementById('numSimBaseNoise'), selSimBaseUnit: document.getElementById('selSimBaseUnit'), btnSimClearZones: document.getElementById('btnSimClearZones'), simZoneList: document.getElementById('simZoneList'), btnRunSim: document.getElementById('btnRunSim'), btnResimSelected: document.getElementById('btnResimSelected'), btnClearSimSeries: document.getElementById('btnClearSimSeries'),
 
       panelCalcSigma: document.getElementById('panelCalcSigma'), selSigmaPickMode: document.getElementById('selSigmaPickMode'), txtSigmaUnit: document.getElementById('txtSigmaUnit'),
+      sigmaMultiEpWrap: document.getElementById('sigmaMultiEpWrap'), sigmaTargetEpList: document.getElementById('sigmaTargetEpList'), btnSyncEpFromProject: document.getElementById('btnSyncEpFromProject'), btnAddSigmaTargetEp: document.getElementById('btnAddSigmaTargetEp'), btnExtractMultiSigma: document.getElementById('btnExtractMultiSigma'), btnSaveAllMultiSigma: document.getElementById('btnSaveAllMultiSigma'),
       sigmaLiveCard: document.getElementById('sigmaLiveCard'), btnSaveSigma: document.getElementById('btnSaveSigma'), btnClearSigmaPts: document.getElementById('btnClearSigmaPts'), chkBindLiveSigma: document.getElementById('chkBindLiveSigma'),
       savedSigmaList: document.getElementById('savedSigmaList'), btnExportSigmaJson: document.getElementById('btnExportSigmaJson'), btnImportSigmaJson: document.getElementById('btnImportSigmaJson'),
 
@@ -6442,7 +6586,7 @@
       dropZone: document.getElementById('dropZone'), dropOverlay: document.getElementById('dropOverlay'), canvas: document.getElementById('plotCanvas'), canvasCoordTooltip: document.getElementById('canvasCoordTooltip'), btnCanvasHelp: document.getElementById('btnCanvasHelp'), canvasSubHint: document.getElementById('canvasSubHint'),
       plotViewTabs: document.getElementById('plotViewTabs'), btnViewCurve: document.getElementById('btnViewCurve'), btnViewSplit: document.getElementById('btnViewSplit'), btnViewLod: document.getElementById('btnViewLod'), btnViewErrBar: document.getElementById('btnViewErrBar'),
       splitPlotResizer: document.getElementById('splitPlotResizer'), splitLodPane: document.getElementById('splitLodPane'), splitLodCanvas: document.getElementById('splitLodCanvas'), splitR2Badge: document.getElementById('splitR2Badge'), splitLodBadge: document.getElementById('splitLodBadge'), lodDragModeBtns: Array.from(document.querySelectorAll('[data-lod-drag-mode]')), btnSplitTogglePiecewise: document.getElementById('btnSplitTogglePiecewise'), splitLodRankBar: document.getElementById('splitLodRankBar'), splitRankSummary: document.getElementById('splitRankSummary'), splitRankGap: document.getElementById('splitRankGap'), splitRankTrack: document.getElementById('splitRankTrack'),
-      lodBenchGradeBadge: document.getElementById('lodBenchGradeBadge'), selLodAnalyte: document.getElementById('selLodAnalyte'), lodBenchCard: document.getElementById('lodBenchCard'), btnOpenBenchModal: document.getElementById('btnOpenBenchModal'), btnCopyBenchTable: document.getElementById('btnCopyBenchTable'), selLodTargetGrade: document.getElementById('selLodTargetGrade'), rngSigmaPreview: document.getElementById('rngSigmaPreview'), lblSigmaPreview: document.getElementById('lblSigmaPreview'), lodWhatIfBox: document.getElementById('lodWhatIfBox'),
+      lodBenchGradeBadge: document.getElementById('lodBenchGradeBadge'), selLodAnalyte: document.getElementById('selLodAnalyte'), lodBenchCard: document.getElementById('lodBenchCard'), btnOpenBenchModal: document.getElementById('btnOpenBenchModal'), btnCopyBenchTable: document.getElementById('btnCopyBenchTable'), selLodTargetGrade: document.getElementById('selLodTargetGrade'), rngSigmaPreview: document.getElementById('rngSigmaPreview'), lblSigmaPreview: document.getElementById('lblSigmaPreview'), lodWhatIfBox: document.getElementById('lodWhatIfBox'), selReverseSigmaScope: document.getElementById('selReverseSigmaScope'), btnApplySigmaToBlank: document.getElementById('btnApplySigmaToBlank'),
       benchModal: document.getElementById('benchModal'), btnCloseBenchModal: document.getElementById('btnCloseBenchModal'), selBenchModalAnalyte: document.getElementById('selBenchModalAnalyte'), benchModalCount: document.getElementById('benchModalCount'), btnBenchPasteBatch: document.getElementById('btnBenchPasteBatch'), btnBenchImportJson: document.getElementById('btnBenchImportJson'), btnBenchExportJson: document.getElementById('btnBenchExportJson'), btnBenchCopyPaper: document.getElementById('btnBenchCopyPaper'), inpBenchMaterial: document.getElementById('inpBenchMaterial'), inpBenchMethod: document.getElementById('inpBenchMethod'), inpBenchRange: document.getElementById('inpBenchRange'), inpBenchLod: document.getElementById('inpBenchLod'), selBenchUnit: document.getElementById('selBenchUnit'), inpBenchSource: document.getElementById('inpBenchSource'), btnAddBenchRow: document.getElementById('btnAddBenchRow'), benchTableWrap: document.getElementById('benchTableWrap'), benchJsonInput: document.getElementById('benchJsonInput'),
       lodFitModeBtns: Array.from(document.querySelectorAll('[data-lod-fit-mode]')), lodSplitConcWrap: document.getElementById('lodSplitConcWrap'), selLodSplitConc: document.getElementById('selLodSplitConc'),
       canvasNavTools: document.getElementById('canvasNavTools'), btnQuickPan: document.getElementById('btnQuickPan'), btnZoomIn: document.getElementById('btnZoomIn'), btnZoomOut: document.getElementById('btnZoomOut'), btnQuickResetView: document.getElementById('btnQuickResetView'),
@@ -6919,6 +7063,27 @@
 
     function renderSigmaTable() {
       const thead = dom.dataTableHead, tbody = dom.dataTableBody; thead.innerHTML = ''; tbody.innerHTML = '';
+      if (AppState.sigmaPickMode === 'multi_ep' && Array.isArray(AppState.sigmaMultiResults) && AppState.sigmaMultiResults.length > 0) {
+        dom.tableStats.textContent = `${AppState.sigmaMultiResults.length} 目标电位`;
+        const cols = [
+          { key: 'label', label: '目标物' },
+          { key: 'epStr', label: '电位 Ep (V)' },
+          { key: 'nStr', label: 'N' },
+          { key: 'meanStr', label: `均值 ȳ (${AppState.sigmaUnit})` },
+          { key: 'sigmaStr', label: `σ (${AppState.sigmaUnit})` },
+          { key: 'rsdStr', label: 'RSD%' }
+        ];
+        AppState.tableCols = cols.map(c => ({ kind: 'sigma_multi', key: c.key, label: c.label }));
+        thead.innerHTML = `<tr class="row-single"><th class="th-idx">#</th>${cols.map(c => `<th>${c.label}</th>`).join('')}</tr>`;
+        const frag = document.createDocumentFragment();
+        AppState.sigmaMultiResults.forEach((r, idx) => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `<td class="td-idx">${idx + 1}</td><td style="text-align:left;font-weight:600;">${escapeHtml(r.label)}</td><td>${r.ep >= 0 ? '+' : ''}${Number(r.ep).toFixed(3)}</td><td>${r.n}</td><td>${formatScientificNice(r.mean)}</td><td style="font-weight:700;color:#6d28d9;">${formatScientificNice(r.sigma)}</td><td>${r.rsdPct.toFixed(2)}%</td>`;
+          frag.appendChild(tr);
+        });
+        tbody.appendChild(frag);
+        return;
+      }
       dom.tableStats.textContent = `${AppState.sigmaPoints.length} 点`;
       const cols = [{ key: 'seriesName', label: '空白曲线' }, { key: 'xStr', label: '电位/X' }, { key: 'yStr', label: `响应 Y (${AppState.sigmaUnit})` }, { key: 'rowNum', label: '行号#' }];
       AppState.tableCols = cols.map(c => ({ kind: 'sigma', key: c.key, label: c.label }));
@@ -7999,7 +8164,12 @@
       const parseSimPeakRsd = () => { const v = Number(dom.numSimPeakRsd.value); return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 2.0; };
       const parseSimFwhmSpread = () => { const v = Number(dom.numSimFwhmSpread.value); return Number.isFinite(v) ? Math.max(0, Math.min(40, v)) : 8; };
       const parseSimSkewSpread = () => { const v = Number(dom.numSimSkewSpread.value); return Number.isFinite(v) ? Math.max(0, Math.min(45, v)) : 15; };
-      const parseSimBaseSep = () => { const v = Number(dom.numSimBaseNoise.value); return Number.isFinite(v) ? Math.max(0, Math.min(5, v)) : 0.8; };
+      const parseSimBaseSep = () => {
+        const unit = dom.selSimBaseUnit ? dom.selSimBaseUnit.value : (AppState.simBaseUnit || 'pct');
+        const v = Number(dom.numSimBaseNoise.value);
+        if (!Number.isFinite(v)) return unit === 'pct' ? 0.8 : 5;
+        return unit === 'pct' ? Math.max(0, Math.min(5, v)) : Math.max(0, Math.min(10000, v));
+      };
       const makeShuffledSlots = n => { const a = Array.from({ length: n }, (_, i) => i); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
       /** 分层互斥槽位抽样：将 [-maxAbs, +maxAbs] 切分为 count 个互不重叠区间并独立洗牌，确保同组平行样各条参数绝不相同 */
       const makeStratifiedValues = (count, maxAbs) => {
@@ -8072,6 +8242,13 @@
       dom.numSimFwhmSpread.addEventListener('change', () => { AppState.simFwhmSpread = parseSimFwhmSpread(); dom.numSimFwhmSpread.value = String(AppState.simFwhmSpread); });
       dom.numSimSkewSpread.addEventListener('change', () => { AppState.simSkewSpread = parseSimSkewSpread(); dom.numSimSkewSpread.value = String(AppState.simSkewSpread); });
       dom.numSimBaseNoise.addEventListener('change', () => { AppState.simBaseNoise = parseSimBaseSep(); dom.numSimBaseNoise.value = String(AppState.simBaseNoise); });
+      if (dom.selSimBaseUnit) {
+        dom.selSimBaseUnit.addEventListener('change', () => {
+          AppState.simBaseUnit = dom.selSimBaseUnit.value;
+          if (AppState.simBaseUnit === 'pct' && AppState.simBaseNoise > 5) { AppState.simBaseNoise = 0.8; dom.numSimBaseNoise.value = '0.8'; }
+          else if (AppState.simBaseUnit === 'nA' && AppState.simBaseNoise < 1) { AppState.simBaseNoise = 5; dom.numSimBaseNoise.value = '5'; }
+        });
+      }
       dom.btnSimClearZones.addEventListener('click', () => { AppState.simZones = []; renderSimZoneList(); renderPlot(); });
       dom.btnRunSim.addEventListener('click', () => {
         const targets = AppState.series.filter(ser => !ser.isSimulated && AppState.simSelectedIds.has(ser.id));
@@ -8083,17 +8260,28 @@
         const fwhmSpread = parseSimFwhmSpread();
         const skewSpread = parseSimSkewSpread();
         const baseSep = parseSimBaseSep();
+        const baseUnit = dom.selSimBaseUnit ? dom.selSimBaseUnit.value : (AppState.simBaseUnit || 'pct');
         const refSpan = computeMedianRefSpan(targets);
+        const enabledEps = (AppState.sigmaTargetEps || []).filter(t => t && t.enabled && Number.isFinite(Number(t.ep))).map(t => Number(t.ep));
         let totalAdded = 0;
         for (const baseS of targets) {
           if (!baseS.curX || baseS.curX.length < 3) continue;
           const existingForBase = AppState.series.filter(ser => ser.isSimulated && ser.name.startsWith(`${baseS.name}[模拟_`)).length;
-          const slots = makeShuffledSlots(cnt);
-          const fwhmDeltas = makeStratifiedValues(cnt, fwhmSpread);
-          const skewDeltas = makeStratifiedValues(cnt, skewSpread);
-          const sa = makeDecorrelatedShiftAmp(cnt, shiftX > 0);
+          let gens = null;
+          if (AppState.simZones.length === 0 && enabledEps.length >= 2) {
+            gens = generateBoundedBlankBatch(baseS, cnt, baseSep, baseUnit, enabledEps, refSpan);
+          } else {
+            const slots = makeShuffledSlots(cnt);
+            const fwhmDeltas = makeStratifiedValues(cnt, fwhmSpread);
+            const skewDeltas = makeStratifiedValues(cnt, skewSpread);
+            const sa = makeDecorrelatedShiftAmp(cnt, shiftX > 0);
+            gens = [];
+            for (let k = 1; k <= cnt; k++) {
+              gens.push(generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseSep, { baseUnit, fwhmDeltaPct: fwhmDeltas[k - 1], skewDeltaPct: skewDeltas[k - 1], shiftUnit: sa.shifts[k - 1], ampUnit: sa.amps[k - 1], slotIndex: slots[k - 1], slotCount: cnt, refSpan }));
+            }
+          }
           for (let k = 1; k <= cnt; k++) {
-            const gen = generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseSep, { fwhmDeltaPct: fwhmDeltas[k - 1], skewDeltaPct: skewDeltas[k - 1], shiftUnit: sa.shifts[k - 1], ampUnit: sa.amps[k - 1], slotIndex: slots[k - 1], slotCount: cnt, refSpan });
+            const gen = gens[k - 1];
             const simIdx = existingForBase + k;
             AppState.series.push({
               id: `sim_${Date.now()}_${totalAdded}_${Math.random().toString(36).slice(2, 6)}`,
@@ -8107,7 +8295,9 @@
             totalAdded++;
           }
         }
-        setStatus(`已基于 ${targets.length} 条基准曲线共生成 ${totalAdded} 条 [模拟] 曲线（每组 ${cnt} 条，同组半峰宽与左右拖尾互斥差异化）。`);
+        setStatus(AppState.simZones.length === 0
+          ? `已生成 ${totalAdded} 条宽窗平稳空白 [模拟] 曲线（带宽 ${baseSep}${baseUnit === 'pct' ? '%' : baseUnit}，各目标电位 σ 互异且同量级）。`
+          : `已基于 ${targets.length} 条基准曲线共生成 ${totalAdded} 条 [模拟] 曲线（每组 ${cnt} 条，同组半峰宽与左右拖尾互斥差异化）。`);
         refreshAll();
       });
       function findBaseSeriesForSim(simS) {
@@ -8129,11 +8319,12 @@
         const fwhmSpread = parseSimFwhmSpread();
         const skewSpread = parseSimSkewSpread();
         const baseSep = parseSimBaseSep();
+        const baseUnit = dom.selSimBaseUnit ? dom.selSimBaseUnit.value : (AppState.simBaseUnit || 'pct');
         const refSpan = computeMedianRefSpan(AppState.series.filter(ser => !ser.isSimulated));
         pushHistory(`原地重算 ${simS.name}`, seriesIdx);
         const fwhmD = makeStratifiedValues(1, fwhmSpread)[0];
         const skewD = makeStratifiedValues(1, skewSpread)[0];
-        const gen = generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseSep, { fwhmDeltaPct: fwhmD, skewDeltaPct: skewD, refSpan });
+        const gen = generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseSep, { baseUnit, fwhmDeltaPct: fwhmD, skewDeltaPct: skewD, refSpan });
         simS.curX = gen.curX; simS.curY = gen.curY;
         setStatus(`已原地重算「${simS.name}」，并自动级联更新峰统计、σ、LOD 与误差棒。`);
         refreshAll();
@@ -8148,7 +8339,9 @@
         const fwhmSpread = parseSimFwhmSpread();
         const skewSpread = parseSimSkewSpread();
         const baseSep = parseSimBaseSep();
+        const baseUnit = dom.selSimBaseUnit ? dom.selSimBaseUnit.value : (AppState.simBaseUnit || 'pct');
         const refSpan = computeMedianRefSpan(targets);
+        const enabledEps = (AppState.sigmaTargetEps || []).filter(t => t && t.enabled && Number.isFinite(Number(t.ep))).map(t => Number(t.ep));
 
         const replaceIdxs = [];
         for (const baseS of targets) {
@@ -8165,22 +8358,33 @@
             if (ser.isSimulated && (ser.simBaseId === baseS.id || ser.name.startsWith(`${baseS.name}[模拟_`))) matched.push(i);
           });
           if (matched.length > 0) {
-            const slots = makeShuffledSlots(matched.length);
-            const fwhmDeltas = makeStratifiedValues(matched.length, fwhmSpread);
-            const skewDeltas = makeStratifiedValues(matched.length, skewSpread);
-            const sa = makeDecorrelatedShiftAmp(matched.length, shiftX > 0);
+            let gens;
+            if (AppState.simZones.length === 0 && enabledEps.length >= 2) {
+              gens = generateBoundedBlankBatch(baseS, matched.length, baseSep, baseUnit, enabledEps, refSpan);
+            } else {
+              const slots = makeShuffledSlots(matched.length);
+              const fwhmDeltas = makeStratifiedValues(matched.length, fwhmSpread);
+              const skewDeltas = makeStratifiedValues(matched.length, skewSpread);
+              const sa = makeDecorrelatedShiftAmp(matched.length, shiftX > 0);
+              gens = matched.map((_, j) => generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseSep, { baseUnit, fwhmDeltaPct: fwhmDeltas[j], skewDeltaPct: skewDeltas[j], shiftUnit: sa.shifts[j], ampUnit: sa.amps[j], slotIndex: slots[j], slotCount: matched.length, refSpan }));
+            }
             matched.forEach((idx, j) => {
-              const gen = generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseSep, { fwhmDeltaPct: fwhmDeltas[j], skewDeltaPct: skewDeltas[j], shiftUnit: sa.shifts[j], ampUnit: sa.amps[j], slotIndex: slots[j], slotCount: matched.length, refSpan });
-              AppState.series[idx].curX = gen.curX; AppState.series[idx].curY = gen.curY; AppState.series[idx].simBaseId = baseS.id;
+              AppState.series[idx].curX = gens[j].curX; AppState.series[idx].curY = gens[j].curY; AppState.series[idx].simBaseId = baseS.id;
               updatedCnt++;
             });
           } else {
-            const slots = makeShuffledSlots(cnt);
-            const fwhmDeltas = makeStratifiedValues(cnt, fwhmSpread);
-            const skewDeltas = makeStratifiedValues(cnt, skewSpread);
-            const sa = makeDecorrelatedShiftAmp(cnt, shiftX > 0);
+            let gens;
+            if (AppState.simZones.length === 0 && enabledEps.length >= 2) {
+              gens = generateBoundedBlankBatch(baseS, cnt, baseSep, baseUnit, enabledEps, refSpan);
+            } else {
+              const slots = makeShuffledSlots(cnt);
+              const fwhmDeltas = makeStratifiedValues(cnt, fwhmSpread);
+              const skewDeltas = makeStratifiedValues(cnt, skewSpread);
+              const sa = makeDecorrelatedShiftAmp(cnt, shiftX > 0);
+              gens = Array.from({ length: cnt }, (_, j) => generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseSep, { baseUnit, fwhmDeltaPct: fwhmDeltas[j], skewDeltaPct: skewDeltas[j], shiftUnit: sa.shifts[j], ampUnit: sa.amps[j], slotIndex: slots[j], slotCount: cnt, refSpan }));
+            }
             for (let k = 1; k <= cnt; k++) {
-              const gen = generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseSep, { fwhmDeltaPct: fwhmDeltas[k - 1], skewDeltaPct: skewDeltas[k - 1], shiftUnit: sa.shifts[k - 1], ampUnit: sa.amps[k - 1], slotIndex: slots[k - 1], slotCount: cnt, refSpan });
+              const gen = gens[k - 1];
               AppState.series.push({
                 id: `sim_${Date.now()}_${createdCnt}_${Math.random().toString(36).slice(2, 6)}`,
                 name: `${baseS.name}[模拟_${k}]`,
@@ -8214,8 +8418,143 @@
       dom.chkShowPeakMarkers.addEventListener('change', () => { AppState.showPeakMarkers = dom.chkShowPeakMarkers.checked; renderPlot(); });
       dom.btnClearAllStats.addEventListener('click', () => { AppState.peakStats = []; AppState.peakGroupCounter = 1; AppState.editingStatUid = null; refreshAll(); });
 
-      // 计算 σ 控件
-      dom.selSigmaPickMode.addEventListener('change', () => { AppState.sigmaPickMode = dom.selSigmaPickMode.value; });
+      // 计算 σ 控件（含多目标电位宽窗批量提取）
+      function renderSigmaTargetEpList() {
+        if (!dom.sigmaTargetEpList) return;
+        const list = Array.isArray(AppState.sigmaTargetEps) ? AppState.sigmaTargetEps : [];
+        dom.sigmaTargetEpList.innerHTML = '';
+        list.forEach((item, idx) => {
+          const row = document.createElement('div');
+          row.style.cssText = 'display:flex;align-items:center;gap:4px;font-size:11.5px;';
+          row.innerHTML = `
+            <input type="checkbox" ${item.enabled ? 'checked' : ''} style="cursor:pointer;" />
+            <input type="text" value="${escapeHtml(item.label || '')}" style="width:54px;padding:1px 4px;font-size:11px;border:1px solid #cbd5e1;border-radius:4px;" title="目标物名称" />
+            <input type="number" step="0.01" value="${Number.isFinite(Number(item.ep)) ? Number(item.ep) : 0}" style="flex:1;min-width:52px;padding:1px 4px;font-size:11px;border:1px solid #cbd5e1;border-radius:4px;" title="目标溶出/氧化电位 (V)" />
+            <button class="btn btn-xs btn-danger" style="padding:1px 5px;">×</button>
+          `;
+          const [chk, inpName, inpEp, btnDel] = row.children;
+          chk.addEventListener('change', () => { item.enabled = chk.checked; renderPlot(); });
+          inpName.addEventListener('change', () => { item.label = inpName.value.trim() || `目标${idx + 1}`; renderPlot(); });
+          inpEp.addEventListener('change', () => { const v = Number(inpEp.value); if (Number.isFinite(v)) item.ep = v; renderPlot(); });
+          btnDel.addEventListener('click', () => { AppState.sigmaTargetEps.splice(idx, 1); renderSigmaTargetEpList(); renderPlot(); });
+          dom.sigmaTargetEpList.appendChild(row);
+        });
+      }
+      function updateSigmaMultiUI() {
+        const isMulti = AppState.sigmaPickMode === 'multi_ep';
+        if (dom.sigmaMultiEpWrap) dom.sigmaMultiEpWrap.style.display = isMulti ? '' : 'none';
+        if (isMulti) renderSigmaTargetEpList();
+        if (dom.btnSaveAllMultiSigma) dom.btnSaveAllMultiSigma.disabled = !(Array.isArray(AppState.sigmaMultiResults) && AppState.sigmaMultiResults.length > 0);
+      }
+      window.updateSigmaMultiUI = updateSigmaMultiUI;
+      dom.selSigmaPickMode.addEventListener('change', () => {
+        AppState.sigmaPickMode = dom.selSigmaPickMode.value;
+        updateSigmaMultiUI();
+        renderPlot();
+        if (AppState.rightTab === 'sigma') renderDataTable();
+      });
+      if (dom.btnAddSigmaTargetEp) {
+        dom.btnAddSigmaTargetEp.addEventListener('click', () => {
+          const name = prompt('请输入新增目标检测物名称（如 Zn2+ / 4-NP / BPA）：', '4-NP');
+          if (!name || !name.trim()) return;
+          const epStr = prompt(`请输入「${name.trim()}」的目标电位 (V)：`, '0.85');
+          const ep = Number(epStr);
+          if (!Number.isFinite(ep)) { alert('请输入有效的电位数字。'); return; }
+          AppState.sigmaTargetEps.push({ enabled: true, label: name.trim(), analyte: name.trim(), ep });
+          renderSigmaTargetEpList(); renderPlot();
+        });
+      }
+      if (dom.btnSyncEpFromProject) {
+        dom.btnSyncEpFromProject.addEventListener('click', () => {
+          saveActiveDatasetState();
+          const matchRules = [
+            { key: 'Cd2+', re: /(^|[^a-z])cd([^a-z]|$)/i },
+            { key: 'Pb2+', re: /(^|[^a-z])pb([^a-z]|$)/i },
+            { key: 'Cu2+', re: /(^|[^a-z])cu([^a-z]|$)/i },
+            { key: 'Hg2+', re: /(^|[^a-z])hg([^a-z]|$)/i },
+            { key: 'RhB',  re: /rhb/i },
+            { key: 'Zn2+', re: /(^|[^a-z])zn([^a-z]|$)/i },
+            { key: 'As3+', re: /(^|[^a-z])as([^a-z]|$)/i },
+            { key: 'Cr6+', re: /(^|[^a-z])cr([^a-z]|$)/i },
+            { key: '4-NP', re: /4-?np/i },
+            { key: 'BPA',  re: /bpa/i }
+          ];
+          const bucket = new Map();
+          for (const ds of AppState.datasets) {
+            const stats = ds?.state?.peakStats || [];
+            if (!stats.length) continue;
+            const hit = matchRules.find(r => r.re.test(ds.name || ''));
+            if (!hit) continue;
+            for (const st of stats) {
+              if (Number.isFinite(st.xVal)) {
+                if (!bucket.has(hit.key)) bucket.set(hit.key, []);
+                bucket.get(hit.key).push(st.xVal);
+              }
+            }
+          }
+          let updated = 0;
+          for (const item of AppState.sigmaTargetEps) {
+            const arr = bucket.get(item.analyte) || bucket.get(item.label);
+            if (arr && arr.length > 0) {
+              const avg = arr.reduce((a, b) => a + b, 0) / arr.length;
+              item.ep = Number(avg.toFixed(4));
+              updated++;
+            }
+          }
+          renderSigmaTargetEpList(); renderPlot();
+          setStatus(updated > 0 ? `已从工程其他数据集的峰统计中同步更新 ${updated} 个目标物的实测平均电位 Ep。` : '未在其他数据集中检测到匹配目标物的已寻峰记录。');
+        });
+      }
+      if (dom.btnExtractMultiSigma) {
+        dom.btnExtractMultiSigma.addEventListener('click', () => {
+          const vis = AppState.series.filter(s => s.visible && s.curX && s.curX.length >= 2);
+          if (vis.length < 2) { alert('需要至少 2 条可见空白平行曲线才能计算标准偏差 σ。'); return; }
+          const results = [];
+          for (const item of AppState.sigmaTargetEps) {
+            if (!item || !item.enabled || !Number.isFinite(Number(item.ep))) continue;
+            const ep = Number(item.ep);
+            const vals = [];
+            for (const s of vis) {
+              const yv = interpolateYAtX(s.curX, s.curY, ep);
+              if (Number.isFinite(yv)) vals.push(yv);
+            }
+            const st = computeSampleStats(vals);
+            if (st && st.n >= 2) {
+              results.push({ label: item.label, analyte: item.analyte || item.label, ep, n: st.n, mean: st.mean, sigma: st.sigma, rsdPct: st.rsd, values: vals });
+            }
+          }
+          AppState.sigmaMultiResults = results;
+          updateSigmaMultiUI();
+          switchRightTab('sigma');
+          renderPlot();
+          setStatus(results.length > 0 ? `已完成 ${results.length} 个目标电位的精确插值 σ 批量计算（每个电位 N=${vis.length} 条空白曲线）。` : '所有目标电位均超出当前曲线的电位范围，请检查电位清单。');
+        });
+      }
+      if (dom.btnSaveAllMultiSigma) {
+        dom.btnSaveAllMultiSigma.addEventListener('click', () => {
+          const resList = AppState.sigmaMultiResults || [];
+          if (resList.length === 0) return;
+          const dsObj = AppState.datasets.find(d => d.id === AppState.activeDatasetId);
+          const dsPrefix = (dsObj && dsObj.name ? dsObj.name : '空白').replace(/\s+/g, '');
+          let savedCnt = 0;
+          for (const r of resList) {
+            const name = `${dsPrefix}_${r.label}(@${r.ep >= 0 ? '+' : ''}${Number(r.ep).toFixed(2)}V)`;
+            const existIdx = AppState.savedSigmas.findIndex(x => x.name === name);
+            const rec = {
+              id: existIdx >= 0 ? AppState.savedSigmas[existIdx].id : `sig_${Date.now()}_${savedCnt}_${Math.random().toString(36).slice(2, 5)}`,
+              name, sigma: r.sigma, mean: r.mean, n: r.n, unit: AppState.sigmaUnit,
+              analyte: r.analyte, targetX: r.ep, datasetId: AppState.activeDatasetId,
+              createdAt: new Date().toLocaleString()
+            };
+            if (existIdx >= 0) AppState.savedSigmas[existIdx] = rec;
+            else AppState.savedSigmas.unshift(rec);
+            savedCnt++;
+          }
+          persistSavedSigmas();
+          refreshAll();
+          setStatus(`已将 ${savedCnt} 个目标电位的 σ 批量存入 σ 库并触发云同步，可在各目标 LOD 面板直接调用。`);
+        });
+      }
       dom.txtSigmaUnit.addEventListener('input', () => { AppState.sigmaUnit = dom.txtSigmaUnit.value.trim() || 'A'; renderSigmaPanelAndLibrary(); if (AppState.rightTab === 'sigma') renderDataTable(); });
       dom.btnClearSigmaPts.addEventListener('click', () => { AppState.sigmaPoints = []; refreshAll(); });
       dom.btnSaveSigma.addEventListener('click', () => {
@@ -8379,6 +8718,90 @@
           AppState.sigmaPreviewMul = Number(dom.rngSigmaPreview.value) || 1.0;
           if (dom.lblSigmaPreview) dom.lblSigmaPreview.textContent = `${AppState.sigmaPreviewMul.toFixed(2)}×`;
           recomputeLodFit(); renderPlot();
+        });
+      }
+      if (dom.btnApplySigmaToBlank) {
+        dom.btnApplySigmaToBlank.addEventListener('click', () => {
+          const mul = Number(AppState.sigmaPreviewMul) || 1.0;
+          if (Math.abs(mul - 1.0) < 1e-3) { alert('请先拖动上方「临时 σ 预演倍率」滑块到期望倍率（非 1.00×）后再应用。'); return; }
+          const scope = dom.selReverseSigmaScope ? dom.selReverseSigmaScope.value : 'local';
+          // 1) 定位关联空白数据集：优先已绑定实时源 → 当前所选已存σ来源 → 工程内含空白关键词数据集
+          const selSig = AppState.savedSigmas.find(x => x.id === AppState.lodSelectedSigmaId);
+          let targetDsId = AppState.liveSigmaDatasetId || (selSig && selSig.datasetId) || '';
+          if (!targetDsId) {
+            const guess = AppState.datasets.find(d => /空白|blank|sigma|σ/i.test(d.name || ''));
+            if (guess) targetDsId = guess.id;
+          }
+          if (!targetDsId) { alert('未找到关联的空白数据集：请先在空白数据集勾选「绑定为 LOD 实时 σ 源」或使用「全部入库」保存 σ。'); return; }
+
+          const isCurrent = targetDsId === AppState.activeDatasetId;
+          const dsObj = AppState.datasets.find(d => d.id === targetDsId);
+          const seriesArr = isCurrent ? AppState.series : (dsObj && dsObj.state ? dsObj.state.series : null);
+          if (!seriesArr) { alert('关联空白数据集数据不可用。'); return; }
+          const visIdxs = [];
+          seriesArr.forEach((s, i) => { if (s && s.visible && s.curX && s.curY && s.curY.length >= 2) visIdxs.push(i); });
+          if (visIdxs.length < 2) { alert('关联空白数据集可见曲线不足 2 条，无法缩放离散度。'); return; }
+
+          // 2) 确定目标电位 Ep（用于局部隔离保护，不影响同一套空白上其他目标物）
+          let targetEp = selSig && Number.isFinite(Number(selSig.targetX)) ? Number(selSig.targetX) : NaN;
+          if (!Number.isFinite(targetEp)) {
+            const epHit = (AppState.sigmaTargetEps || []).find(t => t.analyte === AppState.lodAnalyte || t.label === AppState.lodAnalyte);
+            if (epHit && Number.isFinite(Number(epHit.ep))) targetEp = Number(epHit.ep);
+          }
+
+          if (isCurrent) pushHistoryBatch(`按预演倍率 ${mul.toFixed(2)}× 调优空白曲线`, visIdxs);
+          const smooth5 = u => { const c = Math.max(0, Math.min(1, u)); return c * c * c * (c * (6 * c - 15) + 10); };
+          const minLen = Math.min(...visIdxs.map(i => seriesArr[i].curY.length));
+          const refX = seriesArr[visIdxs[0]].curX;
+          for (let r = 0; r < minLen; r++) {
+            let w = 1;
+            if (scope === 'local' && Number.isFinite(targetEp)) {
+              const dist = Math.abs(refX[r] - targetEp);
+              if (dist >= 0.12) continue;
+              w = dist <= 0.05 ? 1 : smooth5(1 - (dist - 0.05) / 0.07);
+            }
+            let sum = 0, cntV = 0;
+            for (const i of visIdxs) { const y = seriesArr[i].curY[r]; if (Number.isFinite(y)) { sum += y; cntV++; } }
+            if (cntV < 2) continue;
+            const mean = sum / cntV;
+            const effScale = 1 + w * (mul - 1);
+            for (const i of visIdxs) {
+              const y = seriesArr[i].curY[r];
+              if (Number.isFinite(y)) seriesArr[i].curY[r] = mean + effScale * (y - mean);
+            }
+          }
+
+          // 3) 重算新 σ 并回写已存 σ 库与当前 LOD
+          let newSigma = NaN;
+          if (Number.isFinite(targetEp)) {
+            const vals = visIdxs.map(i => interpolateYAtX(seriesArr[i].curX, seriesArr[i].curY, targetEp)).filter(Number.isFinite);
+            const st = computeSampleStats(vals);
+            if (st && Number.isFinite(st.sigma)) newSigma = st.sigma;
+          }
+          if (!Number.isFinite(newSigma)) {
+            const curBase = Number.isFinite(AppState.lodManualSigma) ? AppState.lodManualSigma : (selSig ? selSig.sigma : NaN);
+            if (Number.isFinite(curBase)) newSigma = curBase * mul;
+          }
+          if (Number.isFinite(newSigma) && newSigma > 0) {
+            AppState.lodManualSigma = newSigma;
+            if (dom.numLodManualSigma) dom.numLodManualSigma.value = Number(newSigma.toPrecision(6));
+            if (selSig) { selSig.sigma = newSigma; persistSavedSigmas(); }
+          }
+          // 同步更新空白数据集上的 sigmaPoints（若存在）
+          const sigPts = isCurrent ? AppState.sigmaPoints : (dsObj && dsObj.state ? dsObj.state.sigmaPoints : null);
+          if (Array.isArray(sigPts)) {
+            for (const p of sigPts) {
+              const ser = seriesArr[p.seriesIdx];
+              if (ser && p.rowIdx >= 0 && p.rowIdx < ser.curY.length) { p.yVal = ser.curY[p.rowIdx]; p.yStr = formatScientificNice(p.yVal); }
+            }
+          }
+          AppState.sigmaPreviewMul = 1.0;
+          if (dom.rngSigmaPreview) dom.rngSigmaPreview.value = '1.0';
+          if (dom.lblSigmaPreview) dom.lblSigmaPreview.textContent = '1.00×';
+          recomputeLodFit();
+          refreshAll();
+          const scopeTxt = (scope === 'local' && Number.isFinite(targetEp)) ? `局部电位 ${targetEp >= 0 ? '+' : ''}${targetEp}V ±0.08V（其他目标物 σ 不受影响）` : '整条空白曲线';
+          setStatus(`已按 ${mul.toFixed(2)}× 平滑调优「${dsObj ? dsObj.name : '空白数据集'}」的${scopeTxt}，新 σ = ${formatScientificNice(newSigma)}，LOD 与文献分级已同步刷新。`);
         });
       }
 
@@ -9044,11 +9467,13 @@
       dom.numSimFwhmSpread.value = String(AppState.simFwhmSpread);
       dom.numSimSkewSpread.value = String(AppState.simSkewSpread);
       dom.numSimBaseNoise.value = String(AppState.simBaseNoise);
+      if (dom.selSimBaseUnit) dom.selSimBaseUnit.value = AppState.simBaseUnit || 'pct';
       if (dom.selPeakSymScope) dom.selPeakSymScope.value = AppState.peakSymScope;
       if (dom.chkPeakSymGrad) dom.chkPeakSymGrad.checked = Boolean(AppState.peakSymGrad);
       updatePeakSymControls();
       dom.selSigmaPickMode.value = AppState.sigmaPickMode;
       dom.txtSigmaUnit.value = AppState.sigmaUnit;
+      if (window.updateSigmaMultiUI) window.updateSigmaMultiUI();
       dom.selLodFactor.value = String(AppState.lodFactor);
       dom.txtConcUnit.value = AppState.lodConcUnit;
       if (dom.selLodAnalyte && AppState.lodAnalyte) dom.selLodAnalyte.value = AppState.lodAnalyte;
