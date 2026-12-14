@@ -447,7 +447,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.6.0</span>
+        <span class="ver">v6.6.1</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -5436,10 +5436,11 @@
         }
       }
 
-      // 7) 计算 σ 模式下已提取空白点标注（紫色空心圆）+ 多目标电位竖虚线标注
+      // 7) 计算 σ 模式下已提取空白点标注 + 多目标电位竖虚线与曲线交点空心圆点（受「隐藏标注」统一控制）
       if (!hideAnno && AppState.mode === 'calc_sigma') {
         if (AppState.sigmaPickMode === 'multi_ep' && Array.isArray(AppState.sigmaTargetEps)) {
           const epColors = ['#7c3aed', '#2563eb', '#059669', '#d97706', '#e11d48', '#0891b2'];
+          const visSeries = AppState.series.filter(s => s && s.visible && s.curX && s.curX.length >= 2);
           AppState.sigmaTargetEps.forEach((item, idx) => {
             if (!item || !item.enabled || !Number.isFinite(Number(item.ep))) return;
             const epVal = Number(item.ep);
@@ -5453,6 +5454,16 @@
             ctx.font = '600 10.5px Consolas, "Microsoft YaHei", sans-serif';
             ctx.fillStyle = col; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
             ctx.fillText(`${item.label}(${epVal >= 0 ? '+' : ''}${epVal}V)`, px, pr.y + 5 + (idx % 2) * 14);
+            // 在每条可见曲线与该目标电位的插值交点处画取样空心圆点
+            for (const s of visSeries) {
+              const yv = interpolateYAtX(s.curX, s.curY, epVal);
+              if (!Number.isFinite(yv)) continue;
+              const pt = dataToPx(epVal, yv, pr);
+              if (pt.y < pr.y - 6 || pt.y > pr.y + pr.ph + 6) continue;
+              ctx.beginPath(); ctx.arc(pt.x, pt.y, 4.4, 0, Math.PI * 2);
+              ctx.fillStyle = '#ffffff'; ctx.fill();
+              ctx.lineWidth = 2.0; ctx.strokeStyle = col; ctx.stroke();
+            }
             ctx.restore();
           });
         }
@@ -6946,7 +6957,9 @@
 
     function renderDataTable() {
       dom.tabStatTable.textContent = `峰统计(${AppState.peakStats.length})`;
-      dom.tabSigmaTable.textContent = `σ计算(${AppState.sigmaPoints.length})`;
+      const sigCount = (AppState.sigmaPickMode === 'multi_ep' && AppState.sigmaMultiResults && AppState.sigmaMultiResults.length > 0)
+        ? AppState.sigmaMultiResults.length : AppState.sigmaPoints.length;
+      dom.tabSigmaTable.textContent = `σ计算(${sigCount})`;
       dom.tabLodTable.textContent = `LOD(${AppState.lodRows.length})`;
       dom.tabErrBarTable.textContent = `误差棒(${AppState.errBarRows.length})`;
 
@@ -8556,7 +8569,13 @@
         });
       }
       dom.txtSigmaUnit.addEventListener('input', () => { AppState.sigmaUnit = dom.txtSigmaUnit.value.trim() || 'A'; renderSigmaPanelAndLibrary(); if (AppState.rightTab === 'sigma') renderDataTable(); });
-      dom.btnClearSigmaPts.addEventListener('click', () => { AppState.sigmaPoints = []; refreshAll(); });
+      dom.btnClearSigmaPts.addEventListener('click', () => {
+        AppState.sigmaPoints = [];
+        AppState.sigmaMultiResults = [];
+        updateSigmaMultiUI();
+        refreshAll();
+        setStatus('已清空当前空白取样点与多目标电位 σ 汇总结果。');
+      });
       dom.btnSaveSigma.addEventListener('click', () => {
         const stats = computeSampleStats(AppState.sigmaPoints.map(p => p.yVal)); if (!stats || stats.n < 2) return;
         const defaultName = `空白σ_${new Date().toISOString().slice(5, 10).replace('-', '')}`;
