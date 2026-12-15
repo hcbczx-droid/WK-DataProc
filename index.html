@@ -447,7 +447,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.6.6</span>
+        <span class="ver">v6.6.7</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -1826,6 +1826,10 @@
       selectedTableRow: -1,     // 点击表格行时在画布高亮定位
       lodScatterHitPoints: [],  // LOD 散点像素坐标（支持悬停提示与点击剔除/恢复）
       lodHoverUid: null,
+      errBarHitPoints: [],      // 误差棒点像素坐标（支持悬停高亮与上下拖动联动调峰高）
+      errBarHoverUid: null,
+      errBarDragState: null,
+      errBarLastView: null,
 
       // 工程保存与定时自动保存状态 (v4.3)
       projectFileHandle: null,  // File System Access API 句柄（用于静默覆盖保存）
@@ -3484,6 +3488,58 @@
           const cond = extractConditionNameFromSeries(ser.name);
           const cVal = extractNumericConcentration(cond);
           if (Number.isFinite(cVal) && Math.abs(cVal - lodRow.conc) <= Math.max(1e-9, Math.abs(lodRow.conc) * 1e-6)) {
+            const st = AppState.peakStats.find(p => p.seriesIdx === i);
+            registerSeries(i, st ? st.xMinSel : NaN, st ? st.xMaxSel : NaN, st ? st.rowIdx : -1);
+          }
+        }
+      }
+      return Array.from(seriesMap.values());
+    }
+
+    function captureErrBarRowCurveSnapshots(ebRow) {
+      if (!ebRow) return [];
+      const seriesMap = new Map();
+      const registerSeries = (sIdx, xMinSel, xMaxSel, peakRowIdx) => {
+        if (sIdx < 0 || sIdx >= AppState.series.length) return;
+        const ser = AppState.series[sIdx];
+        if (!ser || !ser.curX || ser.curX.length < 3 || seriesMap.has(sIdx)) return;
+        const n = ser.curX.length;
+        let idxStart = 0, idxEnd = n - 1, bestRow = peakRowIdx;
+        if (Number.isFinite(xMinSel) && Number.isFinite(xMaxSel)) {
+          const rg = findIndexRangeByX(ser.curX, xMinSel, xMaxSel);
+          if (rg.idxStart >= 0 && rg.idxEnd > rg.idxStart + 1) { idxStart = rg.idxStart; idxEnd = rg.idxEnd; }
+        }
+        if (!(bestRow >= idxStart && bestRow <= idxEnd)) {
+          let maxY = -Infinity; bestRow = idxStart;
+          for (let i = idxStart; i <= idxEnd; i++) {
+            if (!Number.isNaN(ser.curY[i]) && ser.curY[i] > maxY) { maxY = ser.curY[i]; bestRow = i; }
+          }
+        }
+        if (!(Number.isFinite(xMinSel) && Number.isFinite(xMaxSel))) {
+          const halfSpan = Math.max(6, Math.round(n * 0.14));
+          idxStart = Math.max(0, bestRow - halfSpan);
+          idxEnd = Math.min(n - 1, bestRow + halfSpan);
+        }
+        const yL = ser.curY[idxStart], yR = ser.curY[idxEnd];
+        const baseY = (Number.isFinite(yL) && Number.isFinite(yR)) ? 0.5 * (yL + yR) : (Number.isFinite(yL) ? yL : (Number.isFinite(yR) ? yR : 0));
+        const peakY = Number.isFinite(ser.curY[bestRow]) ? ser.curY[bestRow] : baseY;
+        seriesMap.set(sIdx, {
+          seriesIdx: sIdx, idxStart, idxEnd, peakIdx: bestRow, baseY, peakY,
+          baseYArr: new Float64Array(ser.curY)
+        });
+      };
+      if (Array.isArray(ebRow.statUids) && ebRow.statUids.length > 0) {
+        for (const suid of ebRow.statUids) {
+          const st = AppState.peakStats.find(p => p.uid === suid);
+          if (st) registerSeries(st.seriesIdx, st.xMinSel, st.xMaxSel, st.rowIdx);
+        }
+      }
+      if (seriesMap.size === 0 && ebRow.label != null) {
+        const targetCond = String(ebRow.label).trim();
+        for (let i = 0; i < AppState.series.length; i++) {
+          const ser = AppState.series[i];
+          const cond = extractConditionNameFromSeries(ser.name);
+          if (cond === targetCond || ser.name === targetCond) {
             const st = AppState.peakStats.find(p => p.seriesIdx === i);
             registerSeries(i, st ? st.xMinSel : NaN, st ? st.xMaxSel : NaN, st ? st.rowIdx : -1);
           }
@@ -5206,9 +5262,11 @@
     }
 
     function renderErrBarPlot(ctx, pr) {
-      const rows = AppState.errBarRows.map(r => ({ label: r.label, st: computeErrBarRowStats(r.values, AppState.errBarScale) })).filter(o => o.st.n >= 1);
+      const rows = AppState.errBarRows.map(r => ({ row: r, uid: r.uid, label: r.label, st: computeErrBarRowStats(r.values, AppState.errBarScale) })).filter(o => o.st.n >= 1);
+      AppState.errBarHitPoints = [];
       ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1; ctx.strokeRect(pr.x, pr.y, pr.pw, pr.ph);
       if (rows.length === 0) {
+        AppState.errBarLastView = null;
         ctx.fillStyle = '#94a3b8'; ctx.font = '14px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center';
         ctx.fillText('误差棒预览：点击左侧「从峰统计导入」或「粘贴平行数据」自动计算并绘图', pr.w / 2, pr.h / 2);
         return;
@@ -5219,6 +5277,11 @@
       let yMin = Math.min(...rows.map(r => r.st.mean - (r.st.sd || 0))), yMax = Math.max(...rows.map(r => r.st.mean + (r.st.sd || 0)));
       const dx = Math.max((xMax - xMin) * 0.14, allNumX ? 0.5 : 0.6), dy = Math.max((yMax - yMin) * 0.16, Math.abs(yMax) * 0.1 || 1);
       xMin -= dx; xMax += dx; yMin -= dy; yMax += dy;
+      if (AppState.errBarDragState && AppState.errBarDragState.viewSnap) {
+        const sv = AppState.errBarDragState.viewSnap.v;
+        xMin = sv.xMin; xMax = sv.xMax; yMin = sv.yMin; yMax = sv.yMax;
+      }
+      AppState.errBarLastView = { v: { xMin, xMax, yMin, yMax }, pr: { ...pr } };
       const toPx = (x, y) => ({ x: pr.x + ((x - xMin) / (xMax - xMin)) * pr.pw, y: pr.y + (1 - (y - yMin) / (yMax - yMin)) * pr.ph });
 
       const yTicks = niceTicks(yMin, yMax, 6);
@@ -5226,24 +5289,47 @@
       for (const yt of yTicks) { const py = toPx(xMin, yt).y; ctx.moveTo(pr.x, py); ctx.lineTo(pr.x + pr.pw, py); }
       ctx.stroke();
 
+      const dragUid = AppState.errBarDragState ? AppState.errBarDragState.row.uid : null;
+      const hoverUid = AppState.errBarHoverUid;
+
       ctx.save(); ctx.beginPath(); ctx.rect(pr.x, pr.y, pr.pw, pr.ph); ctx.clip();
       ctx.strokeStyle = '#7c3aed'; ctx.lineWidth = 2; ctx.beginPath();
       rows.forEach((r, i) => { const pt = toPx(xs[i], r.st.mean); if (i === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y); });
       ctx.stroke();
 
+      let activeTip = null;
       rows.forEach((r, i) => {
         const pt = toPx(xs[i], r.st.mean);
         const ptTop = toPx(xs[i], r.st.mean + (r.st.sd || 0));
         const ptBot = toPx(xs[i], r.st.mean - (r.st.sd || 0));
-        ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.6;
+        const isActive = (r.uid === dragUid || r.uid === hoverUid);
+        ctx.strokeStyle = isActive ? '#6d28d9' : '#475569'; ctx.lineWidth = isActive ? 2.0 : 1.6;
         ctx.beginPath();
         ctx.moveTo(pt.x, ptTop.y); ctx.lineTo(pt.x, ptBot.y);
         ctx.moveTo(pt.x - 5, ptTop.y); ctx.lineTo(pt.x + 5, ptTop.y);
         ctx.moveTo(pt.x - 5, ptBot.y); ctx.lineTo(pt.x + 5, ptBot.y);
         ctx.stroke();
-        ctx.beginPath(); ctx.arc(pt.x, pt.y, 4.5, 0, Math.PI * 2);
-        ctx.fillStyle = '#7c3aed'; ctx.fill(); ctx.lineWidth = 1.8; ctx.strokeStyle = '#fff'; ctx.stroke();
+        if (isActive) {
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, 10, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(124,58,237,0.16)'; ctx.fill();
+        }
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, isActive ? 6.2 : 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = isActive ? '#6d28d9' : '#7c3aed'; ctx.fill(); ctx.lineWidth = 1.8; ctx.strokeStyle = '#fff'; ctx.stroke();
+        AppState.errBarHitPoints.push({ uid: r.uid, row: r.row, x: pt.x, y: pt.y, mean: r.st.mean, sd: r.st.sd || 0, rsd: r.st.rsd });
+        if (isActive) activeTip = { r, pt };
       });
+      if (activeTip) {
+        const { r, pt } = activeTip;
+        const tipTxt = `${r.label}: ${formatScientificNice(r.st.mean)} ± ${formatScientificNice(r.st.sd || 0)} (上下拖动调峰高)`;
+        ctx.font = '600 11px Consolas, "Microsoft YaHei", sans-serif';
+        const tw = ctx.measureText(tipTxt).width + 14;
+        const bx = Math.max(pr.x + 4, Math.min(pr.x + pr.pw - tw - 4, pt.x - tw / 2));
+        const by = (pt.y - 30 >= pr.y + 4) ? (pt.y - 30) : (pt.y + 14);
+        ctx.fillStyle = 'rgba(15,23,42,0.88)';
+        ctx.fillRect(bx, by, tw, 22);
+        ctx.fillStyle = '#ffffff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.fillText(tipTxt, bx + 7, by + 11);
+      }
       ctx.restore();
 
       ctx.fillStyle = '#475569'; ctx.font = '11px Consolas, "Microsoft YaHei", sans-serif';
@@ -5256,7 +5342,7 @@
       ctx.save(); ctx.translate(18, pr.y + pr.ph / 2); ctx.rotate(-Math.PI / 2); ctx.textAlign = 'center';
       ctx.fillText(`Peak Mean ± SD (${AppState.errBarYUnit || 'A'})`, 0, 0); ctx.restore();
       ctx.fillStyle = '#6d28d9'; ctx.font = '600 11.5px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
-      ctx.fillText('Error bars = Mean ± SD (STDEV.S, n-1)', pr.x + pr.pw - 10, pr.y + 8);
+      ctx.fillText('Error bars = Mean ± SD (STDEV.S, n-1) · 上下拖动紫点实时调曲线峰高', pr.x + pr.pw - 10, pr.y + 8);
     }
 
     function renderSplitLodPane() {
@@ -5927,6 +6013,92 @@
         return true;
       };
 
+      const handleErrBarMouseDown = (targetCanvas, pos, e) => {
+        if (e.button !== 0) return false;
+        for (const hp of AppState.errBarHitPoints) {
+          if ((hp.x - pos.x) ** 2 + (hp.y - pos.y) ** 2 <= 144) {
+            const snaps = captureErrBarRowCurveSnapshots(hp.row);
+            AppState.errBarDragState = {
+              canvas: targetCanvas,
+              row: hp.row,
+              startPxY: pos.y,
+              origMean: hp.mean,
+              origValues: Array.isArray(hp.row.values) ? [...hp.row.values] : [],
+              snaps,
+              moved: false,
+              historyPushed: false,
+              viewSnap: AppState.errBarLastView ? { v: { ...AppState.errBarLastView.v }, pr: { ...AppState.errBarLastView.pr } } : null
+            };
+            targetCanvas.style.cursor = 'ns-resize';
+            return true;
+          }
+        }
+        return false;
+      };
+
+      const handleErrBarMouseMove = (targetCanvas, pos) => {
+        const eds = AppState.errBarDragState;
+        if (eds && eds.canvas === targetCanvas) {
+          if (Math.abs(pos.y - eds.startPxY) > 3) eds.moved = true;
+          if (!eds.moved || !eds.viewSnap) return true;
+          const { v, pr } = eds.viewSnap;
+          const targetY = pxToData(pr.x, pos.y, pr, v).y;
+          const deltaY = targetY - eds.origMean;
+          if (!eds.historyPushed && eds.snaps.length > 0) {
+            pushHistoryBatch(`误差棒联动调峰高 (${eds.row.label})`, eds.snaps.map(x => x.seriesIdx));
+            eds.historyPushed = true;
+          }
+          if (eds.snaps.length > 0) {
+            applyLodRowPeakScale(eds.snaps, deltaY);
+            syncStatsWithCurves();
+            if (AppState.lodRows.length > 0) recomputeLodFit();
+          } else {
+            const errScale = Number(AppState.errBarScale) || 1;
+            const rawDelta = deltaY / errScale;
+            eds.row.values = eds.origValues.map(val => Number.isFinite(val) ? (val + rawDelta) : val);
+          }
+          renderPlot();
+          const st = computeErrBarRowStats(eds.row.values, AppState.errBarScale);
+          setStatus(`误差棒联动调峰高：${eds.row.label} → Mean=${formatScientificNice(st.mean)} ± ${formatScientificNice(st.sd || 0)}${eds.snaps.length > 0 ? `（同步缩放 ${eds.snaps.length} 条曲线）` : ''}`);
+          return true;
+        }
+        const inCanvas = pos.x >= 0 && pos.x <= targetCanvas.clientWidth && pos.y >= 0 && pos.y <= targetCanvas.clientHeight;
+        let hitUid = null;
+        for (const hp of AppState.errBarHitPoints) {
+          if ((hp.x - pos.x) ** 2 + (hp.y - pos.y) ** 2 <= 144) { hitUid = hp.uid; break; }
+        }
+        if (hitUid !== AppState.errBarHoverUid) {
+          AppState.errBarHoverUid = hitUid;
+          targetCanvas.style.cursor = hitUid !== null ? 'ns-resize' : 'default';
+          renderPlot();
+        }
+        if (!inCanvas && AppState.errBarHoverUid !== null) {
+          AppState.errBarHoverUid = null;
+          renderPlot();
+        }
+        return false;
+      };
+
+      const finishErrBarDrag = () => {
+        const eds = AppState.errBarDragState;
+        if (!eds) return false;
+        AppState.errBarDragState = null;
+        eds.canvas.style.cursor = 'default';
+        if (eds.moved) {
+          refreshAll();
+          const st = computeErrBarRowStats(eds.row.values, AppState.errBarScale);
+          setStatus(`已完成误差棒联动调峰高（${eds.row.label}，Mean=${formatScientificNice(st.mean)} ± ${formatScientificNice(st.sd || 0)}，Ctrl+Z 可撤销）。`);
+        } else if (eds.snaps.length > 0) {
+          const primaryIdx = eds.snaps.find(s => !AppState.series[s.seriesIdx].isSimulated)?.seriesIdx ?? eds.snaps[0].seriesIdx;
+          AppState.activeSeriesIdx = primaryIdx;
+          AppState.selectedSeriesIds = new Set(eds.snaps.map(s => AppState.series[s.seriesIdx].id));
+          AppState.lastSeriesAnchorIdx = primaryIdx;
+          renderSeriesList();
+          setStatus(`已定位到条件「${eds.row.label}」对应的 ${eds.snaps.length} 条曲线（上下拖动紫点可实时调峰高）。`);
+        }
+        return true;
+      };
+
       if (dom.splitLodCanvas) {
         dom.splitLodCanvas.addEventListener('contextmenu', e => e.preventDefault());
         dom.splitLodCanvas.addEventListener('mousedown', e => {
@@ -5954,6 +6126,10 @@
         const pos = getCanvasMousePos(e);
         if (AppState.plotView === 'lod') {
           handleLodMouseDown(canvas, pos, e);
+          return;
+        }
+        if (AppState.plotView === 'errbar') {
+          handleErrBarMouseDown(canvas, pos, e);
           return;
         }
         if (!isCurveCanvasActive()) return;
@@ -6234,8 +6410,18 @@
           handleLodMouseMove(tc, { x: e.clientX - r.left, y: e.clientY - r.top });
           return;
         }
+        if (AppState.errBarDragState) {
+          const tc = AppState.errBarDragState.canvas;
+          const r = tc.getBoundingClientRect();
+          handleErrBarMouseMove(tc, { x: e.clientX - r.left, y: e.clientY - r.top });
+          return;
+        }
         if (AppState.plotView === 'lod') {
           handleLodMouseMove(dom.canvas, getCanvasMousePos(e));
+          return;
+        }
+        if (AppState.plotView === 'errbar') {
+          handleErrBarMouseMove(dom.canvas, getCanvasMousePos(e));
           return;
         }
         if (AppState.plotView === 'split' && dom.splitLodCanvas && !AppState.dragState) {
@@ -6459,6 +6645,7 @@
 
       window.addEventListener('mouseup', () => {
         if (finishLodDrag()) return;
+        if (finishErrBarDrag()) return;
         const ds = AppState.dragState, s = getActiveSeries(); if (!ds) return;
         AppState.dragState = null; updateCanvasCursor();
 
@@ -7707,8 +7894,8 @@
       AppState.view = {
         xMin: cx - (cx - v.xMin) * factor,
         xMax: cx + (v.xMax - cx) * factor,
-        yMin: AppState.zoomXOnly ? v.yMin : cy - (cy - v.yMin) * factor,
-        yMax: AppState.zoomXOnly ? v.yMax : cy + (v.yMax - cy) * factor
+        yMin: cy - (cy - v.yMin) * factor,
+        yMax: cy + (v.yMax - cy) * factor
       };
       hideCoordTooltip();
       renderPlot();
