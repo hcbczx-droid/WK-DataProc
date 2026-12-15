@@ -447,7 +447,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.6.7</span>
+        <span class="ver">v6.6.8</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -9983,6 +9983,39 @@
           const selText = window.getSelection ? window.getSelection().toString() : '';
           if (!selText && AppState.selectedTableCols.size > 0) { e.preventDefault(); copyTableCols(AppState.selectedTableCols, true); }
         }
+      });
+
+      // 全局底层输入确认架构（v6.6.8）：所有单行/数值输入框按 Enter 默认立即提交生效
+      const ENTER_SUBMIT_BTN_MAP = {
+        numPeakShiftX: 'btnApplyPeakShift',
+        numMoveDx: 'btnApplyMove',
+        numMoveDy: 'btnApplyMove',
+        numBrushTargetPeakY: 'btnApplyBrushTargetY',
+        numTargetBaseY: 'btnAlignBaseY',
+        numBlTargetY: 'btnApplyBaseline'
+      };
+      document.addEventListener('keydown', e => {
+        if (e.key !== 'Enter' || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+        const el = e.target;
+        if (!el || el.tagName !== 'INPUT') return;
+        const type = (el.type || 'text').toLowerCase();
+        if (['button', 'submit', 'reset', 'checkbox', 'radio', 'file', 'range', 'color', 'hidden', 'image'].includes(type)) return;
+        if (el.readOnly || el.disabled) return;
+        e.preventDefault();
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+        const mappedBtnId = el.id ? ENTER_SUBMIT_BTN_MAP[el.id] : '';
+        if (mappedBtnId) {
+          const btn = document.getElementById(mappedBtnId);
+          if (btn && !btn.disabled && btn.offsetParent !== null) btn.click();
+        } else {
+          const modal = el.closest('.modal-overlay.show, .modal-box');
+          if (modal) {
+            const primaryBtn = modal.querySelector('.modal-footer .btn-primary, .btn-primary[data-enter-confirm]');
+            if (primaryBtn && !primaryBtn.disabled && primaryBtn.offsetParent !== null) primaryBtn.click();
+          }
+        }
+        el.blur();
       });
 
       // 表格内交互（统计表重选/删、σ表删、LOD表勾选/编辑/删、曲线表双击手改）
