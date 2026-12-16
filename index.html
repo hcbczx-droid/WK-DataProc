@@ -447,7 +447,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.6.8</span>
+        <span class="ver">v6.6.9</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -834,10 +834,11 @@
         </div>
 
         <div class="panel-section" id="panelBrushOpts" style="display:none;">
-          <div class="panel-title"><span>峰型推拉（保形调峰高 / 自由笔刷）</span></div>
-          <div class="submode-grid" style="margin-bottom:6px;">
+          <div class="panel-title"><span>峰型推拉（保形 / 区间贴合 / 笔刷）</span></div>
+          <div class="submode-grid cols-3" style="margin-bottom:6px;">
             <button class="submode-btn active" data-brush-mode="scale" title="框选峰区后上下拖动或调倍率，按比例缩放峰高，完整保留原峰型、半峰宽与微起伏">保形调峰高</button>
-            <button class="submode-btn" data-brush-mode="free" title="传统高斯/余弦/三角权重核局部自由笔刷推拉">自由笔刷</button>
+            <button class="submode-btn" data-brush-mode="fit" title="框选局部区间（框外严格不动），支持上下推拉或一键平滑贴合至参考曲线">区间贴合</button>
+            <button class="submode-btn" data-brush-mode="free" title="按 X 轴跨度百分比自适应的自由笔刷（加密插点后宽度不缩水）">自由笔刷</button>
           </div>
           <div id="brushScaleWrap">
             <div class="field-row" style="margin-bottom:6px;">
@@ -861,6 +862,21 @@
             </div>
             <div class="hint-text" style="margin-top:6px;">横向框选峰区后，按住绿色选区上下拖动或拖滑块，原峰对称性、半峰宽、微起伏与两侧斜基线严格不变。</div>
           </div>
+          <div id="brushFitWrap" style="display:none;">
+            <div class="field-row" style="margin-bottom:6px;">
+              <label for="selBrushFitRef">参考曲线</label>
+              <select id="selBrushFitRef"></select>
+            </div>
+            <div class="range-wrap">
+              <div class="range-header"><span>贴合参考强度（C¹ 羽化不伤峰）</span><strong id="lblBrushFitStrength">0%</strong></div>
+              <input type="range" id="rngBrushFitStrength" min="0" max="100" step="2" value="0" disabled />
+            </div>
+            <div class="field-row" style="margin-top:7px;gap:4px;">
+              <button class="btn btn-sm btn-primary" id="btnApplyBrushFit100" disabled style="flex:1;justify-content:center;" title="将框选段一键完全平滑贴合至所选参考曲线">一键贴合参考</button>
+              <button class="btn btn-sm" id="btnClearBrushFitSel" disabled>清除选区</button>
+            </div>
+            <div class="hint-text" style="margin-top:6px;">横向框选目标段（框外包括主峰 100% 锁死不动）：可直接按住橙色选区上下推拉，或选参考曲线拖滑块一键贴合。</div>
+          </div>
           <div id="brushFreeWrap" style="display:none;">
             <div style="font-size:11.5px;color:#475569;margin-bottom:4px;">权重核</div>
             <div class="submode-grid cols-3">
@@ -869,9 +885,10 @@
               <button class="submode-btn" data-brush-kernel="linear">三角线性</button>
             </div>
             <div class="range-wrap">
-              <div class="range-header"><span>影响半径（点数）</span><strong id="lblBrushRadius">12</strong></div>
-              <input type="range" id="rngBrushRadius" min="2" max="80" value="12" />
+              <div class="range-header"><span>影响半径（X 跨度 %）</span><strong id="lblBrushRadius">8.0%</strong></div>
+              <input type="range" id="rngBrushRadius" min="1" max="40" step="0.5" value="8" />
             </div>
+            <div class="hint-text" style="margin-top:5px;">按物理 X 轴宽度百分比计算，曲线加密插点后宽度依然恒定。</div>
           </div>
         </div>
 
@@ -1659,7 +1676,7 @@
       'moveCompressScale', 'moveAxis',
       'peakSubMode', 'adjustSubMode', 'peakTiltScope', 'peakTiltDensify',
       'peakSymScope', 'peakSymFwhm', 'peakSymSkew', 'peakSymRipple', 'peakSymGrad',
-      'brushMode', 'brushScaleScope', 'brushRadius', 'brushKernel', 'globalBrushScope', 'globalBrushSteep', 'globalBrushOuter', 'globalBrushDensify',
+      'brushMode', 'brushScaleScope', 'brushRadiusPct', 'brushKernel', 'globalBrushScope', 'globalBrushSteep', 'globalBrushOuter', 'globalBrushDensify',
       'blMode', 'blRegionSub', 'blScope', 'blModel', 'blStrength', 'blProtect', 'blFeather', 'blRegionRipple', 'blRegionFeather', 'blRegionDensify',
       'statAllVisible', 'showPeakMarkers',
       'simCount', 'simPeakRsd', 'simShiftX', 'simFwhmSpread', 'simSkewSpread', 'simBaseNoise', 'simBaseUnit', 'simBaseWave',
@@ -1748,8 +1765,8 @@
       peakSymScope: 'active', peakSymFwhm: 100, peakSymSkew: 0, peakSymRipple: 0, peakSymSeed: 1, peakSymGrad: false, peakSymSelection: null,
       selectedSeriesIds: new Set(), lastSeriesAnchorIdx: 0, simLastAnchorIdx: -1,
       lastLiveOp: null,
-      brushMode: 'scale', brushScaleScope: 'active', brushScaleSelection: null,
-      brushRadius: 12, brushKernel: 'gaussian',
+      brushMode: 'scale', brushScaleScope: 'active', brushScaleSelection: null, brushFitSelection: null, brushFitRefId: '',
+      brushRadiusPct: 8, brushKernel: 'gaussian',
       globalBrushScope: 'active', globalBrushPeakX: NaN, globalBrushPickingX: false, globalBrushBaseY: NaN, globalBrushPickingY: false,
       globalBrushSteep: 1.6, globalBrushOuter: 2.5, globalBrushDensify: 1,
       peakSelection: null, peakSelections: [],
@@ -2410,7 +2427,7 @@
       smooth:       '局部平滑：拉出 XY 矩形框，自动锁定连续区间并 C1 无缝衔接边缘（可选保峰样条加密）。',
       peakshift:    '峰挪位：支持单峰与多峰一起挪位。框选峰区后按住紫色选区左右拖动（或输入 ΔX）；切「多峰同步」或按住 Ctrl/Shift 可连续框选多个峰一起挪位，也可批量作用于多条曲线。',
       move:         '整体平移：按住左键直接拖动整条曲线平移（可锁定仅 X / 仅 Y），或输入精确 ΔX / ΔY 应用。',
-      brush:        '峰型推拉：默认「保形调峰高」（框选峰区后按住绿色选区上下拖动或调倍率，完整保留原峰型与斜基线），也可切换「自由笔刷」局部微调。',
+      brush:        '峰型推拉：支持「保形调峰高」、「区间贴合」（框外锁死不动，可上下推拉或一键贴合参考曲线）与「自由笔刷」（按 X 跨度 % 自适应，加密不缩水）。',
       point:      '单点拖拽：靠近当前曲线某点按住左键上下拖动，仅修改该点 Y 值。',
       baseline:   '基线调平：支持「全曲线调平」（框选保护峰区后整体调平）与「框选抹平」（松手自动抹平或框选后压向基线/齐平对齐，支持加密插点）。',
       pan:        '平移视图：左键拖动画布平移视角，滚轮缩放，双击重置视图。',
@@ -2517,7 +2534,7 @@
         AppState.peakSelection = null; AppState.peakSelections = [];
       }
       AppState.moveSelection = null; AppState.movePickingRefY = false;
-      updatePeakShiftControls(); updateMoveControls();
+      updatePeakShiftControls(); updateMoveControls(); updateBrushControls();
       setStatus(selCnt > 1 ? `已多选 ${selCnt} 条曲线（编辑工具将对所选曲线批量生效，普通单击可恢复单选）。` : `已切换目标曲线：${AppState.series[AppState.activeSeriesIdx]?.name || s.name}`);
       refreshAll();
     }
@@ -4963,10 +4980,51 @@
       const mean = diffs.reduce((a, b) => a + b, 0) / diffs.length;
       return Math.sqrt(diffs.reduce((a, b) => a + (b - mean) ** 2, 0) / diffs.length) / Math.SQRT2;
     }
-    function brushWeight(distIdx, radius, kernel) {
-      if (distIdx > radius) return 0; const u = distIdx / Math.max(1, radius);
-      if (kernel === 'gaussian') return Math.exp(-0.5 * (u * 2.2) ** 2) - Math.exp(-0.5 * 2.2 ** 2);
-      return kernel === 'cosine' ? 0.5 * (1 + Math.cos(Math.PI * u)) : 1 - u;
+    function brushWeight(dist, radius, kernel) {
+      const r = Math.max(1e-12, radius);
+      if (dist > r) return 0;
+      const u = dist / r;
+      if (kernel === 'gaussian') {
+        const edge = Math.exp(-0.5 * 2.2 ** 2);
+        return Math.max(0, (Math.exp(-0.5 * (u * 2.2) ** 2) - edge) / (1 - edge));
+      }
+      return kernel === 'cosine' ? 0.5 * (1 + Math.cos(Math.PI * u)) : (1 - u);
+    }
+    /** 区间 C1 平滑平台窗：两端各 22% 做五次 smoothstep 羽化，中间 56% 为 1.0，确保框外绝对不动且两端零折角 */
+    function regionPlateauWeight(u) {
+      if (u <= 0 || u >= 1) return 0;
+      const smooth5 = t => { const c = Math.max(0, Math.min(1, t)); return c * c * c * (c * (6 * c - 15) + 10); };
+      const edge = 0.22;
+      if (u < edge) return smooth5(u / edge);
+      if (u > 1 - edge) return smooth5((1 - u) / edge);
+      return 1;
+    }
+    /** 局部区间推拉（框外严格锁死，框内 C1 平台窗平滑位移） */
+    function computeRegionPushPull(yArr, idxStart, idxEnd, deltaY) {
+      const n = yArr.length, outY = new Float64Array(yArr);
+      if (idxStart < 0 || idxEnd >= n || idxEnd <= idxStart + 1 || Math.abs(deltaY) < 1e-18) return outY;
+      const len = idxEnd - idxStart;
+      for (let i = idxStart; i <= idxEnd; i++) {
+        if (Number.isNaN(yArr[i])) continue;
+        const w = regionPlateauWeight((i - idxStart) / len);
+        outY[i] = yArr[i] + deltaY * w;
+      }
+      return outY;
+    }
+    /** 局部区间平滑贴合至参考曲线（框外严格锁死，框内按 strength × C1 窗向参考曲线插值高度靠拢） */
+    function computeRegionFitToRef(xArr, yArr, refX, refY, idxStart, idxEnd, strength) {
+      const n = yArr.length, outY = new Float64Array(yArr);
+      const s = Math.max(0, Math.min(1, Number(strength) || 0));
+      if (idxStart < 0 || idxEnd >= n || idxEnd <= idxStart + 1 || s <= 1e-9 || !refX || !refY) return outY;
+      const len = idxEnd - idxStart;
+      for (let i = idxStart; i <= idxEnd; i++) {
+        if (Number.isNaN(yArr[i]) || Number.isNaN(xArr[i])) continue;
+        const yRef = interpolateYAtX(refX, refY, xArr[i]);
+        if (!Number.isFinite(yRef)) continue;
+        const w = regionPlateauWeight((i - idxStart) / len);
+        outY[i] = yArr[i] + s * w * (yRef - yArr[i]);
+      }
+      return outY;
     }
     function getSortedPeakStats() {
       return [...AppState.peakStats].sort((a, b) => (a.groupOrder - b.groupOrder) || (a.seriesIdx - b.seriesIdx) || (a.uid - b.uid));
@@ -5407,7 +5465,7 @@
       const viewMode = AppState.compareViewMode || 'normal';
       const isOrigCompare = viewMode !== 'normal';
       const hideAnno = Boolean(AppState.hideAnnotations) || isOrigCompare;
-      if (!isOrigCompare && AppState.dragState && ['erase', 'smooth', 'peak_select', 'peak_tilt_select', 'peak_sym_select', 'brush_scale_select', 'move_select', 'bl_zone', 'bl_region', 'global_brush', 'sim_zone', 'stat_box', 'sigma_box'].includes(AppState.dragState.type)) {
+      if (!isOrigCompare && AppState.dragState && ['erase', 'smooth', 'peak_select', 'peak_tilt_select', 'peak_sym_select', 'brush_scale_select', 'brush_fit_select', 'move_select', 'bl_zone', 'bl_region', 'global_brush', 'sim_zone', 'stat_box', 'sigma_box'].includes(AppState.dragState.type)) {
         const left = Math.min(AppState.dragState.xPxStart, AppState.dragState.xPxEnd);
         const width = Math.abs(AppState.dragState.xPxEnd - AppState.dragState.xPxStart);
         const is2D = AppState.dragState.type === 'smooth';
@@ -5420,6 +5478,7 @@
           peak_tilt_select: ['rgba(79,70,229,0.13)', 'rgba(79,70,229,0.85)'],
           peak_sym_select: ['rgba(14,165,233,0.13)', 'rgba(14,165,233,0.85)'],
           brush_scale_select: ['rgba(16,185,129,0.13)', 'rgba(5,150,105,0.85)'],
+          brush_fit_select: ['rgba(234,88,12,0.13)', 'rgba(234,88,12,0.85)'],
           move_select: ['rgba(37,99,235,0.12)', 'rgba(37,99,235,0.85)'],
           bl_zone: ['rgba(217,119,6,0.13)', 'rgba(217,119,6,0.85)'],
           bl_region: ['rgba(5,150,105,0.13)', 'rgba(5,150,105,0.85)'],
@@ -5550,10 +5609,29 @@
           }
         }
       }
-      if (AppState.mode === 'brush' && AppState.brushMode !== 'scale' && AppState.hoverIndex >= 0) {
+      if (!isOrigCompare && AppState.mode === 'brush' && AppState.brushMode === 'fit' && AppState.brushFitSelection) {
+        const bf = AppState.brushFitSelection;
+        if (bf.seriesId === activeS.id) {
+          const pxL = dataToPx(bf.xStart, 0, pr).x, pxR = dataToPx(bf.xEnd, 0, pr).x;
+          const xL = Math.min(pxL, pxR), w = Math.abs(pxR - pxL);
+          ctx.fillStyle = 'rgba(234,88,12,0.12)'; ctx.fillRect(xL, pr.y, w, pr.ph);
+          ctx.strokeStyle = '#ea580c'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 3]); ctx.strokeRect(xL, pr.y, w, pr.ph); ctx.setLineDash([]);
+          if (w >= 42) {
+            ctx.font = '600 10.5px Consolas, "Microsoft YaHei", sans-serif';
+            ctx.fillStyle = '#c2410c'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+            ctx.fillText('↕ 推拉/贴合', xL + w / 2, pr.y + 4);
+          }
+        }
+      }
+      if (AppState.mode === 'brush' && AppState.brushMode === 'free' && AppState.hoverIndex >= 0) {
         const cIdx = (AppState.dragState && AppState.dragState.type === 'brush') ? AppState.dragState.centerIdx : AppState.hoverIndex;
-        const pxL = dataToPx(activeS.curX[Math.max(0, cIdx - AppState.brushRadius)], 0, pr).x, pxR = dataToPx(activeS.curX[Math.min(n - 1, cIdx + AppState.brushRadius)], 0, pr).x;
-        ctx.fillStyle = 'rgba(37,99,235,0.08)'; ctx.fillRect(Math.min(pxL, pxR), pr.y, Math.abs(pxR - pxL), pr.ph);
+        const xSpan = Math.abs(activeS.curX[n - 1] - activeS.curX[0]) || 1;
+        const rX = xSpan * ((Number(AppState.brushRadiusPct) || 8) / 100);
+        const cx = activeS.curX[cIdx];
+        const pxL = dataToPx(cx - rX, 0, pr).x, pxR = dataToPx(cx + rX, 0, pr).x;
+        ctx.fillStyle = 'rgba(37,99,235,0.09)'; ctx.fillRect(Math.min(pxL, pxR), pr.y, Math.abs(pxR - pxL), pr.ph);
+        ctx.strokeStyle = 'rgba(37,99,235,0.45)'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+        ctx.strokeRect(Math.min(pxL, pxR), pr.y, Math.abs(pxR - pxL), pr.ph); ctx.setLineDash([]);
       }
 
       // 2) 非激活参考曲线（Ctrl 多选中的曲线在编辑模式下同样高亮加粗）
@@ -6390,10 +6468,24 @@
             } else {
               AppState.dragState = { type: 'brush_scale_select', xPxStart: pos.x, xPxEnd: pos.x, xDataStart: dPos.x };
             }
+          } else if (AppState.brushMode === 'fit') {
+            const bf = AppState.brushFitSelection;
+            if (bf && bf.seriesId === s.id && dPos.x >= bf.xStart && dPos.x <= bf.xEnd) {
+              const rng = findIndexRangeByX(s.curX, bf.xStart, bf.xEnd);
+              if (rng.idxStart >= 0 && rng.idxEnd > rng.idxStart + 1) {
+                pushHistory(`区间推拉 (${s.name})`);
+                AppState.dragState = { type: 'brush_fit_drag', startMouseY: dPos.y, idxStart: rng.idxStart, idxEnd: rng.idxEnd, baseY: new Float64Array(s.curY) };
+                canvas.style.cursor = 'ns-resize';
+              }
+            } else {
+              AppState.dragState = { type: 'brush_fit_select', xPxStart: pos.x, xPxEnd: pos.x, xDataStart: dPos.x };
+            }
           } else {
             const { rowIdx } = findNearestPoint(pos, pr, false); if (rowIdx < 0) return;
-            pushHistory(`局部推拉 (${s.name})`);
-            AppState.dragState = { type: 'brush', centerIdx: rowIdx, startMouseY: dPos.y, baseSnapshot: new Float64Array(s.curY) };
+            pushHistory(`自由笔刷 (${s.name})`);
+            const xSpan = Math.abs(s.curX[s.curX.length - 1] - s.curX[0]) || 1;
+            const radiusX = xSpan * ((Number(AppState.brushRadiusPct) || 8) / 100);
+            AppState.dragState = { type: 'brush', centerIdx: rowIdx, centerX: s.curX[rowIdx], radiusX, startMouseY: dPos.y, baseSnapshot: new Float64Array(s.curY) };
           }
         } else if (AppState.mode === 'point') {
           const { rowIdx } = findNearestPoint(pos, pr, false); if (rowIdx < 0) return;
@@ -6455,6 +6547,10 @@
               const overBs = bs && AppState.mouseData.x >= bs.xStart && AppState.mouseData.x <= bs.xEnd
                 && (AppState.brushScaleScope === 'visible' || getSelectedSeriesIndices('active').length > 1 || bs.seriesId === s.id);
               dom.canvas.style.cursor = overBs ? 'ns-resize' : 'crosshair';
+            } else if (AppState.mode === 'brush' && AppState.brushMode === 'fit') {
+              const bf = AppState.brushFitSelection;
+              const overBf = bf && bf.seriesId === s.id && AppState.mouseData.x >= bf.xStart && AppState.mouseData.x <= bf.xEnd;
+              dom.canvas.style.cursor = overBf ? 'ns-resize' : 'crosshair';
             } else if (AppState.mode === 'baseline' && AppState.blMode === 'region' && AppState.blRegionSub === 'align') {
               if (AppState.movePickingRefY) dom.canvas.style.cursor = 'crosshair';
               else if (AppState.moveSelection && AppState.moveSelection.seriesId === s.id && AppState.mouseData.x >= AppState.moveSelection.xStart && AppState.mouseData.x <= AppState.moveSelection.xEnd) {
@@ -6563,7 +6659,7 @@
           }
           ds.previews = previews;
           renderPlot();
-        } else if (ds.type === 'peak_select' || ds.type === 'peak_tilt_select' || ds.type === 'peak_sym_select' || ds.type === 'brush_scale_select' || ds.type === 'move_select' || ds.type === 'bl_zone' || ds.type === 'sim_zone' || ds.type === 'stat_box' || ds.type === 'sigma_box') {
+        } else if (ds.type === 'peak_select' || ds.type === 'peak_tilt_select' || ds.type === 'peak_sym_select' || ds.type === 'brush_scale_select' || ds.type === 'brush_fit_select' || ds.type === 'move_select' || ds.type === 'bl_zone' || ds.type === 'sim_zone' || ds.type === 'stat_box' || ds.type === 'sigma_box') {
           ds.xPxEnd = Math.max(pr.x, Math.min(pr.x + pr.pw, pos.x)); renderPlot();
         } else if (ds.type === 'peak_tilt_drag') {
           const ts = AppState.peakTiltSelection; if (!ts || !ds.snapshots) return;
@@ -6634,10 +6730,18 @@
             dom.numBrushTargetPeakY.value = Number(AppState.series[pSnap.seriesIdx].curY[pSnap.peakIdx].toPrecision(6));
           }
           syncLodLiveDuringDrag(); renderPlot();
+        } else if (ds.type === 'brush_fit_drag') {
+          const deltaY = pxToData(pos.x, pos.y, pr).y - ds.startMouseY;
+          s.curY = computeRegionPushPull(ds.baseY, ds.idxStart, ds.idxEnd, deltaY);
+          syncLodLiveDuringDrag(); renderPlot();
         } else if (ds.type === 'brush') {
-          const deltaY = pxToData(pos.x, pos.y, pr).y - ds.startMouseY, c = ds.centerIdx, r = AppState.brushRadius;
-          for (let i = Math.max(0, c - r); i <= Math.min(s.curY.length - 1, c + r); i++) s.curY[i] = ds.baseSnapshot[i] + deltaY * brushWeight(Math.abs(i - c), r, AppState.brushKernel);
-          AppState.hoverIndex = c; syncLodLiveDuringDrag(); renderPlot();
+          const deltaY = pxToData(pos.x, pos.y, pr).y - ds.startMouseY;
+          const cx = ds.centerX, rX = ds.radiusX;
+          for (let i = 0; i < s.curY.length; i++) {
+            const dx = Math.abs(s.curX[i] - cx);
+            if (dx <= rX) s.curY[i] = ds.baseSnapshot[i] + deltaY * brushWeight(dx, rX, AppState.brushKernel);
+          }
+          AppState.hoverIndex = ds.centerIdx; syncLodLiveDuringDrag(); renderPlot();
         } else if (ds.type === 'point') {
           s.curY[ds.targetIdx] = pxToData(pos.x, pos.y, pr).y; AppState.hoverIndex = ds.targetIdx; syncLodLiveDuringDrag(); renderPlot();
         }
@@ -6930,6 +7034,25 @@
           const pct = Math.round((ds.scale || 1) * 100);
           setStatus(`已完成 ${ds.snapshots ? ds.snapshots.length : 1} 条曲线的保形调峰高（倍率 ${pct}%，可继续拖滑块微调）。`);
           refreshAll();
+        } else if (ds.type === 'brush_fit_select') {
+          const pr = getPlotRect(), xEndData = pxToData(ds.xPxEnd, pr.y, pr).x;
+          const { idxStart, idxEnd } = findIndexRangeByX(s.curX, Math.min(ds.xDataStart, xEndData), Math.max(ds.xDataStart, xEndData));
+          if (idxStart >= 0 && idxEnd > idxStart + 1) {
+            AppState.brushFitSelection = {
+              seriesId: s.id, idxStart, idxEnd,
+              xStart: Math.min(s.curX[idxStart], s.curX[idxEnd]), xEnd: Math.max(s.curX[idxStart], s.curX[idxEnd])
+            };
+            if (AppState.lastLiveOp && AppState.lastLiveOp.type === 'brush_fit') AppState.lastLiveOp = null;
+            if (dom.rngBrushFitStrength) { dom.rngBrushFitStrength.value = '0'; dom.lblBrushFitStrength.textContent = '0%'; }
+            updateBrushControls();
+            setStatus(`已锁定区间 [#${idxStart + 1}~#${idxEnd + 1}]（框外严格不动）：可按住橙区上下推拉，或选参考曲线拖滑块贴合。`);
+          }
+          renderPlot();
+        } else if (ds.type === 'brush_fit_drag') {
+          if (AppState.lastLiveOp && AppState.lastLiveOp.type === 'brush_fit') AppState.lastLiveOp = null;
+          if (dom.rngBrushFitStrength) { dom.rngBrushFitStrength.value = '0'; dom.lblBrushFitStrength.textContent = '0%'; }
+          setStatus(`已完成「${s.name}」区间推拉（框外主峰未改动，Ctrl+Z 可撤销）。`);
+          refreshAll();
         } else if (ds.type === 'move' || ds.type === 'brush' || ds.type === 'point') {
           setStatus(`已更新「${s.name}」数据。`); refreshAll();
         }
@@ -7057,7 +7180,7 @@
       if (!isCurveCanvasActive()) dom.canvas.style.cursor = 'default';
       else if (AppState.spaceDown || AppState.mode === 'pan') dom.canvas.style.cursor = 'grab';
       else if (AppState.mode === 'move') dom.canvas.style.cursor = 'move';
-      else if (AppState.mode === 'brush') dom.canvas.style.cursor = AppState.brushMode === 'scale' ? 'crosshair' : 'ns-resize';
+      else if (AppState.mode === 'brush') dom.canvas.style.cursor = AppState.brushMode === 'free' ? 'ns-resize' : 'crosshair';
       else dom.canvas.style.cursor = 'crosshair';
     }
 
@@ -7097,7 +7220,7 @@
       panelSmoothOpts: document.getElementById('panelSmoothOpts'), selSmoothScope: document.getElementById('selSmoothScope'), smoothMethodBtns: Array.from(document.querySelectorAll('[data-smooth-method]')), smoothWinWrap: document.getElementById('smoothWinWrap'), smoothIterWrap: document.getElementById('smoothIterWrap'), smoothFilletWrap: document.getElementById('smoothFilletWrap'), rngSmoothFillet: document.getElementById('rngSmoothFillet'), lblSmoothFillet: document.getElementById('lblSmoothFillet'), rngSmoothWin: document.getElementById('rngSmoothWin'), lblSmoothWin: document.getElementById('lblSmoothWin'), numSmoothIter: document.getElementById('numSmoothIter'), selSmoothDensify: document.getElementById('selSmoothDensify'), smoothUpsampleBtns: document.getElementById('smoothUpsampleBtns'), btnUpsampleActive: document.getElementById('btnUpsampleActive'), btnUpsampleVisible: document.getElementById('btnUpsampleVisible'),
       panelPeakShiftOpts: document.getElementById('panelPeakShiftOpts'), peakShiftMultiBtns: Array.from(document.querySelectorAll('[data-peak-shift-multi]')), selPeakShiftScope: document.getElementById('selPeakShiftScope'), peakBaseBtns: Array.from(document.querySelectorAll('[data-peak-base]')), peakShiftZoneWrap: document.getElementById('peakShiftZoneWrap'), lblPeakShiftZoneCnt: document.getElementById('lblPeakShiftZoneCnt'), peakShiftZoneList: document.getElementById('peakShiftZoneList'), numPeakShiftX: document.getElementById('numPeakShiftX'), btnApplyPeakShift: document.getElementById('btnApplyPeakShift'), btnClearPeakSel: document.getElementById('btnClearPeakSel'),
       panelMoveOpts: document.getElementById('panelMoveOpts'), moveAxisBtns: Array.from(document.querySelectorAll('[data-move-axis]')), rngCompressScale: document.getElementById('rngCompressScale'), lblCompressScale: document.getElementById('lblCompressScale'), btnApplyCompress: document.getElementById('btnApplyCompress'), numTargetBaseY: document.getElementById('numTargetBaseY'), btnPickBaseY: document.getElementById('btnPickBaseY'), btnAlignBaseY: document.getElementById('btnAlignBaseY'), btnClearMoveSel: document.getElementById('btnClearMoveSel'), numMoveDx: document.getElementById('numMoveDx'), numMoveDy: document.getElementById('numMoveDy'), btnApplyMove: document.getElementById('btnApplyMove'),
-      panelBrushOpts: document.getElementById('panelBrushOpts'), brushModeBtns: Array.from(document.querySelectorAll('[data-brush-mode]')), brushScaleWrap: document.getElementById('brushScaleWrap'), brushFreeWrap: document.getElementById('brushFreeWrap'), selBrushScaleScope: document.getElementById('selBrushScaleScope'), rngBrushScalePct: document.getElementById('rngBrushScalePct'), lblBrushScalePct: document.getElementById('lblBrushScalePct'), numBrushTargetPeakY: document.getElementById('numBrushTargetPeakY'), btnApplyBrushTargetY: document.getElementById('btnApplyBrushTargetY'), btnClearBrushSel: document.getElementById('btnClearBrushSel'), rngBrushRadius: document.getElementById('rngBrushRadius'), lblBrushRadius: document.getElementById('lblBrushRadius'), brushKernelBtns: Array.from(document.querySelectorAll('[data-brush-kernel]')), selGlobalBrushScope: document.getElementById('selGlobalBrushScope'), numGlobalBrushPeakX: document.getElementById('numGlobalBrushPeakX'), btnGlobalBrushPickX: document.getElementById('btnGlobalBrushPickX'), btnGlobalBrushClearX: document.getElementById('btnGlobalBrushClearX'), numGlobalBrushBaseY: document.getElementById('numGlobalBrushBaseY'), btnGlobalBrushPickY: document.getElementById('btnGlobalBrushPickY'), btnGlobalBrushAutoY: document.getElementById('btnGlobalBrushAutoY'), rngGlobalBrushSteep: document.getElementById('rngGlobalBrushSteep'), lblGlobalBrushSteep: document.getElementById('lblGlobalBrushSteep'), rngGlobalBrushOuter: document.getElementById('rngGlobalBrushOuter'), lblGlobalBrushOuter: document.getElementById('lblGlobalBrushOuter'), selGlobalBrushDensify: document.getElementById('selGlobalBrushDensify'),
+      panelBrushOpts: document.getElementById('panelBrushOpts'), brushModeBtns: Array.from(document.querySelectorAll('[data-brush-mode]')), brushScaleWrap: document.getElementById('brushScaleWrap'), brushFitWrap: document.getElementById('brushFitWrap'), brushFreeWrap: document.getElementById('brushFreeWrap'), selBrushScaleScope: document.getElementById('selBrushScaleScope'), rngBrushScalePct: document.getElementById('rngBrushScalePct'), lblBrushScalePct: document.getElementById('lblBrushScalePct'), numBrushTargetPeakY: document.getElementById('numBrushTargetPeakY'), btnApplyBrushTargetY: document.getElementById('btnApplyBrushTargetY'), btnClearBrushSel: document.getElementById('btnClearBrushSel'), selBrushFitRef: document.getElementById('selBrushFitRef'), rngBrushFitStrength: document.getElementById('rngBrushFitStrength'), lblBrushFitStrength: document.getElementById('lblBrushFitStrength'), btnApplyBrushFit100: document.getElementById('btnApplyBrushFit100'), btnClearBrushFitSel: document.getElementById('btnClearBrushFitSel'), rngBrushRadius: document.getElementById('rngBrushRadius'), lblBrushRadius: document.getElementById('lblBrushRadius'), brushKernelBtns: Array.from(document.querySelectorAll('[data-brush-kernel]')), selGlobalBrushScope: document.getElementById('selGlobalBrushScope'), numGlobalBrushPeakX: document.getElementById('numGlobalBrushPeakX'), btnGlobalBrushPickX: document.getElementById('btnGlobalBrushPickX'), btnGlobalBrushClearX: document.getElementById('btnGlobalBrushClearX'), numGlobalBrushBaseY: document.getElementById('numGlobalBrushBaseY'), btnGlobalBrushPickY: document.getElementById('btnGlobalBrushPickY'), btnGlobalBrushAutoY: document.getElementById('btnGlobalBrushAutoY'), rngGlobalBrushSteep: document.getElementById('rngGlobalBrushSteep'), lblGlobalBrushSteep: document.getElementById('lblGlobalBrushSteep'), rngGlobalBrushOuter: document.getElementById('rngGlobalBrushOuter'), lblGlobalBrushOuter: document.getElementById('lblGlobalBrushOuter'), selGlobalBrushDensify: document.getElementById('selGlobalBrushDensify'),
       panelBaselineOpts: document.getElementById('panelBaselineOpts'), blModeBtns: Array.from(document.querySelectorAll('[data-bl-mode]')), blWholeWrap: document.getElementById('blWholeWrap'), blRegionWrap: document.getElementById('blRegionWrap'), blRegionSubBtns: Array.from(document.querySelectorAll('[data-bl-region-sub]')), blRegionAutoWrap: document.getElementById('blRegionAutoWrap'), blRegionAlignWrap: document.getElementById('blRegionAlignWrap'), blRegionHintText: document.getElementById('blRegionHintText'), selBlScope: document.getElementById('selBlScope'), numBlTargetY: document.getElementById('numBlTargetY'), btnBlPickY: document.getElementById('btnBlPickY'), btnBlAutoMean: document.getElementById('btnBlAutoMean'), btnBlSetZero: document.getElementById('btnBlSetZero'), blModelBtns: Array.from(document.querySelectorAll('[data-bl-model]')), rngBlStrength: document.getElementById('rngBlStrength'), lblBlStrength: document.getElementById('lblBlStrength'), blProtectBtns: Array.from(document.querySelectorAll('[data-bl-protect]')), blFeatherWrap: document.getElementById('blFeatherWrap'), rngBlFeather: document.getElementById('rngBlFeather'), lblBlFeather: document.getElementById('lblBlFeather'), rngBlRegionRipple: document.getElementById('rngBlRegionRipple'), lblBlRegionRipple: document.getElementById('lblBlRegionRipple'), rngBlRegionFeather: document.getElementById('rngBlRegionFeather'), lblBlRegionFeather: document.getElementById('lblBlRegionFeather'), selBlRegionDensify: document.getElementById('selBlRegionDensify'), btnBlClearZones: document.getElementById('btnBlClearZones'), blZoneList: document.getElementById('blZoneList'), btnApplyBaseline: document.getElementById('btnApplyBaseline'),
       panelStatOpts: document.getElementById('panelStatOpts'), txtPeakGroupName: document.getElementById('txtPeakGroupName'), chkStatAllVisible: document.getElementById('chkStatAllVisible'), chkShowPeakMarkers: document.getElementById('chkShowPeakMarkers'), btnClearAllStats: document.getElementById('btnClearAllStats'),
       panelStatSimOpts: document.getElementById('panelStatSimOpts'), btnSimSelectAll: document.getElementById('btnSimSelectAll'), btnSimSelectActive: document.getElementById('btnSimSelectActive'), simSourceList: document.getElementById('simSourceList'), numSimCount: document.getElementById('numSimCount'), numSimPeakRsd: document.getElementById('numSimPeakRsd'), numSimShiftX: document.getElementById('numSimShiftX'), numSimFwhmSpread: document.getElementById('numSimFwhmSpread'), numSimSkewSpread: document.getElementById('numSimSkewSpread'), numSimBaseNoise: document.getElementById('numSimBaseNoise'), selSimBaseUnit: document.getElementById('selSimBaseUnit'), numSimBaseWave: document.getElementById('numSimBaseWave'), btnSimClearZones: document.getElementById('btnSimClearZones'), simZoneList: document.getElementById('simZoneList'), btnRunSim: document.getElementById('btnRunSim'), btnResimSelected: document.getElementById('btnResimSelected'), btnClearSimSeries: document.getElementById('btnClearSimSeries'),
@@ -7193,10 +7316,11 @@
       if (dom.lblPeakSymRipple) dom.lblPeakSymRipple.textContent = `${AppState.peakSymRipple}%`;
     }
     function updateBrushControls() {
-      const isScale = AppState.brushMode === 'scale';
-      if (dom.brushModeBtns) dom.brushModeBtns.forEach(b => b.classList.toggle('active', b.dataset.brushMode === AppState.brushMode));
-      if (dom.brushScaleWrap) dom.brushScaleWrap.style.display = isScale ? '' : 'none';
-      if (dom.brushFreeWrap) dom.brushFreeWrap.style.display = isScale ? 'none' : '';
+      const bm = AppState.brushMode || 'scale';
+      if (dom.brushModeBtns) dom.brushModeBtns.forEach(b => b.classList.toggle('active', b.dataset.brushMode === bm));
+      if (dom.brushScaleWrap) dom.brushScaleWrap.style.display = bm === 'scale' ? '' : 'none';
+      if (dom.brushFitWrap) dom.brushFitWrap.style.display = bm === 'fit' ? '' : 'none';
+      if (dom.brushFreeWrap) dom.brushFreeWrap.style.display = bm === 'free' ? '' : 'none';
       const s = getActiveSeries(), bs = AppState.brushScaleSelection;
       const hasSel = Boolean(bs && s && (AppState.brushScaleScope === 'visible' || getSelectedSeriesIndices('active').length > 1 || bs.seriesId === s.id));
       if (dom.rngBrushScalePct) {
@@ -7218,6 +7342,29 @@
       } else if (!hasSel && dom.numBrushTargetPeakY) {
         dom.numBrushTargetPeakY.value = '';
       }
+      // 刷新「区间贴合」参考曲线下拉与按钮可用性
+      if (dom.selBrushFitRef) {
+        const others = AppState.series.filter(ser => !s || ser.id !== s.id);
+        const curVal = AppState.brushFitRefId || dom.selBrushFitRef.value;
+        dom.selBrushFitRef.innerHTML = others.length > 0
+          ? others.map(ser => `<option value="${ser.id}">${escapeHtml(ser.name)}</option>`).join('')
+          : '<option value="">（无其他参考曲线）</option>';
+        if (others.some(ser => ser.id === curVal)) {
+          dom.selBrushFitRef.value = curVal;
+          AppState.brushFitRefId = curVal;
+        } else if (others.length > 0) {
+          dom.selBrushFitRef.value = others[0].id;
+          AppState.brushFitRefId = others[0].id;
+        } else {
+          AppState.brushFitRefId = '';
+        }
+      }
+      const bf = AppState.brushFitSelection;
+      const hasFitSel = Boolean(bf && s && bf.seriesId === s.id);
+      const hasRef = Boolean(AppState.brushFitRefId && AppState.series.some(ser => ser.id === AppState.brushFitRefId));
+      if (dom.rngBrushFitStrength) dom.rngBrushFitStrength.disabled = !(hasFitSel && hasRef);
+      if (dom.btnApplyBrushFit100) dom.btnApplyBrushFit100.disabled = !(hasFitSel && hasRef);
+      if (dom.btnClearBrushFitSel) dom.btnClearBrushFitSel.disabled = !hasFitSel;
     }
     function updateMoveControls() {
       const isAlign = AppState.blMode === 'region' && AppState.blRegionSub === 'align';
@@ -8584,7 +8731,9 @@
           updateBrushControls(); updateCanvasCursor(); renderPlot();
           setStatus(AppState.brushMode === 'scale'
             ? '已切换「保形调峰高」：横向框选峰区后，按住绿色选区上下拖动或调倍率滑块。'
-            : '已切换「自由笔刷」：按住当前曲线上下拖动，影响半径内平滑跟随形变。');
+            : (AppState.brushMode === 'fit'
+              ? '已切换「区间贴合」：横向框选区间（框外不动），可按住橙区上下推拉或选参考曲线一键贴合。'
+              : '已切换「自由笔刷」：按住当前曲线上下拖动，影响半径按 X 跨度 % 自适应。'));
         }));
       }
       if (dom.selBrushScaleScope) {
@@ -8684,7 +8833,58 @@
           updateBrushControls(); renderPlot();
         });
       }
-      dom.rngBrushRadius.addEventListener('input', () => { AppState.brushRadius = Number(dom.rngBrushRadius.value); dom.lblBrushRadius.textContent = String(AppState.brushRadius); renderPlot(); });
+      if (dom.selBrushFitRef) {
+        dom.selBrushFitRef.addEventListener('change', () => {
+          AppState.brushFitRefId = dom.selBrushFitRef.value;
+          if (AppState.lastLiveOp && AppState.lastLiveOp.type === 'brush_fit') AppState.lastLiveOp = null;
+          if (dom.rngBrushFitStrength) { dom.rngBrushFitStrength.value = '0'; dom.lblBrushFitStrength.textContent = '0%'; }
+          updateBrushControls();
+        });
+      }
+      const applyBrushFitSlider = (pctVal, isFinal) => {
+        const bf = AppState.brushFitSelection, s = getActiveSeries();
+        const refSer = AppState.series.find(ser => ser.id === AppState.brushFitRefId);
+        if (!bf || !s || bf.seriesId !== s.id || !refSer) return;
+        const pct = Math.max(0, Math.min(100, Number(pctVal) || 0));
+        if (dom.rngBrushFitStrength) dom.rngBrushFitStrength.value = String(pct);
+        if (dom.lblBrushFitStrength) dom.lblBrushFitStrength.textContent = `${pct}%`;
+        let snap = (AppState.lastLiveOp && AppState.lastLiveOp.type === 'brush_fit' && AppState.lastLiveOp.datasetId === AppState.activeDatasetId && AppState.lastLiveOp.seriesId === s.id)
+          ? AppState.lastLiveOp.snap : null;
+        if (!snap) {
+          const rng = findIndexRangeByX(s.curX, bf.xStart, bf.xEnd);
+          if (rng.idxStart < 0 || rng.idxEnd <= rng.idxStart + 1) return;
+          snap = { seriesIdx: AppState.activeSeriesIdx, idxStart: rng.idxStart, idxEnd: rng.idxEnd, baseY: new Float64Array(s.curY) };
+          pushHistory(`区间贴合至 ${refSer.name} (${s.name})`);
+          AppState.lastLiveOp = { type: 'brush_fit', datasetId: AppState.activeDatasetId, seriesId: s.id, snap };
+        }
+        s.curY = computeRegionFitToRef(s.curX, snap.baseY, refSer.curX, refSer.curY, snap.idxStart, snap.idxEnd, pct / 100);
+        if (isFinal) {
+          setStatus(`已将「${s.name}」框选段平滑贴合至「${refSer.name}」（强度 ${pct}%，框外未改动，Ctrl+Z 可撤销）。`);
+          refreshAll();
+        } else {
+          syncLodLiveDuringDrag(); renderPlot();
+        }
+      };
+      if (dom.rngBrushFitStrength) {
+        dom.rngBrushFitStrength.addEventListener('input', () => applyBrushFitSlider(dom.rngBrushFitStrength.value, false));
+        dom.rngBrushFitStrength.addEventListener('change', () => applyBrushFitSlider(dom.rngBrushFitStrength.value, true));
+      }
+      if (dom.btnApplyBrushFit100) {
+        dom.btnApplyBrushFit100.addEventListener('click', () => applyBrushFitSlider(100, true));
+      }
+      if (dom.btnClearBrushFitSel) {
+        dom.btnClearBrushFitSel.addEventListener('click', () => {
+          AppState.brushFitSelection = null;
+          if (AppState.lastLiveOp && AppState.lastLiveOp.type === 'brush_fit') AppState.lastLiveOp = null;
+          if (dom.rngBrushFitStrength) { dom.rngBrushFitStrength.value = '0'; dom.lblBrushFitStrength.textContent = '0%'; }
+          updateBrushControls(); renderPlot();
+        });
+      }
+      dom.rngBrushRadius.addEventListener('input', () => {
+        AppState.brushRadiusPct = Number(dom.rngBrushRadius.value) || 8;
+        dom.lblBrushRadius.textContent = `${AppState.brushRadiusPct.toFixed(1)}%`;
+        renderPlot();
+      });
       dom.brushKernelBtns.forEach(btn => btn.addEventListener('click', () => {
         AppState.brushKernel = btn.dataset.brushKernel;
         dom.brushKernelBtns.forEach(b => b.classList.toggle('active', b.dataset.brushKernel === AppState.brushKernel));
@@ -10222,7 +10422,9 @@
       dom.moveAxisBtns.forEach(b => b.classList.toggle('active', b.dataset.moveAxis === AppState.moveAxis));
       if (dom.selBrushScaleScope) dom.selBrushScaleScope.value = AppState.brushScaleScope || 'active';
       updateBrushControls();
-      dom.rngBrushRadius.value = String(AppState.brushRadius); dom.lblBrushRadius.textContent = String(AppState.brushRadius);
+      const rPct = (AppState.brushRadiusPct >= 1 && AppState.brushRadiusPct <= 40) ? Number(AppState.brushRadiusPct) : 8;
+      AppState.brushRadiusPct = rPct;
+      dom.rngBrushRadius.value = String(rPct); dom.lblBrushRadius.textContent = `${rPct.toFixed(1)}%`;
       dom.brushKernelBtns.forEach(b => b.classList.toggle('active', b.dataset.brushKernel === AppState.brushKernel));
       dom.selGlobalBrushScope.value = AppState.globalBrushScope;
       dom.rngGlobalBrushSteep.value = String(AppState.globalBrushSteep); dom.lblGlobalBrushSteep.textContent = Number(AppState.globalBrushSteep).toFixed(1);
@@ -10375,7 +10577,7 @@
           <details style="background:#ffffff;border:1px solid var(--border);border-radius:6px;padding:5px 8px;">
             <summary style="cursor:pointer;font-weight:600;color:#1e293b;user-select:none;">③ 已同步个人习惯参数（${USER_PREF_KEYS.length} 项 · 点击展开查看）</summary>
             <div style="margin-top:6px;font-size:11.5px;color:#334155;line-height:1.65;display:flex;flex-direction:column;gap:4px;">
-              <div><strong>峰型调整：</strong>重塑(${t(AppState.globalBrushScope)}/陡度${Number(AppState.globalBrushSteep).toFixed(1)}/分离${Number(AppState.globalBrushOuter).toFixed(1)}%/加密${AppState.globalBrushDensify}×) · 倾斜(${t(AppState.peakTiltScope)}/加密${AppState.peakTiltDensify}×) · 对称(${t(AppState.peakSymScope)}/宽${AppState.peakSymFwhm}%/拖尾${AppState.peakSymSkew > 0 ? '+' : ''}${AppState.peakSymSkew}%/微起伏${AppState.peakSymRipple}%/梯度${onOff(AppState.peakSymGrad)}) · 推拉(${AppState.brushMode === 'scale' ? `保形/${t(AppState.brushScaleScope)}` : `自由笔刷/半径${AppState.brushRadius}/${t(AppState.brushKernel)}`}) · 抹峰(${t(AppState.interpMethod)}/参考${AppState.anchorSpan}点/噪声${onOff(AppState.keepNoise)}) · 挪位(${AppState.peakShiftMulti ? '多峰同步' : '单峰'}/${t(AppState.peakShiftScope)}/${t(AppState.peakBaseMethod)})</div>
+              <div><strong>峰型调整：</strong>重塑(${t(AppState.globalBrushScope)}/陡度${Number(AppState.globalBrushSteep).toFixed(1)}/分离${Number(AppState.globalBrushOuter).toFixed(1)}%/加密${AppState.globalBrushDensify}×) · 倾斜(${t(AppState.peakTiltScope)}/加密${AppState.peakTiltDensify}×) · 对称(${t(AppState.peakSymScope)}/宽${AppState.peakSymFwhm}%/拖尾${AppState.peakSymSkew > 0 ? '+' : ''}${AppState.peakSymSkew}%/微起伏${AppState.peakSymRipple}%/梯度${onOff(AppState.peakSymGrad)}) · 推拉(${AppState.brushMode === 'scale' ? `保形/${t(AppState.brushScaleScope)}` : (AppState.brushMode === 'fit' ? '区间贴合' : `自由笔刷/${Number(AppState.brushRadiusPct || 8).toFixed(1)}%/${t(AppState.brushKernel)}`)}) · 抹峰(${t(AppState.interpMethod)}/参考${AppState.anchorSpan}点/噪声${onOff(AppState.keepNoise)}) · 挪位(${AppState.peakShiftMulti ? '多峰同步' : '单峰'}/${t(AppState.peakShiftScope)}/${t(AppState.peakBaseMethod)})</div>
               <div><strong>基线与调整：</strong>基线(${t(AppState.blMode)}/${t(AppState.blScope)}/${t(AppState.blModel)}/强度${AppState.blStrength}%/${t(AppState.blProtect)} · 框选${t(AppState.blRegionSub)}/微幅${Number(AppState.blRegionRipple).toFixed(2)}%/羽化${AppState.blRegionFeather}/加密${AppState.blRegionDensify}×) · 平滑(${t(AppState.smoothScope)}/${t(AppState.smoothMethod)}/窗${AppState.smoothWindow}/${AppState.smoothIter}次/倒圆${AppState.smoothFillet}%/加密${AppState.smoothDensify}×) · 平移(${t(AppState.moveAxis)})</div>
               <div><strong>统计与计算：</strong>寻峰(全可见${onOff(AppState.statAllVisible)}/标注${onOff(AppState.showPeakMarkers)}) · 仿真(${AppState.simCount}组/波动${AppState.simPeakRsd}%/ΔX${AppState.simShiftX}/半峰宽±${AppState.simFwhmSpread}%/拖尾±${AppState.simSkewSpread}%/分离${AppState.simBaseNoise}%) · σ(${t(AppState.sigmaPickMode)}/单位${AppState.sigmaUnit}) · LOD(${AppState.lodFactor}σ/单位${AppState.lodConcUnit}/${AppState.lodAnalyte}/${AppState.lodPiecewise ? '双段' : '单段'}/${t(AppState.lodDragMode)})</div>
               <div><strong>视图与保存：</strong>自动保存(${AppState.autoSaveMinutes > 0 ? `每${AppState.autoSaveMinutes}分钟` : '关闭'}) · 原虚线(${onOff(AppState.showOrig)}) · 显示点(${onOff(AppState.showPoints)}) · 改点高亮(${onOff(AppState.highlightMod)}) · 仅缩X(${onOff(AppState.zoomXOnly)}) · 隐标注(${onOff(AppState.hideAnnotations)}) · 对比淡化(${AppState.compareFadeOpacity}%) · 表格(原${onOff(AppState.showOrigCols)}/副${onOff(AppState.showEditCols)}/仅改行${onOff(AppState.onlyModifiedRows)})</div>
