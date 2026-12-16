@@ -414,11 +414,19 @@
     .ds-tab {
       display: inline-flex; align-items: center; gap: 6px;
       padding: 4px 10px; border: 1px solid var(--border-strong); border-radius: 5px;
-      background: #fff; color: var(--text-muted); font-size: 12px; cursor: pointer;
+      background: #fff; color: var(--text-muted); font-size: 12px; cursor: grab;
       user-select: none; white-space: nowrap; transition: all 0.12s;
     }
+    .ds-tab:active { cursor: grabbing; }
     .ds-tab:hover { border-color: #94a3b8; color: var(--text-main); }
     .ds-tab.active { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+    .ds-tab.dragging { opacity: 0.45; }
+    .ds-tab.drag-over-left { box-shadow: -3px 0 0 0 var(--primary); }
+    .ds-tab.drag-over-right { box-shadow: 3px 0 0 0 var(--primary); }
+    .ds-tab-edit {
+      width: 130px; min-width: 72px; padding: 1px 5px; font-size: 12px; font-weight: 500;
+      border: 1px solid #93c5fd; border-radius: 3px; background: #fff; color: #0f172a; outline: none;
+    }
     .ds-tab .ds-close {
       font-size: 13px; line-height: 1; opacity: 0.7; padding: 0 2px; border-radius: 3px;
     }
@@ -447,7 +455,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.6.9</span>
+        <span class="ver">v6.7.0</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -538,6 +546,7 @@
       <span class="dataset-bar-label">数据集:</span>
       <div id="datasetTabs" style="display:flex; align-items:center; gap:6px;"></div>
       <button class="ds-add-btn" id="btnNewDataset" title="新建空白数据集标签页（不影响已有数据）">+ 新建数据集</button>
+      <button class="ds-add-btn" id="btnPasteDataset" style="display:none;border-color:#7c3aed;color:#6d28d9;" title="粘贴已复制的子项目为新副本">粘贴副本</button>
     </nav>
 
     <div class="workspace" id="workspace">
@@ -1413,6 +1422,17 @@
     <button class="dropdown-item" id="ctxClearSel">取消选区</button>
   </div>
 
+  <!-- 子项目（数据集）标签右键菜单 -->
+  <div class="ctx-menu" id="dsCtxMenu">
+    <button class="dropdown-item" id="ctxDsRename">重命名子项目<span class="shortcut">双击</span></button>
+    <button class="dropdown-item" id="ctxDsDuplicate">一键生成副本（紧随其后）</button>
+    <div class="dropdown-sep"></div>
+    <button class="dropdown-item" id="ctxDsCopy">复制子项目</button>
+    <button class="dropdown-item" id="ctxDsPaste" disabled>在此后粘贴副本</button>
+    <div class="dropdown-sep"></div>
+    <button class="dropdown-item" id="ctxDsDelete" style="color:var(--danger);">删除该子项目</button>
+  </div>
+
   <!-- 粘贴数据弹窗 -->
   <div class="modal-backdrop" id="pasteModal">
     <div class="modal-card">
@@ -1840,6 +1860,9 @@
       datasets: [],             // Array<{ id, name, state }>
       activeDatasetId: null,
       datasetUidCounter: 1,
+      copiedDataset: null,      // 已复制的子项目深拷贝快照 { name, state }
+      ctxTargetDatasetId: null,
+      draggingDatasetId: null,
       selectedTableRow: -1,     // 点击表格行时在画布高亮定位
       lodScatterHitPoints: [],  // LOD 散点像素坐标（支持悬停提示与点击剔除/恢复）
       lodHoverUid: null,
@@ -1932,6 +1955,161 @@
       setStatus(`已关闭数据集「${removed.name}」。`);
     }
 
+    function cloneDatasetState(src) {
+      if (!src) return createEmptyDatasetState();
+      const clonedSeries = (src.series || []).map((s, idx) => ({
+        ...s,
+        id: `s_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+        origX: Float64Array.from(s.origX || []),
+        origY: Float64Array.from(s.origY || []),
+        curX: Float64Array.from(s.curX || []),
+        curY: Float64Array.from(s.curY || [])
+      }));
+      return {
+        fileName: src.fileName || '',
+        headerRows: Array.isArray(src.headerRows) ? src.headerRows.map(r => Array.isArray(r) ? [...r] : r) : [],
+        colNames: Array.isArray(src.colNames) ? [...src.colNames] : [],
+        colGroups: Array.isArray(src.colGroups) ? [...src.colGroups] : [],
+        colFormats: Array.isArray(src.colFormats) ? src.colFormats.map(f => f ? { ...f } : f) : [],
+        rawRows: Array.isArray(src.rawRows) ? src.rawRows.map(r => Array.isArray(r) ? [...r] : r) : [],
+        numericCols: Array.isArray(src.numericCols) ? [...src.numericCols] : [],
+        layoutMode: src.layoutMode || 'xyxy',
+        series: clonedSeries,
+        activeSeriesIdx: Math.min(src.activeSeriesIdx || 0, Math.max(0, clonedSeries.length - 1)),
+        manualXCol: src.manualXCol ?? 0,
+        manualYCol: src.manualYCol ?? 1,
+        peakStats: Array.isArray(src.peakStats) ? src.peakStats.map(p => ({ ...p, uid: AppState.peakUidCounter++ })) : [],
+        peakGroupCounter: src.peakGroupCounter || 1,
+        sigmaPoints: Array.isArray(src.sigmaPoints) ? src.sigmaPoints.map(p => ({ ...p, uid: AppState.sigmaUidCounter++ })) : [],
+        view: src.view ? { ...src.view } : { xMin: 0, xMax: 1, yMin: 0, yMax: 1 },
+        history: [],
+        redoStack: [],
+        peakSelection: null,
+        peakSelections: [],
+        moveSelection: null,
+        editingStatUid: null
+      };
+    }
+
+    function makeUniqueDatasetName(baseName) {
+      const cleanBase = String(baseName || '数据集').replace(/_副本\d*$/, '').trim() || '数据集';
+      const exist = new Set(AppState.datasets.map(d => d.name));
+      let cand = `${cleanBase}_副本`;
+      let idx = 2;
+      while (exist.has(cand)) cand = `${cleanBase}_副本${idx++}`;
+      return cand;
+    }
+
+    function updatePasteDatasetBtn() {
+      if (!dom.btnPasteDataset) return;
+      const has = Boolean(AppState.copiedDataset);
+      dom.btnPasteDataset.style.display = has ? '' : 'none';
+      if (has) dom.btnPasteDataset.title = `粘贴「${AppState.copiedDataset.name}」为新副本`;
+    }
+
+    function copyDatasetToClipboard(id) {
+      saveCurrentDatasetState();
+      const src = AppState.datasets.find(d => d.id === id);
+      if (!src) return;
+      AppState.copiedDataset = { name: src.name, state: cloneDatasetState(src.state) };
+      updatePasteDatasetBtn();
+      setStatus(`已复制子项目「${src.name}」：右键任意标签或点「粘贴副本」即可生成一模一样的独立副本。`);
+    }
+
+    function pasteDatasetAfter(afterId = null) {
+      if (!AppState.copiedDataset) return null;
+      saveCurrentDatasetState();
+      const newId = `ds_${AppState.datasetUidCounter++}`;
+      const newName = makeUniqueDatasetName(AppState.copiedDataset.name);
+      const newDs = { id: newId, name: newName, state: cloneDatasetState(AppState.copiedDataset.state) };
+      newDs.state.fileName = newName;
+      const afterIdx = afterId ? AppState.datasets.findIndex(d => d.id === afterId) : -1;
+      if (afterIdx >= 0) AppState.datasets.splice(afterIdx + 1, 0, newDs);
+      else AppState.datasets.push(newDs);
+      applyDatasetState(newDs);
+      renderDatasetTabs();
+      refreshAll();
+      setStatus(`已粘贴并切换至副本子项目「${newName}」（与原项目完全独立，修改互不影响）。`);
+      return newDs;
+    }
+
+    function duplicateDataset(id) {
+      copyDatasetToClipboard(id);
+      return pasteDatasetAfter(id);
+    }
+
+    function reorderDataset(dragId, targetId, placeAfter) {
+      if (!dragId || !targetId || dragId === targetId) return;
+      const fromIdx = AppState.datasets.findIndex(d => d.id === dragId);
+      let toIdx = AppState.datasets.findIndex(d => d.id === targetId);
+      if (fromIdx < 0 || toIdx < 0) return;
+      const [moved] = AppState.datasets.splice(fromIdx, 1);
+      toIdx = AppState.datasets.findIndex(d => d.id === targetId);
+      const insertIdx = placeAfter ? (toIdx + 1) : toIdx;
+      AppState.datasets.splice(insertIdx, 0, moved);
+      renderDatasetTabs();
+      setStatus(`已调整子项目「${moved.name}」顺序至第 ${insertIdx + 1} 位。`);
+    }
+
+    function startInlineRenameDataset(ds, tabEl) {
+      if (!ds || !tabEl) return;
+      const labelSpan = tabEl.querySelector('.ds-label');
+      if (!labelSpan) return;
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.className = 'ds-tab-edit';
+      inp.value = ds.name;
+      inp.dataset.inlineRename = '1';
+      tabEl.draggable = false;
+      labelSpan.replaceWith(inp);
+      inp.focus();
+      inp.select();
+      let finished = false;
+      const commit = (save) => {
+        if (finished) return;
+        finished = true;
+        const nn = inp.value.trim();
+        if (save && nn && nn !== ds.name) {
+          ds.name = nn;
+          if (ds.state) ds.state.fileName = nn;
+          if (ds.id === AppState.activeDatasetId) {
+            AppState.fileName = nn;
+            dom.fileInfo.textContent = AppState.rawRows.length > 0
+              ? `${ds.name} · ${AppState.rawRows.length} 行 × ${AppState.colNames.length} 列 · ${AppState.series.length} 条曲线`
+              : `${ds.name}（空白数据集）`;
+          }
+          setStatus(`已将子项目重命名为「${nn}」。`);
+        }
+        renderDatasetTabs();
+      };
+      inp.addEventListener('click', e => e.stopPropagation());
+      inp.addEventListener('mousedown', e => e.stopPropagation());
+      inp.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); commit(true); }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); commit(false); }
+      });
+      inp.addEventListener('blur', () => commit(true));
+    }
+
+    function openDatasetContextMenu(dsId, clientX, clientY) {
+      closeAllPopups();
+      AppState.ctxTargetDatasetId = dsId;
+      const menu = dom.dsCtxMenu;
+      if (!menu) return;
+      if (dom.ctxDsPaste) {
+        const has = Boolean(AppState.copiedDataset);
+        dom.ctxDsPaste.disabled = !has;
+        dom.ctxDsPaste.textContent = has ? `在此后粘贴副本（${AppState.copiedDataset.name}）` : '在此后粘贴副本（请先复制）';
+      }
+      if (dom.ctxDsDelete) dom.ctxDsDelete.disabled = AppState.datasets.length <= 1;
+      menu.classList.add('open');
+      const mw = menu.offsetWidth || 210, mh = menu.offsetHeight || 190;
+      const left = Math.min(window.innerWidth - mw - 8, Math.max(8, clientX));
+      const top = Math.min(window.innerHeight - mh - 8, Math.max(8, clientY));
+      menu.style.left = `${left}px`;
+      menu.style.top = `${top}px`;
+    }
+
     function renderDatasetTabs() {
       if (!dom.datasetTabs) return;
       dom.datasetTabs.innerHTML = '';
@@ -1940,18 +2118,58 @@
         const cnt = isAct ? AppState.series.length : (ds.state.series ? ds.state.series.length : 0);
         const tab = document.createElement('div');
         tab.className = 'ds-tab' + (isAct ? ' active' : '');
-        tab.title = '单击切换 · 双击重命名';
-        tab.innerHTML = `<span>${ds.name}${cnt > 0 ? ` (${cnt})` : ''}</span>${AppState.datasets.length > 1 ? '<span class="ds-close" title="关闭该数据集">×</span>' : ''}`;
+        tab.dataset.dsId = ds.id;
+        tab.draggable = true;
+        tab.title = '单击切换 · 双击改名 · 拖动调序 · 右键复制/粘贴副本';
+        tab.innerHTML = `<span class="ds-label">${escapeHtml(ds.name)}${cnt > 0 ? ` (${cnt})` : ''}</span>${AppState.datasets.length > 1 ? '<span class="ds-close" title="关闭该数据集">×</span>' : ''}`;
         tab.addEventListener('click', e => {
           if (e.target.closest('.ds-close')) { deleteDataset(ds.id); return; }
+          if (e.target.closest('.ds-tab-edit')) return;
           switchDataset(ds.id);
         });
-        tab.addEventListener('dblclick', () => {
-          const nn = prompt('重命名数据集：', ds.name);
-          if (nn && nn.trim()) { ds.name = nn.trim(); renderDatasetTabs(); }
+        tab.addEventListener('dblclick', e => {
+          if (e.target.closest('.ds-close')) return;
+          e.stopPropagation();
+          startInlineRenameDataset(ds, tab);
+        });
+        tab.addEventListener('contextmenu', e => {
+          e.preventDefault();
+          e.stopPropagation();
+          openDatasetContextMenu(ds.id, e.clientX, e.clientY);
+        });
+        tab.addEventListener('dragstart', e => {
+          AppState.draggingDatasetId = ds.id;
+          tab.classList.add('dragging');
+          if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ds.id); }
+        });
+        tab.addEventListener('dragover', e => {
+          if (!AppState.draggingDatasetId || AppState.draggingDatasetId === ds.id) return;
+          e.preventDefault();
+          if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+          const rect = tab.getBoundingClientRect();
+          const isRight = (e.clientX - rect.left) > rect.width / 2;
+          tab.classList.toggle('drag-over-left', !isRight);
+          tab.classList.toggle('drag-over-right', isRight);
+        });
+        tab.addEventListener('dragleave', () => {
+          tab.classList.remove('drag-over-left', 'drag-over-right');
+        });
+        tab.addEventListener('drop', e => {
+          e.preventDefault();
+          const rect = tab.getBoundingClientRect();
+          const isRight = (e.clientX - rect.left) > rect.width / 2;
+          tab.classList.remove('drag-over-left', 'drag-over-right');
+          const dragId = AppState.draggingDatasetId || (e.dataTransfer ? e.dataTransfer.getData('text/plain') : '');
+          AppState.draggingDatasetId = null;
+          reorderDataset(dragId, ds.id, isRight);
+        });
+        tab.addEventListener('dragend', () => {
+          AppState.draggingDatasetId = null;
+          dom.datasetTabs.querySelectorAll('.ds-tab').forEach(el => el.classList.remove('dragging', 'drag-over-left', 'drag-over-right'));
         });
         dom.datasetTabs.appendChild(tab);
       });
+      updatePasteDatasetBtn();
     }
 
     /** 底层全链路级联同步：曲线变动后自动更新 ①峰统计(重寻峰顶) → ②空白σ点 → ③LOD校准表 → ④误差棒表 */
@@ -7196,7 +7414,8 @@
       miImportFile: document.getElementById('miImportFile'), miOpenPaste: document.getElementById('miOpenPaste'), miOpenProject: document.getElementById('miOpenProject'), miLoadDemo: document.getElementById('miLoadDemo'),
       miSaveProject: document.getElementById('miSaveProject'), miSaveProjectAs: document.getElementById('miSaveProjectAs'), miRestoreDraft: document.getElementById('miRestoreDraft'),
       miExportXlsx: document.getElementById('miExportXlsx'), miExportCsv: document.getElementById('miExportCsv'), miExportTxt: document.getElementById('miExportTxt'), miExportPng: document.getElementById('miExportPng'),
-      datasetTabs: document.getElementById('datasetTabs'), btnNewDataset: document.getElementById('btnNewDataset'),
+      datasetTabs: document.getElementById('datasetTabs'), btnNewDataset: document.getElementById('btnNewDataset'), btnPasteDataset: document.getElementById('btnPasteDataset'),
+      dsCtxMenu: document.getElementById('dsCtxMenu'), ctxDsRename: document.getElementById('ctxDsRename'), ctxDsDuplicate: document.getElementById('ctxDsDuplicate'), ctxDsCopy: document.getElementById('ctxDsCopy'), ctxDsPaste: document.getElementById('ctxDsPaste'), ctxDsDelete: document.getElementById('ctxDsDelete'),
       rowPasteOverwrite: document.getElementById('rowPasteOverwrite'), chkPasteOverwrite: document.getElementById('chkPasteOverwrite'),
       rowExpAllDatasets: document.getElementById('rowExpAllDatasets'), chkExpAllDatasets: document.getElementById('chkExpAllDatasets'), lblExpAllDatasets: document.getElementById('lblExpAllDatasets'),
       miCopyAllEdited: document.getElementById('miCopyAllEdited'), miCopyActiveXY: document.getElementById('miCopyActiveXY'),
@@ -8224,7 +8443,7 @@
       parseDelimitedText(lines.join('\n'), '示例_1-3-5uM多组SWV.tsv');
     }
 
-    function closeAllPopups() { dom.ddImport.classList.remove('open'); dom.ddSave.classList.remove('open'); dom.ddExport.classList.remove('open'); dom.ddAccount.classList.remove('open'); dom.colCtxMenu.classList.remove('open'); }
+    function closeAllPopups() { dom.ddImport.classList.remove('open'); dom.ddSave.classList.remove('open'); dom.ddExport.classList.remove('open'); dom.ddAccount.classList.remove('open'); dom.colCtxMenu.classList.remove('open'); if (dom.dsCtxMenu) dom.dsCtxMenu.classList.remove('open'); }
 
     function bindEvents() {
       document.querySelectorAll('[data-dd]').forEach(btn => {
@@ -8241,6 +8460,29 @@
         const ds = createAndSwitchDataset(`数据集${AppState.datasets.length + 1}`, true);
         refreshAll();
         setStatus(`已新建空白数据集「${ds.name}」，请导入或粘贴数据。`);
+      });
+      if (dom.btnPasteDataset) dom.btnPasteDataset.addEventListener('click', () => { pasteDatasetAfter(AppState.activeDatasetId); });
+      if (dom.ctxDsRename) dom.ctxDsRename.addEventListener('click', () => {
+        const id = AppState.ctxTargetDatasetId; closeAllPopups();
+        const ds = AppState.datasets.find(d => d.id === id);
+        const tabEl = dom.datasetTabs ? dom.datasetTabs.querySelector(`.ds-tab[data-ds-id="${id}"]`) : null;
+        if (ds && tabEl) startInlineRenameDataset(ds, tabEl);
+      });
+      if (dom.ctxDsDuplicate) dom.ctxDsDuplicate.addEventListener('click', () => {
+        const id = AppState.ctxTargetDatasetId; closeAllPopups();
+        if (id) duplicateDataset(id);
+      });
+      if (dom.ctxDsCopy) dom.ctxDsCopy.addEventListener('click', () => {
+        const id = AppState.ctxTargetDatasetId; closeAllPopups();
+        if (id) copyDatasetToClipboard(id);
+      });
+      if (dom.ctxDsPaste) dom.ctxDsPaste.addEventListener('click', () => {
+        const id = AppState.ctxTargetDatasetId; closeAllPopups();
+        pasteDatasetAfter(id);
+      });
+      if (dom.ctxDsDelete) dom.ctxDsDelete.addEventListener('click', () => {
+        const id = AppState.ctxTargetDatasetId; closeAllPopups();
+        if (id) deleteDataset(id);
       });
       dom.miOpenPaste.addEventListener('click', () => {
         AppState.pasteTarget = 'main';
