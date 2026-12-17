@@ -455,7 +455,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.7.1</span>
+        <span class="ver">v6.8.0</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -578,6 +578,13 @@
               </span>
             </div>
             <div class="series-list" id="seriesList"></div>
+            <details id="archivedSeriesWrap" style="display:none;margin-top:6px;border-top:1px dashed var(--border);padding-top:5px;">
+              <summary style="cursor:pointer;font-size:11.5px;font-weight:600;color:#64748b;user-select:none;display:flex;align-items:center;justify-content:space-between;">
+                <span id="archivedSeriesTitle">已折叠曲线 (0 条)</span>
+                <button type="button" class="btn btn-xs" id="btnRestoreAllArchived" style="padding:1px 6px;font-size:10.5px;">全部恢复</button>
+              </summary>
+              <div id="archivedSeriesList" style="margin-top:4px;max-height:110px;overflow-y:auto;display:flex;flex-direction:column;gap:3px;"></div>
+            </details>
           </div>
         </div>
 
@@ -625,10 +632,11 @@
 
         <div class="panel-section" id="panelAdjustToolsNav" style="display:none;padding-bottom:8px;">
           <div class="panel-title"><span>整体/局部调整（点击切换子功能）</span></div>
-          <div class="submode-grid cols-3" style="margin-bottom:0;">
+          <div class="submode-grid" style="margin-bottom:0;">
             <button class="submode-btn active" data-adjust-sub="move">整体平移</button>
             <button class="submode-btn" data-adjust-sub="smooth">局部平滑</button>
             <button class="submode-btn" data-adjust-sub="point">单点拖拽</button>
+            <button class="submode-btn" data-adjust-sub="merge">衔接合并</button>
           </div>
         </div>
 
@@ -846,6 +854,59 @@
           <div class="field-row"><label for="numMoveDy">精确 ΔY</label><input type="number" id="numMoveDy" step="any" value="0" /></div>
           <div class="field-row" style="margin-top:8px;">
             <button class="btn btn-sm btn-primary" id="btnApplyMove" style="width:100%;justify-content:center;">应用精确平移</button>
+          </div>
+        </div>
+
+        <div class="panel-section" id="panelMergeOpts" style="display:none;">
+          <div class="panel-title">
+            <span>衔接合并（跨子项目分段合成）</span>
+            <button type="button" class="btn btn-xs" id="btnClearMergeSegs" title="清空所有已选片段">清空</button>
+          </div>
+          <div style="font-size:11px;color:#475569;margin-bottom:4px;">① 已选片段（切子项目不清空，图上框选添加）</div>
+          <div id="mergeSegList" style="max-height:115px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;margin-bottom:6px;">
+            <div style="font-size:11px;color:#94a3b8;text-align:center;padding:6px;border:1px dashed var(--border);border-radius:5px;">在图上横向框选第 1 段有效区间</div>
+          </div>
+
+          <div id="mergeEditSegWrap" style="display:none;padding-top:6px;border-top:1px dashed var(--border);margin-bottom:6px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#475569;margin-bottom:4px;">
+              <span id="lblMergeActiveSeg">② 选中片段调位</span>
+              <button type="button" class="btn btn-xs" id="btnResetMergeSegOffset">重置偏移</button>
+            </div>
+            <div class="submode-grid" style="margin-bottom:5px;">
+              <button type="button" class="submode-btn active" data-merge-ymode="keep_peak" title="锁死绝对峰强 Ip 不变，仅平滑移动该段基线高度">保峰强移基线</button>
+              <button type="button" class="submode-btn" data-merge-ymode="shift_y" title="整段基线与峰强同步上下平移">整体上下移</button>
+            </div>
+            <div class="field-row"><label for="numMergeSegDy">纵向 ΔY</label><input type="number" id="numMergeSegDy" step="any" value="0" /></div>
+            <label class="checkbox-row" style="margin:3px 0;"><input type="checkbox" id="chkMergeAllowX" /><span>允许左右移 ΔX（默认锁定防漂峰位）</span></label>
+            <div class="field-row" id="mergeSegDxRow" style="display:none;"><label for="numMergeSegDx">横向 ΔX</label><input type="number" id="numMergeSegDx" step="any" value="0" /></div>
+            <div class="hint-text" style="margin-top:3px;">选中片段后可在图上直接拖动，移动时自动显示原曲线虚线对照。</div>
+          </div>
+
+          <div style="padding-top:6px;border-top:1px dashed var(--border);">
+            <div style="font-size:11px;color:#475569;margin-bottom:4px;">③ 移到位后选择接缝衔接方案</div>
+            <div class="submode-grid cols-3" style="margin-bottom:5px;">
+              <button type="button" class="submode-btn active" data-merge-smooth="raw" title="原样直接拼接（便于先检查真实错位）">原样拼接</button>
+              <button type="button" class="submode-btn" data-merge-smooth="smart" title="重叠区 C¹ 交叉淡化融合，断层区 PCHIP 样条补点桥接">智能衔接</button>
+              <button type="button" class="submode-btn" data-merge-smooth="feather" title="在智能衔接基础上对接口斜率做 C¹ 柔和羽化">C¹ 羽化</button>
+            </div>
+            <div class="range-wrap" id="mergeBlendWrap" style="display:none;">
+              <div class="range-header"><span>接缝羽化宽度 (V)</span><strong id="lblMergeBlendW">0.030</strong></div>
+              <input type="range" id="rngMergeBlendW" min="0.005" max="0.12" step="0.005" value="0.03" />
+            </div>
+            <label class="checkbox-row" style="margin:5px 0 6px;"><input type="checkbox" id="chkMergeIsolate" /><span>仅看待合并片段（淡化背景无关曲线）</span></label>
+            <div class="field-row"><label for="txtMergeOutName">合成曲线名</label><input type="text" id="txtMergeOutName" placeholder="自动：衔接合并_1" /></div>
+            <div class="field-row"><label for="selMergeTargetDs">输出至子项目</label><select id="selMergeTargetDs"></select></div>
+            <div class="field-row">
+              <label for="selMergeOtherAct">其他原曲线</label>
+              <select id="selMergeOtherAct">
+                <option value="keep">保留原曲线显示</option>
+                <option value="hide">隐藏其他曲线</option>
+                <option value="archive">折叠删除（可随时恢复）</option>
+              </select>
+            </div>
+            <div class="field-row" style="margin-top:8px;">
+              <button type="button" class="btn btn-sm btn-primary" id="btnConfirmMerge" disabled style="width:100%;justify-content:center;">确认衔接合并</button>
+            </div>
           </div>
         </div>
 
@@ -1794,6 +1855,18 @@
       lastLiveOp: null,
       brushMode: 'scale', brushScaleScope: 'active', brushScaleSelection: null, brushFitSelection: null, brushFitRefId: '',
       brushRadiusPct: 8, brushKernel: 'gaussian',
+      // 跨子项目「衔接合并」全局状态 (v6.8.0)
+      mergeSegments: [],        // Array<{ uid, datasetId, datasetName, seriesId, seriesName, color, origX, origY, xStart, xEnd, yMode, dx, dy }>
+      mergeSegUidCounter: 1,
+      mergeActiveUid: null,
+      mergeAllowX: false,
+      mergeSmoothMode: 'raw',   // 'raw' | 'smart' | 'feather'
+      mergeBlendWidth: 0.03,
+      mergeIsolateView: false,
+      mergeTargetDsId: '',
+      mergeOtherAction: 'keep', // 'keep' | 'hide' | 'archive'
+      mergeOutCounter: 1,
+      archivedSeries: [],       // 当前子项目已折叠删除、可恢复的曲线列表
       globalBrushScope: 'active', globalBrushPeakX: NaN, globalBrushPickingX: false, globalBrushBaseY: NaN, globalBrushPickingY: false,
       globalBrushSteep: 1.6, globalBrushOuter: 2.5, globalBrushDensify: 1,
       peakSelection: null, peakSelections: [],
@@ -1890,7 +1963,7 @@
       'fileName', 'headerRows', 'colNames', 'colGroups', 'colFormats',
       'rawRows', 'numericCols', 'layoutMode', 'series', 'activeSeriesIdx',
       'manualXCol', 'manualYCol', 'peakStats', 'peakGroupCounter', 'sigmaPoints',
-      'view', 'history', 'redoStack', 'peakSelection', 'peakSelections', 'moveSelection', 'editingStatUid'
+      'view', 'history', 'redoStack', 'peakSelection', 'peakSelections', 'moveSelection', 'editingStatUid', 'archivedSeries'
     ];
 
     function createEmptyDatasetState() {
@@ -1899,7 +1972,7 @@
         rawRows: [], numericCols: [], layoutMode: 'xyxy', series: [], activeSeriesIdx: 0,
         manualXCol: 0, manualYCol: 1, peakStats: [], peakGroupCounter: 1, sigmaPoints: [],
         view: { xMin: 0, xMax: 1, yMin: 0, yMax: 1 }, history: [], redoStack: [],
-        peakSelection: null, peakSelections: [], moveSelection: null, editingStatUid: null
+        peakSelection: null, peakSelections: [], moveSelection: null, editingStatUid: null, archivedSeries: []
       };
     }
 
@@ -1915,6 +1988,7 @@
       AppState.activeDatasetId = ds.id;
       for (const k of DATASET_KEYS) AppState[k] = ds.state[k];
       if (!Array.isArray(AppState.peakSelections)) AppState.peakSelections = AppState.peakSelection ? [AppState.peakSelection] : [];
+      if (!Array.isArray(AppState.archivedSeries)) AppState.archivedSeries = [];
       AppState.selectedTableCols.clear();
       AppState.selectedTableRow = -1;
       dom.selLayoutMode.value = AppState.layoutMode;
@@ -1944,6 +2018,7 @@
       if (!target) return;
       applyDatasetState(target);
       renderDatasetTabs();
+      if (AppState.mode === 'merge') renderMergePanel();
       refreshAll();
       setStatus(`已切换至数据集「${target.name}」。`);
     }
@@ -2324,6 +2399,7 @@
           numericCols: (ds.state.numericCols || []).map(col => Array.from(col)),
           layoutMode: ds.state.layoutMode || 'xyxy',
           series: serializeSeries(ds.state.series),
+          archivedSeries: serializeSeries(ds.state.archivedSeries),
           activeSeriesIdx: ds.state.activeSeriesIdx || 0,
           manualXCol: ds.state.manualXCol ?? 0,
           manualYCol: ds.state.manualYCol ?? 1,
@@ -2388,7 +2464,14 @@
             peakGroupCounter: st.peakGroupCounter || 1,
             sigmaPoints: st.sigmaPoints || [],
             view: st.view || { xMin: 0, xMax: 1, yMin: 0, yMax: 1 },
-            history: [], redoStack: [], peakSelection: null, peakSelections: [], moveSelection: null, editingStatUid: null
+            history: [], redoStack: [], peakSelection: null, peakSelections: [], moveSelection: null, editingStatUid: null,
+            archivedSeries: (st.archivedSeries || []).map(s => ({
+              ...s,
+              origX: Float64Array.from(s.origX || []),
+              origY: Float64Array.from(s.origY || []),
+              curX: Float64Array.from(s.curX || []),
+              curY: Float64Array.from(s.curY || [])
+            }))
           }
         };
       });
@@ -2654,6 +2737,7 @@
       move:         '整体平移：按住左键直接拖动整条曲线平移（可锁定仅 X / 仅 Y），或输入精确 ΔX / ΔY 应用。',
       brush:        '峰型推拉：支持「保形调峰高」、「区间贴合」（框外锁死不动，可上下推拉或一键贴合参考曲线）与「自由笔刷」（按 X 跨度 % 自适应，加密不缩水）。',
       point:      '单点拖拽：靠近当前曲线某点按住左键上下拖动，仅修改该点 Y 值。',
+      merge:      '衔接合并：支持跨子项目框选多段有效区间；前段右端自动画衔接虚线（对上显绿、重叠/断层显红），可单段保峰强移基线或整体平移（带原虚线对照），调好后再选平滑衔接并确认合并。',
       baseline:   '基线调平：支持「全曲线调平」（框选保护峰区后整体调平）与「框选抹平」（松手自动抹平或框选后压向基线/齐平对齐，支持加密插点）。',
       pan:        '平移视图：左键拖动画布平移视角，滚轮缩放，双击重置视图。',
       stat_box:   '框选寻峰：横向框选区间，自动按数据表顺序找出可见曲线最高峰 (X, Y) 并记录标注。',
@@ -5251,6 +5335,173 @@
       }
       return outY;
     }
+
+    /** 衔接合并核心算法 (v6.8.0)：单段偏移计算（整体上下移 / 保峰强移基线）+ 接缝状态检测 + 3 种合并引擎 */
+    function getMergeSegmentShiftedXY(seg) {
+      const n = seg.origX.length;
+      const outX = new Float64Array(n), outY = new Float64Array(n);
+      const dx = Number(seg.dx) || 0, dy = Number(seg.dy) || 0;
+      for (let i = 0; i < n; i++) outX[i] = seg.origX[i] + dx;
+      if (Math.abs(dy) < 1e-18 || n < 2) {
+        for (let i = 0; i < n; i++) outY[i] = seg.origY[i] + dy;
+        return { x: outX, y: outY };
+      }
+      if (seg.yMode === 'keep_peak' && n >= 3) {
+        const xL = seg.origX[0], xR = seg.origX[n - 1], yL = seg.origY[0], yR = seg.origY[n - 1];
+        const xSpan = xR - xL;
+        const baseAt = i => {
+          const t = Math.abs(xSpan) > 1e-15 ? ((seg.origX[i] - xL) / xSpan) : (i / (n - 1));
+          return yL + (yR - yL) * t;
+        };
+        let peakIdx = 0, maxDev = -1;
+        for (let i = 0; i < n; i++) {
+          const dev = Math.abs(seg.origY[i] - baseAt(i));
+          if (!Number.isNaN(dev) && dev > maxDev) { maxDev = dev; peakIdx = i; }
+        }
+        const hPeak = seg.origY[peakIdx] - baseAt(peakIdx);
+        if (Math.abs(hPeak) > 1e-15) {
+          for (let i = 0; i < n; i++) {
+            const b = baseAt(i);
+            const r = Math.max(0, Math.min(1, (seg.origY[i] - b) / hPeak));
+            outY[i] = seg.origY[i] + (1 - r) * dy;
+          }
+          return { x: outX, y: outY };
+        }
+      }
+      for (let i = 0; i < n; i++) outY[i] = seg.origY[i] + dy;
+      return { x: outX, y: outY };
+    }
+
+    function evaluateMergeSeams(segments) {
+      if (!Array.isArray(segments) || segments.length === 0) return { ordered: [], seams: [] };
+      const ordered = segments.map(seg => {
+        const shifted = getMergeSegmentShiftedXY(seg);
+        const x0 = shifted.x[0], x1 = shifted.x[shifted.x.length - 1];
+        const avgStep = shifted.x.length > 1 ? Math.abs(x1 - x0) / (shifted.x.length - 1) : 0.005;
+        return { seg, x: shifted.x, y: shifted.y, xMin: Math.min(x0, x1), xMax: Math.max(x0, x1), avgStep };
+      }).sort((a, b) => a.xMin - b.xMin);
+      const seams = [];
+      for (let k = 0; k < ordered.length - 1; k++) {
+        const A = ordered[k], B = ordered[k + 1];
+        const gap = B.xMin - A.xMax;
+        const tol = Math.max(1e-6, Math.max(A.avgStep, B.avgStep) * 1.6);
+        const status = Math.abs(gap) <= tol ? 'ok' : (gap < -tol ? 'overlap' : 'gap');
+        seams.push({ idxA: k, idxB: k + 1, xAEnd: A.xMax, xBStart: B.xMin, gap, tol, status });
+      }
+      return { ordered, seams };
+    }
+
+    function pchipEvalSegment(x0, y0, m0, x1, y1, m1, x) {
+      const h = x1 - x0;
+      if (Math.abs(h) < 1e-18) return 0.5 * (y0 + y1);
+      const t = Math.max(0, Math.min(1, (x - x0) / h));
+      const t2 = t * t, t3 = t2 * t;
+      return (2 * t3 - 3 * t2 + 1) * y0 + (t3 - 2 * t2 + t) * h * m0 + (-2 * t3 + 3 * t2) * y1 + (t3 - t2) * h * m1;
+    }
+
+    function computeMergedCurve(segments, smoothMode = 'raw', blendWidth = 0.03) {
+      const { ordered, seams } = evaluateMergeSeams(segments);
+      if (ordered.length === 0) return { x: new Float64Array(0), y: new Float64Array(0), seams: [] };
+      const smooth5 = u => { const c = Math.max(0, Math.min(1, u)); return c * c * c * (c * (6 * c - 15) + 10); };
+      // 保证每段内部 X 单调递增
+      const normSegs = ordered.map(item => {
+        const n = item.x.length;
+        if (n > 1 && item.x[n - 1] < item.x[0]) {
+          const rx = new Float64Array(n), ry = new Float64Array(n);
+          for (let i = 0; i < n; i++) { rx[i] = item.x[n - 1 - i]; ry[i] = item.y[n - 1 - i]; }
+          return { ...item, x: rx, y: ry };
+        }
+        return item;
+      });
+      if (normSegs.length === 1) {
+        return { x: Float64Array.from(normSegs[0].x), y: Float64Array.from(normSegs[0].y), seams: [] };
+      }
+
+      const outX = [], outY = [], seamCenters = [];
+      for (let k = 0; k < normSegs.length; k++) {
+        const cur = normSegs[k];
+        const prev = k > 0 ? normSegs[k - 1] : null;
+        const next = k < normSegs.length - 1 ? normSegs[k + 1] : null;
+        const prevOverlapEnd = prev ? Math.min(prev.xMax, cur.xMax) : -Infinity;
+        const nextOverlapStart = next ? Math.max(cur.xMin, next.xMin) : Infinity;
+
+        // 1) 若与前段存在断层且启用了 smart/feather：用 PCHIP 保形样条补点桥接
+        if (prev && smoothMode !== 'raw' && cur.xMin > prev.xMax + Math.max(prev.avgStep, cur.avgStep) * 1.2) {
+          const step = Math.max(1e-6, 0.5 * (prev.avgStep + cur.avgStep));
+          const gapW = cur.xMin - prev.xMax;
+          const cnt = Math.min(200, Math.max(2, Math.round(gapW / step) - 1));
+          const pN = prev.x.length, cN = cur.x.length;
+          const m0 = pN >= 2 ? (prev.y[pN - 1] - prev.y[Math.max(0, pN - 3)]) / ((prev.x[pN - 1] - prev.x[Math.max(0, pN - 3)]) || 1) : 0;
+          const m1 = cN >= 2 ? (cur.y[Math.min(cN - 1, 2)] - cur.y[0]) / ((cur.x[Math.min(cN - 1, 2)] - cur.x[0]) || 1) : 0;
+          const secant = (cur.y[0] - prev.y[pN - 1]) / (gapW || 1);
+          const clampM = m => (m * secant <= 0) ? 0 : Math.sign(m) * Math.min(Math.abs(m), 2.5 * Math.abs(secant));
+          const cm0 = clampM(m0), cm1 = clampM(m1);
+          for (let j = 1; j <= cnt; j++) {
+            const xq = prev.xMax + (gapW * j) / (cnt + 1);
+            outX.push(xq);
+            outY.push(pchipEvalSegment(prev.xMax, prev.y[pN - 1], cm0, cur.xMin, cur.y[0], cm1, xq));
+          }
+          seamCenters.push(0.5 * (prev.xMax + cur.xMin));
+        } else if (prev) {
+          seamCenters.push(0.5 * (prev.xMax + cur.xMin));
+        }
+
+        // 2) 若与前段存在重叠区且启用了 smart/feather：在重叠区内用 C1 五次交叉淡化
+        if (prev && smoothMode !== 'raw' && cur.xMin < prev.xMax) {
+          const ovStart = cur.xMin, ovEnd = Math.min(prev.xMax, cur.xMax);
+          const ovSpan = Math.max(1e-12, ovEnd - ovStart);
+          // 先把 outX 尾部已落入重叠区的点弹出，统一由重叠淡化网格写入
+          while (outX.length > 0 && outX[outX.length - 1] >= ovStart - 1e-12) { outX.pop(); outY.pop(); }
+          const step = Math.max(1e-6, Math.min(prev.avgStep, cur.avgStep));
+          const cnt = Math.min(300, Math.max(4, Math.round(ovSpan / step) + 1));
+          for (let j = 0; j <= cnt; j++) {
+            const xq = ovStart + (ovSpan * j) / cnt;
+            const yA = interpolateYAtX(prev.x, prev.y, xq);
+            const yB = interpolateYAtX(cur.x, cur.y, xq);
+            const w = smooth5(j / cnt);
+            if (Number.isFinite(yA) && Number.isFinite(yB)) {
+              outX.push(xq);
+              outY.push((1 - w) * yA + w * yB);
+            }
+          }
+        }
+
+        // 3) 写入本段非重叠主体点
+        for (let i = 0; i < cur.x.length; i++) {
+          const xi = cur.x[i], yi = cur.y[i];
+          if (smoothMode !== 'raw' && prev && xi <= prevOverlapEnd + 1e-12) continue;
+          if (smoothMode !== 'raw' && next && xi >= nextOverlapStart - 1e-12) continue;
+          if (outX.length > 0 && xi <= outX[outX.length - 1] + 1e-12) continue;
+          outX.push(xi); outY.push(yi);
+        }
+      }
+
+      const resX = Float64Array.from(outX), resY = Float64Array.from(outY);
+      // 4) 若为 feather 模式：在每个接缝中心 ±blendWidth 范围内做保峰轻度 C1 局部加权平滑
+      if (smoothMode === 'feather' && resX.length >= 5) {
+        const bw = Math.max(0.004, Number(blendWidth) || 0.03);
+        for (const sc of seamCenters) {
+          const snap = Float64Array.from(resY);
+          const idxs = [];
+          for (let i = 1; i < resX.length - 1; i++) {
+            if (Math.abs(resX[i] - sc) <= bw) idxs.push(i);
+          }
+          if (idxs.length >= 3) {
+            for (let pass = 0; pass < 3; pass++) {
+              const curSnap = Float64Array.from(resY);
+              for (const i of idxs) {
+                const distRatio = Math.abs(resX[i] - sc) / bw;
+                const w = smooth5(1 - distRatio) * 0.65;
+                const avg = 0.25 * curSnap[i - 1] + 0.5 * curSnap[i] + 0.25 * curSnap[i + 1];
+                resY[i] = curSnap[i] * (1 - w) + avg * w;
+              }
+            }
+          }
+        }
+      }
+      return { x: resX, y: resY, seams };
+    }
+
     function getSortedPeakStats() {
       return [...AppState.peakStats].sort((a, b) => (a.groupOrder - b.groupOrder) || (a.seriesIdx - b.seriesIdx) || (a.uid - b.uid));
     }
@@ -5690,7 +5941,7 @@
       const viewMode = AppState.compareViewMode || 'normal';
       const isOrigCompare = viewMode !== 'normal';
       const hideAnno = Boolean(AppState.hideAnnotations) || isOrigCompare;
-      if (!isOrigCompare && AppState.dragState && ['erase', 'smooth', 'peak_select', 'peak_tilt_select', 'peak_sym_select', 'brush_scale_select', 'brush_fit_select', 'move_select', 'bl_zone', 'bl_region', 'global_brush', 'sim_zone', 'stat_box', 'sigma_box'].includes(AppState.dragState.type)) {
+      if (!isOrigCompare && AppState.dragState && ['erase', 'smooth', 'peak_select', 'peak_tilt_select', 'peak_sym_select', 'brush_scale_select', 'brush_fit_select', 'merge_select', 'move_select', 'bl_zone', 'bl_region', 'global_brush', 'sim_zone', 'stat_box', 'sigma_box'].includes(AppState.dragState.type)) {
         const left = Math.min(AppState.dragState.xPxStart, AppState.dragState.xPxEnd);
         const width = Math.abs(AppState.dragState.xPxEnd - AppState.dragState.xPxStart);
         const is2D = AppState.dragState.type === 'smooth';
@@ -5704,6 +5955,19 @@
           peak_sym_select: ['rgba(14,165,233,0.13)', 'rgba(14,165,233,0.85)'],
           brush_scale_select: ['rgba(16,185,129,0.13)', 'rgba(5,150,105,0.85)'],
           brush_fit_select: ['rgba(234,88,12,0.13)', 'rgba(234,88,12,0.85)'],
+          merge_select: (() => {
+            const ds = AppState.dragState;
+            if (!AppState.mergeSegments || AppState.mergeSegments.length === 0) return ['rgba(15,118,110,0.12)', 'rgba(15,118,110,0.85)'];
+            const { ordered } = evaluateMergeSeams(AppState.mergeSegments);
+            const last = ordered[ordered.length - 1];
+            const xEndData = pxToData(ds.xPxEnd, pr.y, pr).x;
+            const xMinSel = Math.min(ds.xDataStart, xEndData);
+            const gap = xMinSel - last.xMax;
+            const tol = Math.max(1e-6, last.avgStep * 1.6);
+            return Math.abs(gap) <= tol
+              ? ['rgba(22,163,74,0.15)', 'rgba(22,163,74,0.92)']
+              : ['rgba(220,38,38,0.13)', 'rgba(220,38,38,0.92)'];
+          })(),
           move_select: ['rgba(37,99,235,0.12)', 'rgba(37,99,235,0.85)'],
           bl_zone: ['rgba(217,119,6,0.13)', 'rgba(217,119,6,0.85)'],
           bl_region: ['rgba(5,150,105,0.13)', 'rgba(5,150,105,0.85)'],
@@ -5860,6 +6124,8 @@
       }
 
       // 2) 非激活参考曲线（Ctrl 多选中的曲线在编辑模式下同样高亮加粗）
+      const mergeIsolateBg = (!isOrigCompare && AppState.mode === 'merge' && AppState.mergeIsolateView && AppState.mergeSegments.length > 0);
+      if (mergeIsolateBg) { ctx.save(); ctx.globalAlpha = 0.14; }
       const selIdxSet = new Set(getSelectedSeriesIndices('active'));
       const isSimSer = s => Boolean(s && (s.isSimulated || /\[(?:平行|模拟|仿真)_\d+\]/.test(s.name || '')));
       if (isOrigCompare) {
@@ -6010,6 +6276,106 @@
           if (pt.x < pr.x - 4 || pt.x > pr.x + pr.pw + 4 || pt.y < pr.y - 4 || pt.y > pr.y + pr.ph + 4) continue;
           ctx.beginPath(); ctx.arc(pt.x, pt.y, mod ? 3.2 : 2.2, 0, Math.PI * 2);
           ctx.fillStyle = mod ? '#ea580c' : activeS.color; ctx.fill();
+        }
+      }
+
+      if (mergeIsolateBg) ctx.restore();
+
+      // 5.5) 衔接合并模式：跨子项目片段叠层 + 原曲线虚线对照 + 绿/红衔接虚线 + 合成结果实时预览
+      if (!isOrigCompare && AppState.mode === 'merge') {
+        const { ordered, seams } = evaluateMergeSeams(AppState.mergeSegments);
+        // 实时框选时的绿/红状态提示文字
+        if (AppState.dragState && AppState.dragState.type === 'merge_select' && ordered.length > 0) {
+          const last = ordered[ordered.length - 1];
+          const xEndData = pxToData(AppState.dragState.xPxEnd, pr.y, pr).x;
+          const xMinSel = Math.min(AppState.dragState.xDataStart, xEndData);
+          const gap = xMinSel - last.xMax;
+          const tol = Math.max(1e-6, last.avgStep * 1.6);
+          const isOk = Math.abs(gap) <= tol;
+          const pxRef = dataToPx(last.xMax, 0, pr).x;
+          ctx.save();
+          ctx.strokeStyle = isOk ? '#16a34a' : '#dc2626'; ctx.lineWidth = 2.2; ctx.setLineDash([5, 3]);
+          ctx.beginPath(); ctx.moveTo(pxRef, pr.y); ctx.lineTo(pxRef, pr.y + pr.ph); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.font = '700 11px Consolas, "Microsoft YaHei", sans-serif';
+          ctx.fillStyle = isOk ? '#15803d' : '#b91c1c'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+          const tag = isOk ? '✓ 已精准衔接' : (gap < 0 ? `重叠 ${formatTick(Math.abs(gap))}` : `断层 ${formatTick(gap)}`);
+          ctx.fillText(tag, pxRef, pr.y + 4);
+          ctx.restore();
+        }
+        // 绘制各已选片段（选中片段加粗 + 区间底色；只要有 dx 或 dy 移动，均画出移动前原曲线虚线对照）
+        ordered.forEach((item, k) => {
+          const seg = item.seg;
+          const isActSeg = seg.uid === AppState.mergeActiveUid;
+          const pxL = dataToPx(item.xMin, 0, pr).x, pxR = dataToPx(item.xMax, 0, pr).x;
+          const xL = Math.min(pxL, pxR), w = Math.abs(pxR - pxL);
+          ctx.save();
+          ctx.fillStyle = isActSeg ? 'rgba(37,99,235,0.11)' : 'rgba(15,118,110,0.05)';
+          ctx.fillRect(xL, pr.y, w, pr.ph);
+          if (isActSeg) {
+            ctx.strokeStyle = '#2563eb'; ctx.lineWidth = 1.4; ctx.setLineDash([4, 3]);
+            ctx.strokeRect(xL, pr.y, w, pr.ph); ctx.setLineDash([]);
+          }
+          if (w >= 34) {
+            ctx.font = '600 10.5px Consolas, "Microsoft YaHei", sans-serif';
+            ctx.fillStyle = isActSeg ? '#1d4ed8' : '#0f766e'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+            ctx.fillText(`段${k + 1}${isActSeg ? ' ↕' : ''}`, xL + w / 2, pr.y + 18);
+          }
+          // 发生上下移或左右移时，画移动前的原曲线虚线对照
+          if (Math.abs(seg.dx || 0) > 1e-12 || Math.abs(seg.dy || 0) > 1e-12) {
+            ctx.strokeStyle = 'rgba(100,116,139,0.75)'; ctx.lineWidth = 1.4; ctx.setLineDash([4, 4]);
+            drawPolyline(ctx, seg.origX, seg.origY, pr);
+            ctx.setLineDash([]);
+          }
+          // 画当前移动后的片段实线
+          ctx.strokeStyle = seg.color || PALETTE[k % PALETTE.length];
+          ctx.lineWidth = isActSeg ? 2.8 : 2.1;
+          drawPolyline(ctx, item.x, item.y, pr);
+          ctx.restore();
+        });
+        // 绘制相邻片段接缝虚线（对上绿色 / 重叠或断层红色）
+        seams.forEach((sm, si) => {
+          const isOk = sm.status === 'ok';
+          const pxA = dataToPx(sm.xAEnd, 0, pr).x, pxB = dataToPx(sm.xBStart, 0, pr).x;
+          ctx.save();
+          if (!isOk) {
+            ctx.fillStyle = 'rgba(220,38,38,0.12)';
+            ctx.fillRect(Math.min(pxA, pxB), pr.y, Math.abs(pxB - pxA), pr.ph);
+          }
+          const pxMid = 0.5 * (pxA + pxB);
+          ctx.strokeStyle = isOk ? '#16a34a' : '#dc2626'; ctx.lineWidth = 1.6; ctx.setLineDash([5, 3]);
+          ctx.beginPath(); ctx.moveTo(pxMid, pr.y); ctx.lineTo(pxMid, pr.y + pr.ph); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.font = '600 10px Consolas, "Microsoft YaHei", sans-serif';
+          ctx.fillStyle = isOk ? '#15803d' : '#b91c1c'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+          const lbl = isOk ? `✓ 接缝${si + 1}` : (sm.status === 'overlap' ? `重叠 ${formatTick(Math.abs(sm.gap))}` : `断层 ${formatTick(sm.gap)}`);
+          ctx.fillText(lbl, pxMid, pr.y + pr.ph - 4);
+          ctx.restore();
+        });
+        // 在最后一段右端点画全局跨子项目「衔接参考虚线」
+        if (ordered.length > 0 && !(AppState.dragState && AppState.dragState.type === 'merge_select')) {
+          const last = ordered[ordered.length - 1];
+          const pxRef = dataToPx(last.xMax, 0, pr).x;
+          if (pxRef >= pr.x && pxRef <= pr.x + pr.pw) {
+            ctx.save();
+            ctx.strokeStyle = '#7c3aed'; ctx.lineWidth = 1.6; ctx.setLineDash([6, 4]);
+            ctx.beginPath(); ctx.moveTo(pxRef, pr.y); ctx.lineTo(pxRef, pr.y + pr.ph); ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.font = '600 10.5px Consolas, "Microsoft YaHei", sans-serif';
+            ctx.fillStyle = '#6d28d9'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+            ctx.fillText(`衔接参考 X=${formatTick(last.xMax)}`, Math.min(pr.x + pr.pw - 118, pxRef + 4), pr.y + 4);
+            ctx.restore();
+          }
+        }
+        // 当选了 >= 2 段且启用了 smart/feather 时，叠画最终无缝合成预览线
+        if (ordered.length >= 2 && AppState.mergeSmoothMode !== 'raw') {
+          const preview = computeMergedCurve(AppState.mergeSegments, AppState.mergeSmoothMode, AppState.mergeBlendWidth);
+          if (preview.x.length >= 2) {
+            ctx.save();
+            ctx.strokeStyle = '#0f766e'; ctx.lineWidth = 2.6;
+            drawPolyline(ctx, preview.x, preview.y, pr);
+            ctx.restore();
+          }
         }
       }
 
@@ -6719,6 +7085,19 @@
             const radiusX = xSpan * ((Number(AppState.brushRadiusPct) || 8) / 100);
             AppState.dragState = { type: 'brush', centerIdx: rowIdx, centerX: s.curX[rowIdx], radiusX, startMouseY: dPos.y, baseSnapshot: new Float64Array(s.curY) };
           }
+        } else if (AppState.mode === 'merge') {
+          const actSeg = AppState.mergeSegments.find(g => g.uid === AppState.mergeActiveUid);
+          if (actSeg) {
+            const shifted = getMergeSegmentShiftedXY(actSeg);
+            const xMinS = Math.min(shifted.x[0], shifted.x[shifted.x.length - 1]);
+            const xMaxS = Math.max(shifted.x[0], shifted.x[shifted.x.length - 1]);
+            if (dPos.x >= xMinS && dPos.x <= xMaxS) {
+              AppState.dragState = { type: 'merge_drag', segUid: actSeg.uid, startData: dPos, baseDx: actSeg.dx || 0, baseDy: actSeg.dy || 0 };
+              canvas.style.cursor = AppState.mergeAllowX ? 'move' : 'ns-resize';
+              return;
+            }
+          }
+          AppState.dragState = { type: 'merge_select', xPxStart: pos.x, xPxEnd: pos.x, xDataStart: dPos.x };
         } else if (AppState.mode === 'point') {
           const { rowIdx } = findNearestPoint(pos, pr, false); if (rowIdx < 0) return;
           pushHistory(`单点微调 #${rowIdx + 1} (${s.name})`);
@@ -6783,6 +7162,15 @@
               const bf = AppState.brushFitSelection;
               const overBf = bf && bf.seriesId === s.id && AppState.mouseData.x >= bf.xStart && AppState.mouseData.x <= bf.xEnd;
               dom.canvas.style.cursor = overBf ? 'ns-resize' : 'crosshair';
+            } else if (AppState.mode === 'merge') {
+              const actSeg = AppState.mergeSegments.find(g => g.uid === AppState.mergeActiveUid);
+              let overAct = false;
+              if (actSeg) {
+                const sh = getMergeSegmentShiftedXY(actSeg);
+                const xMinS = Math.min(sh.x[0], sh.x[sh.x.length - 1]), xMaxS = Math.max(sh.x[0], sh.x[sh.x.length - 1]);
+                overAct = AppState.mouseData.x >= xMinS && AppState.mouseData.x <= xMaxS;
+              }
+              dom.canvas.style.cursor = overAct ? (AppState.mergeAllowX ? 'move' : 'ns-resize') : 'crosshair';
             } else if (AppState.mode === 'baseline' && AppState.blMode === 'region' && AppState.blRegionSub === 'align') {
               if (AppState.movePickingRefY) dom.canvas.style.cursor = 'crosshair';
               else if (AppState.moveSelection && AppState.moveSelection.seriesId === s.id && AppState.mouseData.x >= AppState.moveSelection.xStart && AppState.mouseData.x <= AppState.moveSelection.xEnd) {
@@ -6891,7 +7279,7 @@
           }
           ds.previews = previews;
           renderPlot();
-        } else if (ds.type === 'peak_select' || ds.type === 'peak_tilt_select' || ds.type === 'peak_sym_select' || ds.type === 'brush_scale_select' || ds.type === 'brush_fit_select' || ds.type === 'move_select' || ds.type === 'bl_zone' || ds.type === 'sim_zone' || ds.type === 'stat_box' || ds.type === 'sigma_box') {
+        } else if (ds.type === 'peak_select' || ds.type === 'peak_tilt_select' || ds.type === 'peak_sym_select' || ds.type === 'brush_scale_select' || ds.type === 'brush_fit_select' || ds.type === 'merge_select' || ds.type === 'move_select' || ds.type === 'bl_zone' || ds.type === 'sim_zone' || ds.type === 'stat_box' || ds.type === 'sigma_box') {
           ds.xPxEnd = Math.max(pr.x, Math.min(pr.x + pr.pw, pos.x)); renderPlot();
         } else if (ds.type === 'peak_tilt_drag') {
           const ts = AppState.peakTiltSelection; if (!ts || !ds.snapshots) return;
@@ -6966,6 +7354,17 @@
             dom.numBrushTargetPeakY.value = Number(AppState.series[pSnap.seriesIdx].curY[pSnap.peakIdx].toPrecision(6));
           }
           syncLodLiveDuringDrag(); renderPlot();
+        } else if (ds.type === 'merge_drag') {
+          const seg = AppState.mergeSegments.find(g => g.uid === ds.segUid);
+          if (seg) {
+            const curD = pxToData(pos.x, pos.y, pr);
+            seg.dy = ds.baseDy + (curD.y - ds.startData.y);
+            if (AppState.mergeAllowX) seg.dx = ds.baseDx + (curD.x - ds.startData.x);
+            if (dom.numMergeSegDy) dom.numMergeSegDy.value = Number(seg.dy.toPrecision(5));
+            if (dom.numMergeSegDx) dom.numMergeSegDx.value = Number((seg.dx || 0).toPrecision(5));
+            setStatus(`片段调位（${seg.yMode === 'keep_peak' ? '保峰强移基线' : '整体上下移'}）：ΔY=${formatTick(seg.dy)}${AppState.mergeAllowX ? `，ΔX=${formatTick(seg.dx)}` : ''}（虚线为原曲线对照）`);
+            renderPlot();
+          }
         } else if (ds.type === 'brush_fit_drag') {
           const deltaY = pxToData(pos.x, pos.y, pr).y - ds.startMouseY;
           s.curY = computeRegionPushPull(ds.baseY, ds.idxStart, ds.idxEnd, deltaY);
@@ -7270,6 +7669,45 @@
           const pct = Math.round((ds.scale || 1) * 100);
           setStatus(`已完成 ${ds.snapshots ? ds.snapshots.length : 1} 条曲线的保形调峰高（倍率 ${pct}%，可继续拖滑块微调）。`);
           refreshAll();
+        } else if (ds.type === 'merge_select') {
+          const pr = getPlotRect(), xEndData = pxToData(ds.xPxEnd, pr.y, pr).x;
+          const xMinSel = Math.min(ds.xDataStart, xEndData), xMaxSel = Math.max(ds.xDataStart, xEndData);
+          const { idxStart, idxEnd } = findIndexRangeByX(s.curX, xMinSel, xMaxSel);
+          if (idxStart >= 0 && idxEnd > idxStart + 1) {
+            const origX = Float64Array.from(s.curX.slice(idxStart, idxEnd + 1));
+            const origY = Float64Array.from(s.curY.slice(idxStart, idxEnd + 1));
+            const curDs = AppState.datasets.find(d => d.id === AppState.activeDatasetId);
+            const seg = {
+              uid: AppState.mergeSegUidCounter++,
+              datasetId: AppState.activeDatasetId,
+              datasetName: curDs ? curDs.name : '当前子项目',
+              seriesId: s.id,
+              seriesName: s.name,
+              color: PALETTE[(AppState.mergeSegments.length) % PALETTE.length],
+              origX, origY,
+              xStart: Math.min(origX[0], origX[origX.length - 1]),
+              xEnd: Math.max(origX[0], origX[origX.length - 1]),
+              yMode: 'keep_peak',
+              dx: 0, dy: 0
+            };
+            AppState.mergeSegments.push(seg);
+            AppState.mergeActiveUid = seg.uid;
+            renderMergePanel();
+            const { seams } = evaluateMergeSeams(AppState.mergeSegments);
+            const lastSeam = seams[seams.length - 1];
+            if (lastSeam) {
+              const seamMsg = lastSeam.status === 'ok'
+                ? '✓ 已与前段精准衔接（绿色）'
+                : (lastSeam.status === 'overlap' ? `⚠ 与前段重叠 ${formatTick(Math.abs(lastSeam.gap))}（红色，可点「贴齐」或用智能衔接融合）` : `⚠ 与前段断层 ${formatTick(lastSeam.gap)}（红色，可点「贴齐」或用智能衔接桥接）`);
+              setStatus(`已添加片段「${s.name}」[${formatTick(seg.xStart)}~${formatTick(seg.xEnd)}]：${seamMsg}。`);
+            } else {
+              setStatus(`已添加第 1 段「${s.name}」[${formatTick(seg.xStart)}~${formatTick(seg.xEnd)}]：右端点 X=${formatTick(seg.xEnd)} 已标衔接虚线（切子项目同样可见）。`);
+            }
+          }
+          renderPlot();
+        } else if (ds.type === 'merge_drag') {
+          renderMergePanel();
+          renderPlot();
         } else if (ds.type === 'brush_fit_select') {
           const pr = getPlotRect(), xEndData = pxToData(ds.xPxEnd, pr.y, pr).x;
           const { idxStart, idxEnd } = findIndexRangeByX(s.curX, Math.min(ds.xDataStart, xEndData), Math.max(ds.xDataStart, xEndData));
@@ -7445,7 +7883,7 @@
       sidebarLeft: document.getElementById('sidebarLeft'), sidebarRight: document.getElementById('sidebarRight'), resizerLeft: document.getElementById('resizerLeft'), resizerRight: document.getElementById('resizerRight'), canvasWrap: document.getElementById('canvasWrap'),
 
       selLayoutMode: document.getElementById('selLayoutMode'), manualColBox: document.getElementById('manualColBox'), selXCol: document.getElementById('selXCol'), selYCol: document.getElementById('selYCol'),
-      seriesListBox: document.getElementById('seriesListBox'), seriesList: document.getElementById('seriesList'), seriesCountBadge: document.getElementById('seriesCountBadge'), btnShowAllSeries: document.getElementById('btnShowAllSeries'), btnHideAllSeries: document.getElementById('btnHideAllSeries'),
+      seriesListBox: document.getElementById('seriesListBox'), seriesList: document.getElementById('seriesList'), seriesCountBadge: document.getElementById('seriesCountBadge'), archivedSeriesWrap: document.getElementById('archivedSeriesWrap'), archivedSeriesTitle: document.getElementById('archivedSeriesTitle'), archivedSeriesList: document.getElementById('archivedSeriesList'), btnRestoreAllArchived: document.getElementById('btnRestoreAllArchived'), btnShowAllSeries: document.getElementById('btnShowAllSeries'), btnHideAllSeries: document.getElementById('btnHideAllSeries'),
 
       panelWorkMode: document.getElementById('panelWorkMode'),
       tabEditGroup: document.getElementById('tabEditGroup'), tabStatGroup: document.getElementById('tabStatGroup'), tabCalcGroup: document.getElementById('tabCalcGroup'),
@@ -7460,7 +7898,8 @@
       panelEraseOpts: document.getElementById('panelEraseOpts'), interpMethodBtns: Array.from(document.querySelectorAll('[data-interp-method]')), numAnchorSpan: document.getElementById('numAnchorSpan'), chkKeepNoise: document.getElementById('chkKeepNoise'),
       panelSmoothOpts: document.getElementById('panelSmoothOpts'), selSmoothScope: document.getElementById('selSmoothScope'), smoothMethodBtns: Array.from(document.querySelectorAll('[data-smooth-method]')), smoothWinWrap: document.getElementById('smoothWinWrap'), smoothIterWrap: document.getElementById('smoothIterWrap'), smoothFilletWrap: document.getElementById('smoothFilletWrap'), rngSmoothFillet: document.getElementById('rngSmoothFillet'), lblSmoothFillet: document.getElementById('lblSmoothFillet'), rngSmoothWin: document.getElementById('rngSmoothWin'), lblSmoothWin: document.getElementById('lblSmoothWin'), numSmoothIter: document.getElementById('numSmoothIter'), selSmoothDensify: document.getElementById('selSmoothDensify'), smoothUpsampleBtns: document.getElementById('smoothUpsampleBtns'), btnUpsampleActive: document.getElementById('btnUpsampleActive'), btnUpsampleVisible: document.getElementById('btnUpsampleVisible'),
       panelPeakShiftOpts: document.getElementById('panelPeakShiftOpts'), peakShiftMultiBtns: Array.from(document.querySelectorAll('[data-peak-shift-multi]')), selPeakShiftScope: document.getElementById('selPeakShiftScope'), peakBaseBtns: Array.from(document.querySelectorAll('[data-peak-base]')), peakShiftZoneWrap: document.getElementById('peakShiftZoneWrap'), lblPeakShiftZoneCnt: document.getElementById('lblPeakShiftZoneCnt'), peakShiftZoneList: document.getElementById('peakShiftZoneList'), numPeakShiftX: document.getElementById('numPeakShiftX'), btnApplyPeakShift: document.getElementById('btnApplyPeakShift'), btnClearPeakSel: document.getElementById('btnClearPeakSel'),
-      panelMoveOpts: document.getElementById('panelMoveOpts'), selMoveCurveScope: document.getElementById('selMoveCurveScope'), moveAxisBtns: Array.from(document.querySelectorAll('[data-move-axis]')), rngCompressScale: document.getElementById('rngCompressScale'), lblCompressScale: document.getElementById('lblCompressScale'), btnApplyCompress: document.getElementById('btnApplyCompress'), numTargetBaseY: document.getElementById('numTargetBaseY'), btnPickBaseY: document.getElementById('btnPickBaseY'), btnAlignBaseY: document.getElementById('btnAlignBaseY'), btnClearMoveSel: document.getElementById('btnClearMoveSel'), numMoveDx: document.getElementById('numMoveDx'), numMoveDy: document.getElementById('numMoveDy'), btnApplyMove: document.getElementById('btnApplyMove'),
+      panelMoveOpts: document.getElementById('panelMoveOpts'), selMoveCurveScope: document.getElementById('selMoveCurveScope'), moveAxisBtns: Array.from(document.querySelectorAll('[data-move-axis]')),
+      panelMergeOpts: document.getElementById('panelMergeOpts'), btnClearMergeSegs: document.getElementById('btnClearMergeSegs'), mergeSegList: document.getElementById('mergeSegList'), mergeEditSegWrap: document.getElementById('mergeEditSegWrap'), lblMergeActiveSeg: document.getElementById('lblMergeActiveSeg'), btnResetMergeSegOffset: document.getElementById('btnResetMergeSegOffset'), mergeYModeBtns: Array.from(document.querySelectorAll('[data-merge-ymode]')), numMergeSegDy: document.getElementById('numMergeSegDy'), chkMergeAllowX: document.getElementById('chkMergeAllowX'), mergeSegDxRow: document.getElementById('mergeSegDxRow'), numMergeSegDx: document.getElementById('numMergeSegDx'), mergeSmoothBtns: Array.from(document.querySelectorAll('[data-merge-smooth]')), mergeBlendWrap: document.getElementById('mergeBlendWrap'), rngMergeBlendW: document.getElementById('rngMergeBlendW'), lblMergeBlendW: document.getElementById('lblMergeBlendW'), chkMergeIsolate: document.getElementById('chkMergeIsolate'), txtMergeOutName: document.getElementById('txtMergeOutName'), selMergeTargetDs: document.getElementById('selMergeTargetDs'), selMergeOtherAct: document.getElementById('selMergeOtherAct'), btnConfirmMerge: document.getElementById('btnConfirmMerge'), rngCompressScale: document.getElementById('rngCompressScale'), lblCompressScale: document.getElementById('lblCompressScale'), btnApplyCompress: document.getElementById('btnApplyCompress'), numTargetBaseY: document.getElementById('numTargetBaseY'), btnPickBaseY: document.getElementById('btnPickBaseY'), btnAlignBaseY: document.getElementById('btnAlignBaseY'), btnClearMoveSel: document.getElementById('btnClearMoveSel'), numMoveDx: document.getElementById('numMoveDx'), numMoveDy: document.getElementById('numMoveDy'), btnApplyMove: document.getElementById('btnApplyMove'),
       panelBrushOpts: document.getElementById('panelBrushOpts'), brushModeBtns: Array.from(document.querySelectorAll('[data-brush-mode]')), brushScaleWrap: document.getElementById('brushScaleWrap'), brushFitWrap: document.getElementById('brushFitWrap'), brushFreeWrap: document.getElementById('brushFreeWrap'), selBrushScaleScope: document.getElementById('selBrushScaleScope'), rngBrushScalePct: document.getElementById('rngBrushScalePct'), lblBrushScalePct: document.getElementById('lblBrushScalePct'), numBrushTargetPeakY: document.getElementById('numBrushTargetPeakY'), btnApplyBrushTargetY: document.getElementById('btnApplyBrushTargetY'), btnClearBrushSel: document.getElementById('btnClearBrushSel'), selBrushFitRef: document.getElementById('selBrushFitRef'), rngBrushFitStrength: document.getElementById('rngBrushFitStrength'), lblBrushFitStrength: document.getElementById('lblBrushFitStrength'), btnApplyBrushFit100: document.getElementById('btnApplyBrushFit100'), btnClearBrushFitSel: document.getElementById('btnClearBrushFitSel'), rngBrushRadius: document.getElementById('rngBrushRadius'), lblBrushRadius: document.getElementById('lblBrushRadius'), brushKernelBtns: Array.from(document.querySelectorAll('[data-brush-kernel]')), selGlobalBrushScope: document.getElementById('selGlobalBrushScope'), numGlobalBrushPeakX: document.getElementById('numGlobalBrushPeakX'), btnGlobalBrushPickX: document.getElementById('btnGlobalBrushPickX'), btnGlobalBrushClearX: document.getElementById('btnGlobalBrushClearX'), numGlobalBrushBaseY: document.getElementById('numGlobalBrushBaseY'), btnGlobalBrushPickY: document.getElementById('btnGlobalBrushPickY'), btnGlobalBrushAutoY: document.getElementById('btnGlobalBrushAutoY'), rngGlobalBrushSteep: document.getElementById('rngGlobalBrushSteep'), lblGlobalBrushSteep: document.getElementById('lblGlobalBrushSteep'), rngGlobalBrushOuter: document.getElementById('rngGlobalBrushOuter'), lblGlobalBrushOuter: document.getElementById('lblGlobalBrushOuter'), selGlobalBrushDensify: document.getElementById('selGlobalBrushDensify'),
       panelBaselineOpts: document.getElementById('panelBaselineOpts'), blModeBtns: Array.from(document.querySelectorAll('[data-bl-mode]')), blWholeWrap: document.getElementById('blWholeWrap'), blRegionWrap: document.getElementById('blRegionWrap'), blRegionSubBtns: Array.from(document.querySelectorAll('[data-bl-region-sub]')), blRegionAutoWrap: document.getElementById('blRegionAutoWrap'), blRegionAlignWrap: document.getElementById('blRegionAlignWrap'), blRegionHintText: document.getElementById('blRegionHintText'), selBlScope: document.getElementById('selBlScope'), numBlTargetY: document.getElementById('numBlTargetY'), btnBlPickY: document.getElementById('btnBlPickY'), btnBlAutoMean: document.getElementById('btnBlAutoMean'), btnBlSetZero: document.getElementById('btnBlSetZero'), blModelBtns: Array.from(document.querySelectorAll('[data-bl-model]')), rngBlStrength: document.getElementById('rngBlStrength'), lblBlStrength: document.getElementById('lblBlStrength'), blProtectBtns: Array.from(document.querySelectorAll('[data-bl-protect]')), blFeatherWrap: document.getElementById('blFeatherWrap'), rngBlFeather: document.getElementById('rngBlFeather'), lblBlFeather: document.getElementById('lblBlFeather'), rngBlRegionRipple: document.getElementById('rngBlRegionRipple'), lblBlRegionRipple: document.getElementById('lblBlRegionRipple'), rngBlRegionFeather: document.getElementById('rngBlRegionFeather'), lblBlRegionFeather: document.getElementById('lblBlRegionFeather'), selBlRegionDensify: document.getElementById('selBlRegionDensify'), btnBlClearZones: document.getElementById('btnBlClearZones'), blZoneList: document.getElementById('blZoneList'), btnApplyBaseline: document.getElementById('btnApplyBaseline'),
       panelStatOpts: document.getElementById('panelStatOpts'), txtPeakGroupName: document.getElementById('txtPeakGroupName'), chkStatAllVisible: document.getElementById('chkStatAllVisible'), chkShowPeakMarkers: document.getElementById('chkShowPeakMarkers'), btnClearAllStats: document.getElementById('btnClearAllStats'),
@@ -7713,6 +8152,125 @@
         div.addEventListener('click', e => handleSeriesSelectClick(idx, e));
         dom.seriesList.appendChild(div);
       });
+      renderArchivedSeriesList();
+    }
+
+    function renderArchivedSeriesList() {
+      if (!dom.archivedSeriesWrap || !dom.archivedSeriesList) return;
+      const list = Array.isArray(AppState.archivedSeries) ? AppState.archivedSeries : [];
+      dom.archivedSeriesWrap.style.display = list.length > 0 ? '' : 'none';
+      if (dom.archivedSeriesTitle) dom.archivedSeriesTitle.textContent = `已折叠曲线 (${list.length} 条)`;
+      dom.archivedSeriesList.innerHTML = '';
+      list.forEach((s, idx) => {
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:4px;padding:2px 6px;background:#f8fafc;border:1px solid var(--border);border-radius:4px;font-size:11px;color:#475569;';
+        row.innerHTML = `<span style="display:flex;align-items:center;gap:4px;min-width:0;overflow:hidden;"><span class="series-swatch" style="background:${s.color};flex-shrink:0;"></span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(s.name)}">${escapeHtml(s.name)}</span></span><button type="button" class="btn btn-xs" data-restore-arch="${idx}" style="padding:1px 6px;font-size:10.5px;flex-shrink:0;">恢复</button>`;
+        row.querySelector('[data-restore-arch]').addEventListener('click', () => {
+          const [restored] = AppState.archivedSeries.splice(idx, 1);
+          if (restored) {
+            restored.visible = true;
+            AppState.series.push(restored);
+            setStatus(`已恢复曲线「${restored.name}」。`);
+            refreshAll();
+          }
+        });
+        dom.archivedSeriesList.appendChild(row);
+      });
+    }
+
+    function renderMergePanel() {
+      if (!dom.mergeSegList) return;
+      const { ordered, seams } = evaluateMergeSeams(AppState.mergeSegments);
+      if (dom.btnConfirmMerge) dom.btnConfirmMerge.disabled = ordered.length < 2;
+      if (ordered.length === 0) {
+        dom.mergeSegList.innerHTML = '<div style="font-size:11px;color:#94a3b8;text-align:center;padding:6px;border:1px dashed var(--border);border-radius:5px;">在图上横向框选第 1 段有效区间（切子项目不清空）</div>';
+      } else {
+        dom.mergeSegList.innerHTML = '';
+        ordered.forEach((item, idx) => {
+          const seg = item.seg;
+          const isAct = seg.uid === AppState.mergeActiveUid;
+          const prevSeam = idx > 0 ? seams[idx - 1] : null;
+          let seamHtml = '';
+          if (prevSeam) {
+            if (prevSeam.status === 'ok') {
+              seamHtml = '<span style="font-size:10px;color:#15803d;background:#dcfce7;padding:0 4px;border-radius:3px;">✓ 已衔接</span>';
+            } else {
+              const txt = prevSeam.status === 'overlap' ? `重叠${formatTick(Math.abs(prevSeam.gap))}` : `断层${formatTick(prevSeam.gap)}`;
+              seamHtml = `<span style="font-size:10px;color:#b91c1c;background:#fee2e2;padding:0 4px;border-radius:3px;">${txt}</span><button type="button" class="btn btn-xs" data-snap-merge="${seg.uid}" style="padding:0 4px;font-size:10px;color:#1d4ed8;" title="将本段左起点贴齐前段右端点">贴齐</button>`;
+            }
+          }
+          const card = document.createElement('div');
+          card.style.cssText = `display:flex;flex-direction:column;gap:2px;padding:4px 6px;border-radius:5px;cursor:pointer;font-size:11px;border:1px solid ${isAct ? '#2563eb' : 'var(--border)'};background:${isAct ? '#eff6ff' : '#fff'};`;
+          card.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
+            <span style="display:flex;align-items:center;gap:4px;font-weight:600;color:#1e293b;min-width:0;overflow:hidden;"><span class="series-swatch" style="background:${seg.color};flex-shrink:0;"></span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(seg.datasetName)} / ${escapeHtml(seg.seriesName)}">段${idx + 1} · ${escapeHtml(seg.seriesName)}</span></span>
+            <button type="button" class="btn btn-xs" data-del-merge="${seg.uid}" style="padding:0 4px;border:none;background:transparent;color:#94a3b8;cursor:pointer;" title="移除该段">×</button>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:10.5px;color:#64748b;">
+            <span>[${formatTick(item.xMin)} ~ ${formatTick(item.xMax)}]</span>
+            <span style="display:flex;align-items:center;gap:3px;">${seamHtml}</span>
+          </div>`;
+          card.addEventListener('click', e => {
+            if (e.target.closest('[data-del-merge]') || e.target.closest('[data-snap-merge]')) return;
+            AppState.mergeActiveUid = seg.uid;
+            renderMergePanel(); renderPlot();
+          });
+          card.querySelector('[data-del-merge]').addEventListener('click', e => {
+            e.stopPropagation();
+            AppState.mergeSegments = AppState.mergeSegments.filter(g => g.uid !== seg.uid);
+            if (AppState.mergeActiveUid === seg.uid) AppState.mergeActiveUid = AppState.mergeSegments[0]?.uid ?? null;
+            renderMergePanel(); renderPlot();
+          });
+          const snapBtn = card.querySelector('[data-snap-merge]');
+          if (snapBtn && prevSeam) {
+            snapBtn.addEventListener('click', e => {
+              e.stopPropagation();
+              if (prevSeam.status === 'overlap') {
+                const targetX = prevSeam.xAEnd - (seg.dx || 0);
+                const keepX = [], keepY = [];
+                for (let i = 0; i < seg.origX.length; i++) {
+                  if (seg.origX[i] >= targetX - 1e-12) { keepX.push(seg.origX[i]); keepY.push(seg.origY[i]); }
+                }
+                if (keepX.length >= 2) {
+                  seg.origX = Float64Array.from(keepX);
+                  seg.origY = Float64Array.from(keepY);
+                  seg.xStart = Math.min(seg.origX[0], seg.origX[seg.origX.length - 1]);
+                  seg.xEnd = Math.max(seg.origX[0], seg.origX[seg.origX.length - 1]);
+                  setStatus(`已将「段${idx + 1}」左端重叠部分裁齐至前段衔接点 X=${formatTick(prevSeam.xAEnd)}。`);
+                }
+              } else {
+                seg.dx = (seg.dx || 0) - prevSeam.gap;
+                setStatus(`已将「段${idx + 1}」横向平移贴齐至 X=${formatTick(prevSeam.xAEnd)}（虚线为原曲线对照）。`);
+              }
+              renderMergePanel(); renderPlot();
+            });
+          }
+          dom.mergeSegList.appendChild(card);
+        });
+      }
+      const actSeg = AppState.mergeSegments.find(g => g.uid === AppState.mergeActiveUid);
+      if (dom.mergeEditSegWrap) dom.mergeEditSegWrap.style.display = actSeg ? '' : 'none';
+      if (actSeg) {
+        const actOrder = ordered.findIndex(o => o.seg.uid === actSeg.uid);
+        if (dom.lblMergeActiveSeg) dom.lblMergeActiveSeg.textContent = `② 段${actOrder + 1}（${actSeg.seriesName}）调位`;
+        if (dom.mergeYModeBtns) dom.mergeYModeBtns.forEach(b => b.classList.toggle('active', b.dataset.mergeYmode === actSeg.yMode));
+        if (dom.numMergeSegDy) dom.numMergeSegDy.value = Number((actSeg.dy || 0).toPrecision(5));
+        if (dom.numMergeSegDx) dom.numMergeSegDx.value = Number((actSeg.dx || 0).toPrecision(5));
+      }
+      if (dom.chkMergeAllowX) dom.chkMergeAllowX.checked = Boolean(AppState.mergeAllowX);
+      if (dom.mergeSegDxRow) dom.mergeSegDxRow.style.display = AppState.mergeAllowX ? '' : 'none';
+      if (dom.mergeSmoothBtns) dom.mergeSmoothBtns.forEach(b => b.classList.toggle('active', b.dataset.mergeSmooth === AppState.mergeSmoothMode));
+      if (dom.mergeBlendWrap) dom.mergeBlendWrap.style.display = AppState.mergeSmoothMode === 'feather' ? '' : 'none';
+      if (dom.lblMergeBlendW) dom.lblMergeBlendW.textContent = Number(AppState.mergeBlendWidth).toFixed(3);
+      if (dom.chkMergeIsolate) dom.chkMergeIsolate.checked = Boolean(AppState.mergeIsolateView);
+      if (dom.selMergeOtherAct) dom.selMergeOtherAct.value = AppState.mergeOtherAction || 'keep';
+      if (dom.selMergeTargetDs) {
+        const curSel = AppState.mergeTargetDsId && AppState.datasets.some(d => d.id === AppState.mergeTargetDsId)
+          ? AppState.mergeTargetDsId : AppState.activeDatasetId;
+        dom.selMergeTargetDs.innerHTML = AppState.datasets.map(d =>
+          `<option value="${d.id}">${escapeHtml(d.name)}${d.id === AppState.activeDatasetId ? '（当前）' : ''}</option>`
+        ).join('');
+        dom.selMergeTargetDs.value = curSel;
+      }
     }
 
     function renderSigmaPanelAndLibrary() {
@@ -8289,7 +8847,7 @@
       renderPlot();
     }
     const PEAK_SUB_MODES = ['peak_reshape', 'peak_tilt', 'peak_sym', 'brush', 'erase', 'peakshift'];
-    const ADJUST_SUB_MODES = ['move', 'smooth', 'point'];
+    const ADJUST_SUB_MODES = ['move', 'smooth', 'point', 'merge'];
     /** 全局实时参数联动引擎（v5.9.0）：调整参数时基于最近一次操作的原始快照无损重算，图形与数据表实时同步，不污染撤销栈 */
     function reapplyLastLiveOp(expectedType, isDragging = false) {
       const op = AppState.lastLiveOp;
@@ -8399,6 +8957,7 @@
       dom.panelSmoothOpts.style.display = mode === 'smooth' ? '' : 'none';
       dom.panelPeakShiftOpts.style.display = mode === 'peakshift' ? '' : 'none';
       dom.panelMoveOpts.style.display = mode === 'move' ? '' : 'none';
+      if (dom.panelMergeOpts) dom.panelMergeOpts.style.display = mode === 'merge' ? '' : 'none';
       dom.panelBrushOpts.style.display = mode === 'brush' ? '' : 'none';
       dom.panelBaselineOpts.style.display = mode === 'baseline' ? '' : 'none';
       dom.panelStatOpts.style.display = (mode === 'stat_box' || mode === 'stat_pick') ? '' : 'none';
@@ -8408,6 +8967,7 @@
       dom.panelCalcErrBar.style.display = mode === 'calc_errbar' ? '' : 'none';
       if (mode === 'peak_tilt') updatePeakTiltControls();
       if (mode === 'peak_sym') updatePeakSymControls();
+      if (mode === 'merge') { renderMergePanel(); renderPlot(); }
 
       if (mode === 'baseline') {
         if (Number.isNaN(AppState.blTargetY)) autoFillBaselineMeanY();
@@ -8665,6 +9225,146 @@
       dom.selYCol.addEventListener('change', () => { AppState.manualYCol = Number(dom.selYCol.value); rebuildSeriesList(); fitViewToData(); refreshAll(); });
       dom.btnShowAllSeries.addEventListener('click', () => { AppState.series.forEach(s => { s.visible = true; }); fitViewToData(); refreshAll(); });
       dom.btnHideAllSeries.addEventListener('click', () => { AppState.series.forEach(s => { s.visible = false; }); refreshAll(); });
+      if (dom.btnRestoreAllArchived) {
+        dom.btnRestoreAllArchived.addEventListener('click', e => {
+          e.preventDefault(); e.stopPropagation();
+          if (!Array.isArray(AppState.archivedSeries) || AppState.archivedSeries.length === 0) return;
+          const cnt = AppState.archivedSeries.length;
+          while (AppState.archivedSeries.length > 0) {
+            const s = AppState.archivedSeries.shift();
+            s.visible = true;
+            AppState.series.push(s);
+          }
+          setStatus(`已一键恢复全部 ${cnt} 条已折叠曲线。`);
+          refreshAll();
+        });
+      }
+      if (dom.btnClearMergeSegs) {
+        dom.btnClearMergeSegs.addEventListener('click', () => {
+          AppState.mergeSegments = []; AppState.mergeActiveUid = null;
+          renderMergePanel(); renderPlot();
+          setStatus('已清空衔接合并片段列表。');
+        });
+      }
+      if (dom.btnResetMergeSegOffset) {
+        dom.btnResetMergeSegOffset.addEventListener('click', () => {
+          const seg = AppState.mergeSegments.find(g => g.uid === AppState.mergeActiveUid);
+          if (!seg) return;
+          seg.dx = 0; seg.dy = 0;
+          renderMergePanel(); renderPlot();
+          setStatus(`已重置「${seg.seriesName}」片段偏移。`);
+        });
+      }
+      if (dom.mergeYModeBtns) {
+        dom.mergeYModeBtns.forEach(btn => btn.addEventListener('click', () => {
+          const seg = AppState.mergeSegments.find(g => g.uid === AppState.mergeActiveUid);
+          if (!seg) return;
+          seg.yMode = btn.dataset.mergeYmode;
+          renderMergePanel(); renderPlot();
+        }));
+      }
+      if (dom.numMergeSegDy) {
+        dom.numMergeSegDy.addEventListener('change', () => {
+          const seg = AppState.mergeSegments.find(g => g.uid === AppState.mergeActiveUid);
+          if (!seg) return;
+          seg.dy = Number(dom.numMergeSegDy.value) || 0;
+          renderMergePanel(); renderPlot();
+        });
+      }
+      if (dom.chkMergeAllowX) {
+        dom.chkMergeAllowX.addEventListener('change', () => {
+          AppState.mergeAllowX = dom.chkMergeAllowX.checked;
+          renderMergePanel();
+        });
+      }
+      if (dom.numMergeSegDx) {
+        dom.numMergeSegDx.addEventListener('change', () => {
+          const seg = AppState.mergeSegments.find(g => g.uid === AppState.mergeActiveUid);
+          if (!seg) return;
+          seg.dx = Number(dom.numMergeSegDx.value) || 0;
+          renderMergePanel(); renderPlot();
+        });
+      }
+      if (dom.mergeSmoothBtns) {
+        dom.mergeSmoothBtns.forEach(btn => btn.addEventListener('click', () => {
+          AppState.mergeSmoothMode = btn.dataset.mergeSmooth;
+          renderMergePanel(); renderPlot();
+        }));
+      }
+      if (dom.rngMergeBlendW) {
+        dom.rngMergeBlendW.addEventListener('input', () => {
+          AppState.mergeBlendWidth = Number(dom.rngMergeBlendW.value) || 0.03;
+          if (dom.lblMergeBlendW) dom.lblMergeBlendW.textContent = AppState.mergeBlendWidth.toFixed(3);
+          renderPlot();
+        });
+      }
+      if (dom.chkMergeIsolate) {
+        dom.chkMergeIsolate.addEventListener('change', () => {
+          AppState.mergeIsolateView = dom.chkMergeIsolate.checked;
+          renderPlot();
+        });
+      }
+      if (dom.selMergeTargetDs) {
+        dom.selMergeTargetDs.addEventListener('change', () => {
+          AppState.mergeTargetDsId = dom.selMergeTargetDs.value;
+        });
+      }
+      if (dom.selMergeOtherAct) {
+        dom.selMergeOtherAct.addEventListener('change', () => {
+          AppState.mergeOtherAction = dom.selMergeOtherAct.value;
+        });
+      }
+      if (dom.btnConfirmMerge) {
+        dom.btnConfirmMerge.addEventListener('click', () => {
+          if (AppState.mergeSegments.length < 2) return;
+          const merged = computeMergedCurve(AppState.mergeSegments, AppState.mergeSmoothMode, AppState.mergeBlendWidth);
+          if (!merged || merged.x.length < 2) { alert('合成曲线点数不足，请检查所选片段。'); return; }
+          const targetDsId = (dom.selMergeTargetDs && dom.selMergeTargetDs.value) ? dom.selMergeTargetDs.value : AppState.activeDatasetId;
+          if (targetDsId && targetDsId !== AppState.activeDatasetId) switchDataset(targetDsId);
+          const customName = dom.txtMergeOutName ? dom.txtMergeOutName.value.trim() : '';
+          const outName = customName || `衔接合并_${AppState.mergeOutCounter++}`;
+          const otherAct = dom.selMergeOtherAct ? dom.selMergeOtherAct.value : AppState.mergeOtherAction;
+          const needRows = merged.x.length;
+          while (AppState.rawRows.length < needRows) {
+            AppState.rawRows.push(new Array(Math.max(2, AppState.colNames.length)).fill(''));
+          }
+          const newSeries = {
+            id: `s_merge_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            name: outName,
+            xCol: -1, yCol: -1,
+            color: PALETTE[AppState.series.length % PALETTE.length],
+            visible: true,
+            isSimulated: false,
+            origX: Float64Array.from(merged.x),
+            origY: Float64Array.from(merged.y),
+            curX: Float64Array.from(merged.x),
+            curY: Float64Array.from(merged.y)
+          };
+          if (otherAct === 'hide') {
+            AppState.series.forEach(ser => { ser.visible = false; });
+          } else if (otherAct === 'archive') {
+            if (!Array.isArray(AppState.archivedSeries)) AppState.archivedSeries = [];
+            while (AppState.series.length > 0) {
+              AppState.archivedSeries.push(AppState.series.shift());
+            }
+          }
+          AppState.series.push(newSeries);
+          AppState.activeSeriesIdx = AppState.series.length - 1;
+          AppState.selectedSeriesIds = new Set([newSeries.id]);
+          AppState.lastSeriesAnchorIdx = AppState.activeSeriesIdx;
+          const segCnt = AppState.mergeSegments.length;
+          AppState.mergeSegments = [];
+          AppState.mergeActiveUid = null;
+          AppState.mergeIsolateView = false;
+          if (dom.txtMergeOutName) dom.txtMergeOutName.value = '';
+          renderDatasetTabs();
+          renderMergePanel();
+          fitViewToData();
+          refreshAll();
+          const actTxt = otherAct === 'archive' ? '，其余原曲线已折叠至左侧底部（随时可恢复）' : (otherAct === 'hide' ? '，其余原曲线已隐藏' : '');
+          setStatus(`已完成 ${segCnt} 段衔接合并 → 新曲线「${outName}」（${merged.x.length} 点）${actTxt}。`);
+        });
+      }
 
       // 3 大模式切换
       dom.tabEditGroup.addEventListener('click', () => setWorkGroup('edit'));
