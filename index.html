@@ -455,7 +455,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.8.0</span>
+        <span class="ver">v6.9.0</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -468,6 +468,7 @@
       <div class="toolbar-group">
         <input type="file" id="fileInput" accept=".csv,.txt,.tsv,.dat" hidden />
         <input type="file" id="projectFileInput" accept=".wkdp,.json" hidden />
+        <input type="file" id="importDsFileInput" accept=".wkdp,.json" hidden />
         <input type="file" id="sigmaJsonInput" accept=".json" hidden />
 
         <div class="dropdown" id="ddImport">
@@ -477,6 +478,7 @@
             <button class="dropdown-item" id="miOpenPaste">粘贴数据 (Excel / Origin)</button>
             <div class="dropdown-sep"></div>
             <button class="dropdown-item" id="miOpenProject">打开工程文件 (.wkdp)</button>
+            <button class="dropdown-item" id="miImportDsFromProject">从 .wkdp 导入指定子项目...</button>
             <div class="dropdown-sep"></div>
             <button class="dropdown-item" id="miLoadDemo">加载内置多组示例曲线</button>
           </div>
@@ -1501,6 +1503,30 @@
     <button class="dropdown-item" id="ctxDsDelete" style="color:var(--danger);">删除该子项目</button>
   </div>
 
+  <!-- 从 .wkdp 导入指定子项目弹窗 -->
+  <div class="modal-overlay" id="importDsModal">
+    <div class="modal-box" style="max-width:460px;">
+      <div class="modal-header">
+        <span id="importDsModalTitle">从 .wkdp 工程导入子项目</span>
+        <button class="btn btn-sm" id="btnCloseImportDsModal">关闭</button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:8px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#475569;">
+          <span id="importDsSourceHint">请勾选要导入到当前工程的子项目（不会覆盖当前数据）：</span>
+          <span style="display:flex;gap:4px;">
+            <button type="button" class="btn btn-xs" id="btnImportDsAll">全选</button>
+            <button type="button" class="btn btn-xs" id="btnImportDsNone">全不选</button>
+          </span>
+        </div>
+        <div id="importDsCheckList" style="max-height:260px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;border:1px solid var(--border);border-radius:6px;padding:8px;background:#f8fafc;"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" id="btnCancelImportDs">取消</button>
+        <button class="btn btn-primary" id="btnConfirmImportDs">导入所选子项目</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 粘贴数据弹窗 -->
   <div class="modal-backdrop" id="pasteModal">
     <div class="modal-card">
@@ -1751,6 +1777,7 @@
     const CLOUD_GIST_FILENAME = 'wk-dataproc-cloud-sync.json';
     const AUTODRAFT_STORAGE_KEY = 'WK_DataProc_AutoDraft_v1';
     const AUTOSAVE_PREF_KEY = 'WK_DataProc_AutoSaveMin_v1';
+    const CROSS_TAB_DS_CLIP_KEY = 'WK_DataProc_CrossTabDataset_v1';
     const PALETTE = [
       '#2563eb', '#dc2626', '#059669', '#9333ea',
       '#d97706', '#0891b2', '#be185d', '#4f46e5',
@@ -1941,6 +1968,7 @@
       activeDatasetId: null,
       datasetUidCounter: 1,
       copiedDataset: null,      // 已复制的子项目深拷贝快照 { name, state }
+      pendingImportDatasets: [], // 待从外部 .wkdp 勾选导入的子项目列表
       ctxTargetDatasetId: null,
       draggingDatasetId: null,
       selectedTableRow: -1,     // 点击表格行时在画布高亮定位
@@ -2089,13 +2117,94 @@
       if (has) dom.btnPasteDataset.title = `粘贴「${AppState.copiedDataset.name}」为新副本`;
     }
 
+    function serializeSingleDatasetState(st) {
+      const serList = list => (list || []).map(s => ({
+        id: s.id, name: s.name, xCol: s.xCol, yCol: s.yCol, color: s.color, visible: s.visible, isSimulated: Boolean(s.isSimulated), simBaseId: s.simBaseId || '',
+        origX: Array.from(s.origX || []), origY: Array.from(s.origY || []),
+        curX: Array.from(s.curX || []), curY: Array.from(s.curY || [])
+      }));
+      return {
+        fileName: st.fileName || '',
+        headerRows: st.headerRows || [],
+        colNames: st.colNames || [],
+        colGroups: st.colGroups || [],
+        colFormats: st.colFormats || [],
+        rawRows: st.rawRows || [],
+        numericCols: (st.numericCols || []).map(col => Array.from(col)),
+        layoutMode: st.layoutMode || 'xyxy',
+        series: serList(st.series),
+        archivedSeries: serList(st.archivedSeries),
+        activeSeriesIdx: st.activeSeriesIdx || 0,
+        manualXCol: st.manualXCol ?? 0,
+        manualYCol: st.manualYCol ?? 1,
+        peakStats: st.peakStats || [],
+        peakGroupCounter: st.peakGroupCounter || 1,
+        sigmaPoints: st.sigmaPoints || [],
+        view: st.view || { xMin: 0, xMax: 1, yMin: 0, yMax: 1 }
+      };
+    }
+
+    function deserializeSingleDatasetState(st) {
+      const d = st || {};
+      const mapSer = list => (list || []).map((s, idx) => ({
+        ...s,
+        id: `s_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+        origX: Float64Array.from(s.origX || []),
+        origY: Float64Array.from(s.origY || []),
+        curX: Float64Array.from(s.curX || []),
+        curY: Float64Array.from(s.curY || [])
+      }));
+      return {
+        fileName: d.fileName || '',
+        headerRows: Array.isArray(d.headerRows) ? d.headerRows.map(r => Array.isArray(r) ? [...r] : r) : [],
+        colNames: Array.isArray(d.colNames) ? [...d.colNames] : [],
+        colGroups: Array.isArray(d.colGroups) ? [...d.colGroups] : [],
+        colFormats: Array.isArray(d.colFormats) ? d.colFormats.map(f => f ? { ...f } : f) : [],
+        rawRows: Array.isArray(d.rawRows) ? d.rawRows.map(r => Array.isArray(r) ? [...r] : r) : [],
+        numericCols: (d.numericCols || []).map(arr => Float64Array.from(arr)),
+        layoutMode: d.layoutMode || 'xyxy',
+        series: mapSer(d.series),
+        archivedSeries: mapSer(d.archivedSeries),
+        activeSeriesIdx: d.activeSeriesIdx || 0,
+        manualXCol: d.manualXCol ?? 0,
+        manualYCol: d.manualYCol ?? 1,
+        peakStats: Array.isArray(d.peakStats) ? d.peakStats.map(p => ({ ...p, uid: AppState.peakUidCounter++ })) : [],
+        peakGroupCounter: d.peakGroupCounter || 1,
+        sigmaPoints: Array.isArray(d.sigmaPoints) ? d.sigmaPoints.map(p => ({ ...p, uid: AppState.sigmaUidCounter++ })) : [],
+        view: d.view ? { ...d.view } : { xMin: 0, xMax: 1, yMin: 0, yMax: 1 },
+        history: [], redoStack: [], peakSelection: null, peakSelections: [], moveSelection: null, editingStatUid: null
+      };
+    }
+
+    function syncCopiedDatasetFromStorage() {
+      try {
+        const raw = localStorage.getItem(CROSS_TAB_DS_CLIP_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.name && parsed.state) {
+          AppState.copiedDataset = { name: parsed.name, state: deserializeSingleDatasetState(parsed.state), fromCrossTab: true };
+          updatePasteDatasetBtn();
+        }
+      } catch { /* ignore storage parse error */ }
+    }
+
     function copyDatasetToClipboard(id) {
       saveCurrentDatasetState();
       const src = AppState.datasets.find(d => d.id === id);
       if (!src) return;
       AppState.copiedDataset = { name: src.name, state: cloneDatasetState(src.state) };
+      let crossSaved = false;
+      try {
+        const payload = JSON.stringify({ name: src.name, state: serializeSingleDatasetState(src.state), copiedAt: Date.now() });
+        if (payload.length <= 4200000) {
+          localStorage.setItem(CROSS_TAB_DS_CLIP_KEY, payload);
+          crossSaved = true;
+        }
+      } catch { /* quota exceeded: still works within current tab */ }
       updatePasteDatasetBtn();
-      setStatus(`已复制子项目「${src.name}」：右键任意标签或点「粘贴副本」即可生成一模一样的独立副本。`);
+      setStatus(crossSaved
+        ? `已复制子项目「${src.name}」：可在本工程或其他打开的 WK-DataProc 窗口直接点击「粘贴副本」。`
+        : `已复制子项目「${src.name}」（体量较大仅限本窗口粘贴；跨工程请用「导入数据 → 从 .wkdp 导入指定子项目」）。`);
     }
 
     function pasteDatasetAfter(afterId = null) {
@@ -2175,6 +2284,7 @@
 
     function openDatasetContextMenu(dsId, clientX, clientY) {
       closeAllPopups();
+      syncCopiedDatasetFromStorage();
       AppState.ctxTargetDatasetId = dsId;
       const menu = dom.dsCtxMenu;
       if (!menu) return;
@@ -2948,9 +3058,10 @@
       const origArr = axis === 'x' ? s.origX : s.origY;
       if (row < 0 || row >= origArr.length) return '';
       const colIdx = axis === 'x' ? s.xCol : s.yCol;
-      if (!s.isSimulated && row < AppState.rawRows.length) {
-        return colIdx >= 0 ? (AppState.rawRows[row][colIdx] ?? '') : String(row);
+      if (!s.isSimulated && colIdx >= 0 && row < AppState.rawRows.length) {
+        return AppState.rawRows[row][colIdx] ?? '';
       }
+      if (!s.isSimulated && axis === 'x' && colIdx < 0 && s.yCol >= 0) return String(row);
       const sampleStr = (colIdx >= 0 && AppState.rawRows.length > 0) ? (AppState.rawRows[0][colIdx] ?? '') : '';
       return formatLikeOriginal(origArr[row], sampleStr, colIdx >= 0 ? AppState.colFormats[colIdx] : null);
     }
@@ -2959,9 +3070,12 @@
       if (row < 0 || row >= curArr.length) return '';
       const colIdx = axis === 'x' ? s.xCol : s.yCol;
       const sameLen = s.curX.length === s.origX.length;
-      if (!s.isSimulated) {
-        const origStr = (row < AppState.rawRows.length && colIdx >= 0) ? (AppState.rawRows[row][colIdx] ?? '') : (row < origArr.length ? String(row) : '');
+      if (!s.isSimulated && colIdx >= 0) {
+        const origStr = (row < AppState.rawRows.length) ? (AppState.rawRows[row][colIdx] ?? '') : '';
         if (sameLen && row < origArr.length && !isValModified(origArr[row], curArr[row])) return origStr;
+      }
+      if (!s.isSimulated && axis === 'x' && colIdx < 0 && s.yCol >= 0 && sameLen && row < origArr.length && !isValModified(origArr[row], curArr[row])) {
+        return String(row);
       }
       let sampleStr = (row < AppState.rawRows.length && colIdx >= 0) ? (AppState.rawRows[row][colIdx] ?? '') : '';
       if (!sampleStr && colIdx >= 0 && AppState.rawRows.length > 0) sampleStr = AppState.rawRows[0][colIdx] ?? '';
@@ -7868,6 +7982,9 @@
     const dom = {
       fileInput: document.getElementById('fileInput'),
       projectFileInput: document.getElementById('projectFileInput'),
+      importDsFileInput: document.getElementById('importDsFileInput'),
+      miImportDsFromProject: document.getElementById('miImportDsFromProject'),
+      importDsModal: document.getElementById('importDsModal'), importDsModalTitle: document.getElementById('importDsModalTitle'), importDsSourceHint: document.getElementById('importDsSourceHint'), importDsCheckList: document.getElementById('importDsCheckList'), btnCloseImportDsModal: document.getElementById('btnCloseImportDsModal'), btnImportDsAll: document.getElementById('btnImportDsAll'), btnImportDsNone: document.getElementById('btnImportDsNone'), btnCancelImportDs: document.getElementById('btnCancelImportDs'), btnConfirmImportDs: document.getElementById('btnConfirmImportDs'),
       sigmaJsonInput: document.getElementById('sigmaJsonInput'),
       ddImport: document.getElementById('ddImport'), ddSave: document.getElementById('ddSave'), btnSaveMenu: document.getElementById('btnSaveMenu'),
       ddExport: document.getElementById('ddExport'), btnExportMenu: document.getElementById('btnExportMenu'),
@@ -8145,14 +8262,76 @@
         const badgeText = addedPts > 0 ? `改${modCnt}/+${addedPts}点` : `改${modCnt}`;
         const div = document.createElement('div'); div.className = 'series-item' + (isAct ? ' active' : '');
         const resimBtnHtml = s.isSimulated ? `<button class="btn btn-xs" data-resim-one="${idx}" title="原地重算此条平行曲线并自动更新关联表" style="padding:1px 5px;font-size:10px;">重算</button>` : '';
-        div.innerHTML = `<input type="checkbox" ${s.visible ? 'checked' : ''} title="显隐" /><span class="series-swatch" style="background:${s.color};"></span><span class="series-name" title="${s.name}（单击单选，Ctrl+单击多选，Shift+单击连选）">${s.name}</span>${modCnt > 0 ? `<span class="series-badge">${badgeText}</span>` : ''}${resimBtnHtml}`;
+        const renameBtnHtml = s.isSimulated ? `<button class="btn btn-xs" data-rename-one="${idx}" title="改名并转为独立真实测试曲线（数据表切为 原X/原Y，可再执行平行仿真）" style="padding:1px 5px;font-size:10px;">改名</button>` : '';
+        div.innerHTML = `<input type="checkbox" ${s.visible ? 'checked' : ''} title="显隐" /><span class="series-swatch" style="background:${s.color};"></span><span class="series-name" title="${escapeHtml(s.name)}（单击单选，双击改名${s.isSimulated ? '/转正为真实曲线' : ''}，Ctrl多选，Shift连选）">${escapeHtml(s.name)}</span>${modCnt > 0 ? `<span class="series-badge">${badgeText}</span>` : ''}${renameBtnHtml}${resimBtnHtml}`;
         div.querySelector('input').addEventListener('click', e => { e.stopPropagation(); s.visible = e.target.checked; renderPlot(); });
         const rb = div.querySelector('[data-resim-one]');
         if (rb) rb.addEventListener('click', e => { e.stopPropagation(); if (window.resimulateSingleSeries) window.resimulateSingleSeries(idx); });
-        div.addEventListener('click', e => handleSeriesSelectClick(idx, e));
+        const rnb = div.querySelector('[data-rename-one]');
+        if (rnb) rnb.addEventListener('click', e => { e.stopPropagation(); startInlineRenameSeries(idx, div); });
+        const nameEl = div.querySelector('.series-name');
+        if (nameEl) nameEl.addEventListener('dblclick', e => { e.stopPropagation(); startInlineRenameSeries(idx, div); });
+        div.addEventListener('click', e => { if (e.target.closest('.ds-tab-edit')) return; handleSeriesSelectClick(idx, e); });
         dom.seriesList.appendChild(div);
       });
       renderArchivedSeriesList();
+    }
+
+    function renameSeriesItem(idx, newName) {
+      const s = AppState.series[idx];
+      const clean = String(newName || '').trim();
+      if (!s || !clean || clean === s.name) return false;
+      const wasSim = Boolean(s.isSimulated);
+      const stillSimPattern = /\[(?:平行|模拟|仿真)_\d+\]/.test(clean);
+      const promoted = wasSim && !stillSimPattern;
+      s.name = clean;
+      if (promoted) {
+        s.isSimulated = false;
+        s.simBaseId = '';
+        s.xCol = -1;
+        s.yCol = -1;
+        s.origX = Float64Array.from(s.curX);
+        s.origY = Float64Array.from(s.curY);
+      }
+      for (const p of (AppState.sigmaPoints || [])) {
+        if (p.seriesIdx === idx) p.seriesName = clean;
+      }
+      if (window.renderSimSourceList) window.renderSimSourceList();
+      refreshAll();
+      setStatus(promoted
+        ? `已将平行曲线改名为「${clean}」并转为独立真实曲线（数据表已切为 原X/原Y 结构，可对其再次执行误差仿真）。`
+        : `已将曲线重命名为「${clean}」（数据表与图例已同步更新）。`);
+      return true;
+    }
+
+    function startInlineRenameSeries(idx, rowEl) {
+      const s = AppState.series[idx];
+      if (!s || !rowEl) return;
+      const nameSpan = rowEl.querySelector('.series-name');
+      if (!nameSpan) return;
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.className = 'ds-tab-edit';
+      inp.style.cssText = 'flex:1;min-width:60px;width:auto;';
+      inp.value = s.isSimulated ? s.name.replace(/\[(?:平行|模拟|仿真)_\d+\]$/, '').trim() || s.name : s.name;
+      nameSpan.replaceWith(inp);
+      inp.focus();
+      inp.select();
+      let done = false;
+      const finish = (save) => {
+        if (done) return;
+        done = true;
+        const val = inp.value.trim();
+        if (save && val && val !== s.name) renameSeriesItem(idx, val);
+        else renderSeriesList();
+      };
+      inp.addEventListener('click', e => e.stopPropagation());
+      inp.addEventListener('mousedown', e => e.stopPropagation());
+      inp.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); finish(true); }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
+      });
+      inp.addEventListener('blur', () => finish(true));
     }
 
     function renderArchivedSeriesList() {
@@ -9112,6 +9291,73 @@
         });
         dom.projectFileInput.value = '';
       });
+      // 跨 .wkdp 导入指定子项目 + 跨窗口共享剪贴板实时监听 (v6.9.0)
+      if (dom.miImportDsFromProject) {
+        dom.miImportDsFromProject.addEventListener('click', () => { closeAllPopups(); if (dom.importDsFileInput) dom.importDsFileInput.click(); });
+      }
+      if (dom.importDsFileInput) {
+        dom.importDsFileInput.addEventListener('change', e => {
+          const file = e.target.files[0]; if (!file) return;
+          readFileSmartText(file, text => {
+            try {
+              const proj = JSON.parse(text);
+              if (!proj || proj.format !== 'WK-DataProc-Project' || !Array.isArray(proj.datasets) || proj.datasets.length === 0) {
+                alert('文件无效：请选择包含子项目的 .wkdp 工程文件。'); return;
+              }
+              AppState.pendingImportDatasets = proj.datasets;
+              if (dom.importDsModalTitle) dom.importDsModalTitle.textContent = `从「${file.name}」导入子项目`;
+              if (dom.importDsCheckList) {
+                dom.importDsCheckList.innerHTML = proj.datasets.map((ds, i) => {
+                  const sCnt = (ds.state && Array.isArray(ds.state.series)) ? ds.state.series.length : 0;
+                  return `<label style="display:flex;align-items:center;justify-content:space-between;padding:5px 8px;background:#fff;border:1px solid var(--border);border-radius:5px;cursor:pointer;font-size:12px;">
+                    <span style="display:flex;align-items:center;gap:6px;"><input type="checkbox" class="chk-imp-ds" data-imp-idx="${i}" checked /><strong>${escapeHtml(ds.name || `数据集${i + 1}`)}</strong></span>
+                    <span style="font-size:11px;color:#64748b;">${sCnt} 条曲线</span>
+                  </label>`;
+                }).join('');
+              }
+              if (dom.importDsModal) dom.importDsModal.classList.add('open');
+            } catch (err) { alert('解析 .wkdp 文件失败：' + err.message); }
+          });
+          dom.importDsFileInput.value = '';
+        });
+      }
+      const closeImportDsModal = () => { if (dom.importDsModal) dom.importDsModal.classList.remove('open'); AppState.pendingImportDatasets = []; };
+      if (dom.btnCloseImportDsModal) dom.btnCloseImportDsModal.addEventListener('click', closeImportDsModal);
+      if (dom.btnCancelImportDs) dom.btnCancelImportDs.addEventListener('click', closeImportDsModal);
+      if (dom.btnImportDsAll) dom.btnImportDsAll.addEventListener('click', () => { if (dom.importDsCheckList) dom.importDsCheckList.querySelectorAll('.chk-imp-ds').forEach(c => { c.checked = true; }); });
+      if (dom.btnImportDsNone) dom.btnImportDsNone.addEventListener('click', () => { if (dom.importDsCheckList) dom.importDsCheckList.querySelectorAll('.chk-imp-ds').forEach(c => { c.checked = false; }); });
+      if (dom.btnConfirmImportDs) {
+        dom.btnConfirmImportDs.addEventListener('click', () => {
+          if (!dom.importDsCheckList) return;
+          const idxs = Array.from(dom.importDsCheckList.querySelectorAll('.chk-imp-ds:checked')).map(c => Number(c.dataset.impIdx));
+          if (idxs.length === 0) { alert('请至少勾选 1 个子项目。'); return; }
+          saveCurrentDatasetState();
+          const existNames = new Set(AppState.datasets.map(d => d.name));
+          let lastAdded = null;
+          for (const i of idxs) {
+            const rawDs = AppState.pendingImportDatasets[i];
+            if (!rawDs) continue;
+            let name = String(rawDs.name || `导入数据集${i + 1}`).trim();
+            if (existNames.has(name)) name = makeUniqueDatasetName(name);
+            existNames.add(name);
+            const newDs = { id: `ds_${AppState.datasetUidCounter++}`, name, state: deserializeSingleDatasetState(rawDs.state) };
+            newDs.state.fileName = name;
+            AppState.datasets.push(newDs);
+            lastAdded = newDs;
+          }
+          closeImportDsModal();
+          if (lastAdded) {
+            applyDatasetState(lastAdded);
+            renderDatasetTabs();
+            refreshAll();
+            setStatus(`已成功从外部 .wkdp 导入 ${idxs.length} 个子项目，当前已切换至「${lastAdded.name}」。`);
+          }
+        });
+      }
+      window.addEventListener('storage', e => {
+        if (e.key === CROSS_TAB_DS_CLIP_KEY) syncCopiedDatasetFromStorage();
+      });
+      syncCopiedDatasetFromStorage();
 
       dom.dropZone.addEventListener('dragover', e => { e.preventDefault(); dom.dropOverlay.classList.add('visible'); });
       dom.dropZone.addEventListener('dragleave', e => { if (!dom.dropZone.contains(e.relatedTarget)) dom.dropOverlay.classList.remove('visible'); });
