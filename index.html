@@ -459,7 +459,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.11.0</span>
+        <span class="ver">v6.11.1</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -1137,7 +1137,7 @@
               <input type="number" id="numSimEpHalfWidth" min="0.002" max="0.5" step="0.005" value="0.02" style="width:74px;padding:2px 5px;font-size:11.5px;border:1px solid var(--border-strong);border-radius:4px;text-align:right;" />
             </div>
             <div id="simAutoTargetChips" style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:5px;"></div>
-            <div id="simZoneList" style="max-height:84px;overflow-y:auto;display:flex;flex-direction:column;gap:3px;"></div>
+            <div id="simZoneList" style="max-height:150px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;"></div>
           </div>
           <div class="field-row" style="margin-top:8px;gap:4px;">
             <button class="btn btn-sm btn-stat" id="btnRunSim" style="flex:1;justify-content:center;" title="为勾选的基准曲线追加生成新的[平行]曲线">新增生成</button>
@@ -1828,7 +1828,7 @@
       'brushMode', 'brushScaleScope', 'brushRadiusPct', 'brushKernel', 'globalBrushScope', 'globalBrushSteep', 'globalBrushOuter', 'globalBrushDensify',
       'blMode', 'blRegionSub', 'blScope', 'blModel', 'blStrength', 'blProtect', 'blFeather', 'blRegionRipple', 'blRegionFeather', 'blRegionDensify',
       'statAllVisible', 'showPeakMarkers',
-      'simCount', 'simPeakRsd', 'simShiftX', 'simFwhmSpread', 'simSkewSpread', 'simBaseNoise', 'simBaseUnit', 'simBaseWave', 'simAutoEpHalfWidth', 'simAutoTargetLabels',
+      'simCount', 'simPeakRsd', 'simShiftX', 'simFwhmSpread', 'simSkewSpread', 'simBaseNoise', 'simBaseUnit', 'simBaseWave', 'simAutoEpHalfWidth', 'simAutoTargetLabels', 'simZoneOverrides',
       'sigmaPickMode', 'sigmaUnit', 'sigmaTargetEps', 'lodFactor', 'lodConcUnit', 'lodAnalyte', 'lodPiecewise', 'lodDragMode', 'lodTargetGrade',
       'errBarScale', 'errBarYUnit',
       'showOrig', 'showPoints', 'highlightMod', 'zoomXOnly', 'hideAnnotations', 'compareFadeOpacity',
@@ -1904,7 +1904,7 @@
       blMode: 'whole', blRegionSub: 'auto', blScope: 'active', blTargetY: NaN, blModel: 'smooth', blStrength: 85,
       blProtect: 'shift', blFeather: 10, blRegionRipple: 0.30, blRegionFeather: 5, blRegionDensify: 1, blZones: [], blZoneUidCounter: 1, blPickingY: false,
       // 误差仿真测试参数 (v4.5 / v5.1 支持多曲线选择)
-      simCount: 3, simPeakRsd: 2.0, simShiftX: 0, simFwhmSpread: 8, simSkewSpread: 15, simBaseNoise: 0.8, simBaseUnit: 'pct', simBaseWave: 45, simAutoEpHalfWidth: 0.02, simAutoTargetLabels: [], simZones: [], simZoneUidCounter: 1, simSelectedIds: new Set(),
+      simCount: 3, simPeakRsd: 2.0, simShiftX: 0, simFwhmSpread: 8, simSkewSpread: 15, simBaseNoise: 0.8, simBaseUnit: 'pct', simBaseWave: 45, simAutoEpHalfWidth: 0.02, simAutoTargetLabels: [], simZoneOverrides: {}, hoverSimZoneUid: null, simZones: [], simZoneUidCounter: 1, simSelectedIds: new Set(),
       // 误差棒计算状态 (v5.1)
       errBarRows: [],           // Array<{ uid, label, values: number[], source }>
       errBarUidCounter: 1,
@@ -6584,14 +6584,26 @@
       }
       // 工作区框（微扰区/保护区/选区）属于操作必需辅助，不受「隐藏标注」影响，仅在叠层对比视角下隐藏
       if (!isOrigCompare && AppState.mode === 'stat_sim') {
+        const activeEditUid = (AppState.dragState && AppState.dragState.type === 'sim_zone_edit') ? AppState.dragState.uid : AppState.hoverSimZoneUid;
         AppState.simZones.forEach((z, zi) => {
           const pxL = dataToPx(z.xMin, 0, pr).x, pxR = dataToPx(z.xMax, 0, pr).x;
           const l = Math.min(pxL, pxR), w = Math.max(2, Math.abs(pxR - pxL));
           const strokeCol = z.autoTarget ? (z.color || '#0d9488') : '#0d9488';
+          const isHot = activeEditUid === z.uid;
           ctx.save();
-          ctx.fillStyle = z.autoTarget ? 'rgba(13,148,136,0.18)' : 'rgba(13,148,136,0.16)';
+          ctx.fillStyle = isHot ? 'rgba(13,148,136,0.26)' : (z.autoTarget ? 'rgba(13,148,136,0.18)' : 'rgba(13,148,136,0.16)');
           ctx.fillRect(l, pr.y, w, pr.ph);
-          ctx.strokeStyle = strokeCol; ctx.lineWidth = 1.4; ctx.setLineDash([4, 3]); ctx.strokeRect(l, pr.y, w, pr.ph); ctx.setLineDash([]);
+          ctx.strokeStyle = strokeCol; ctx.lineWidth = isHot ? 2.2 : 1.4;
+          if (!isHot) ctx.setLineDash([4, 3]);
+          ctx.strokeRect(l, pr.y, w, pr.ph);
+          ctx.setLineDash([]);
+          // 悬停或推拉时在左右边界中点绘制拉手，直观提示可推拉
+          if (isHot) {
+            const cy = pr.y + pr.ph * 0.5;
+            ctx.fillStyle = strokeCol;
+            ctx.fillRect(l - 2.5, cy - 11, 5, 22);
+            ctx.fillRect(l + w - 2.5, cy - 11, 5, 22);
+          }
           ctx.font = '600 10.5px "Microsoft YaHei", sans-serif'; ctx.fillStyle = strokeCol; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
           ctx.fillText(z.label ? z.label : `微扰区${zi + 1}`, l + w / 2, pr.y + 4 + (zi % 2) * 13);
           ctx.restore();
@@ -7446,6 +7458,20 @@
         }
 
         if (AppState.mode === 'stat_sim') {
+          const hitZ = hitTestSimZone(pos.x, pr);
+          if (hitZ) {
+            AppState.dragState = {
+              type: 'sim_zone_edit',
+              uid: hitZ.zone.uid,
+              part: hitZ.part,
+              origXMin: hitZ.zone.xMin,
+              origXMax: hitZ.zone.xMax,
+              startDataX: dPos.x
+            };
+            dom.canvas.style.cursor = hitZ.part === 'body' ? 'grabbing' : 'ew-resize';
+            renderPlot();
+            return;
+          }
           AppState.dragState = { type: 'sim_zone', xPxStart: pos.x, xPxEnd: pos.x, xDataStart: dPos.x }; return;
         }
         // 编辑模式
@@ -7731,6 +7757,11 @@
               else if (AppState.moveSelection && AppState.moveSelection.seriesId === s.id && AppState.mouseData.x >= AppState.moveSelection.xStart && AppState.mouseData.x <= AppState.moveSelection.xEnd) {
                 dom.canvas.style.cursor = 'ns-resize';
               } else dom.canvas.style.cursor = 'crosshair';
+            } else if (AppState.mode === 'stat_sim') {
+              const hitZ = hitTestSimZone(pos.x, pr);
+              const nextUid = hitZ ? hitZ.zone.uid : null;
+              if (AppState.hoverSimZoneUid !== nextUid) { AppState.hoverSimZoneUid = nextUid; renderPlot(); }
+              dom.canvas.style.cursor = hitZ ? (hitZ.part === 'body' ? 'grab' : 'ew-resize') : 'crosshair';
             }
             if (inPlot) scheduleCoordTooltip(pos);
             else hideCoordTooltip();
@@ -7833,6 +7864,25 @@
             }
           }
           ds.previews = previews;
+          renderPlot();
+        } else if (ds.type === 'sim_zone_edit') {
+          const z = (AppState.simZones || []).find(item => item.uid === ds.uid);
+          if (!z) return;
+          const curX = pxToData(pos.x, pos.y, pr).x;
+          const minGap = Math.max(1e-4, Math.abs(AppState.view.xMax - AppState.view.xMin) * 0.002);
+          if (ds.part === 'left') {
+            z.xMin = Math.min(ds.origXMax - minGap, curX);
+          } else if (ds.part === 'right') {
+            z.xMax = Math.max(ds.origXMin + minGap, curX);
+          } else {
+            const dx = curX - ds.startDataX;
+            z.xMin = ds.origXMin + dx;
+            z.xMax = ds.origXMax + dx;
+          }
+          const minInp = dom.simZoneList && dom.simZoneList.querySelector(`[data-simz-min="${z.uid}"]`);
+          const maxInp = dom.simZoneList && dom.simZoneList.querySelector(`[data-simz-max="${z.uid}"]`);
+          if (minInp) minInp.value = Number(z.xMin.toFixed(4));
+          if (maxInp) maxInp.value = Number(z.xMax.toFixed(4));
           renderPlot();
         } else if (ds.type === 'peak_select' || ds.type === 'peak_tilt_select' || ds.type === 'peak_sym_select' || ds.type === 'brush_scale_select' || ds.type === 'brush_fit_select' || ds.type === 'merge_select' || ds.type === 'move_select' || ds.type === 'bl_zone' || ds.type === 'sim_zone' || ds.type === 'stat_box' || ds.type === 'sigma_box') {
           ds.xPxEnd = Math.max(pr.x, Math.min(pr.x + pr.pw, pos.x)); renderPlot();
@@ -8189,6 +8239,19 @@
             AppState.blZones.push({ uid: AppState.blZoneUidCounter++, xMin: Math.min(ds.xDataStart, xEndData), xMax: Math.max(ds.xDataStart, xEndData) });
             renderBlZoneList();
             setStatus(`已添加保护区（共 ${AppState.blZones.length} 个），画布已实时更新调平预览。`);
+          }
+          renderPlot();
+        } else if (ds.type === 'sim_zone_edit') {
+          const z = (AppState.simZones || []).find(item => item.uid === ds.uid);
+          if (z) {
+            if (z.xMin > z.xMax) { const tmp = z.xMin; z.xMin = z.xMax; z.xMax = tmp; }
+            if (z.autoTarget && z.label) {
+              if (!AppState.simZoneOverrides || typeof AppState.simZoneOverrides !== 'object') AppState.simZoneOverrides = {};
+              AppState.simZoneOverrides[z.label] = { xMin: Number(z.xMin.toFixed(5)), xMax: Number(z.xMax.toFixed(5)) };
+              saveUserPreferences(true);
+            }
+            renderSimZoneList();
+            setStatus(`已调整「${z.label || '微扰区'}」范围：[${Number(z.xMin.toFixed(4))}, ${Number(z.xMax.toFixed(4))}] V。`);
           }
           renderPlot();
         } else if (ds.type === 'sim_zone') {
@@ -11086,6 +11149,27 @@
         });
       }
       const SIM_EP_PALETTE = ['#7c3aed', '#0369a1', '#047857', '#b45309', '#be123c', '#0d9488', '#4338ca'];
+      function hitTestSimZone(pxX, pr) {
+        const zones = Array.isArray(AppState.simZones) ? AppState.simZones : [];
+        const edgeTol = 6;
+        // 优先命中边缘拉手，再命中框内
+        for (let i = zones.length - 1; i >= 0; i--) {
+          const z = zones[i];
+          const pxL = dataToPx(z.xMin, 0, pr).x, pxR = dataToPx(z.xMax, 0, pr).x;
+          const l = Math.min(pxL, pxR), r = Math.max(pxL, pxR);
+          const distL = Math.abs(pxX - l), distR = Math.abs(pxX - r);
+          if (distL <= edgeTol || distR <= edgeTol) {
+            return { zone: z, part: distL <= distR ? 'left' : 'right' };
+          }
+        }
+        for (let i = zones.length - 1; i >= 0; i--) {
+          const z = zones[i];
+          const pxL = dataToPx(z.xMin, 0, pr).x, pxR = dataToPx(z.xMax, 0, pr).x;
+          const l = Math.min(pxL, pxR), r = Math.max(pxL, pxR);
+          if (pxX >= l && pxX <= r) return { zone: z, part: 'body' };
+        }
+        return null;
+      }
       function getSimCurveXBounds() {
         let minX = Infinity, maxX = -Infinity;
         for (const s of (AppState.series || [])) {
@@ -11165,8 +11249,12 @@
           }
         }
         const autoZones = [];
+        const overrides = (AppState.simZoneOverrides && typeof AppState.simZoneOverrides === 'object') ? AppState.simZoneOverrides : {};
         for (const p of picked) {
-          let xMin = p.xMin, xMax = p.xMax;
+          const ov = overrides[p.label];
+          let xMin = (ov && Number.isFinite(Number(ov.xMin))) ? Number(ov.xMin) : p.xMin;
+          let xMax = (ov && Number.isFinite(Number(ov.xMax))) ? Number(ov.xMax) : p.xMax;
+          if (xMin > xMax) { const tmp = xMin; xMin = xMax; xMax = tmp; }
           if (bounds) {
             xMin = Math.max(bounds.minX, xMin);
             xMax = Math.min(bounds.maxX, xMax);
@@ -11202,11 +11290,38 @@
         AppState.simZones.forEach((z, idx) => {
           const row = document.createElement('div');
           const title = z.label ? `${escapeHtml(z.label)}` : `微扰区${idx + 1}`;
-          row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;font-size:11px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:5px;padding:3px 6px;color:#115e59;';
-          row.innerHTML = `<span><strong>${title}</strong>: [${formatTick(z.xMin)}, ${formatTick(z.xMax)}]</span><button class="btn btn-xs btn-danger" data-del-simz="${z.uid}">删</button>`;
+          const col = z.autoTarget ? (z.color || '#0d9488') : '#0f766e';
+          row.style.cssText = 'display:flex;align-items:center;gap:4px;font-size:11px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:5px;padding:3px 5px;color:#115e59;';
+          row.innerHTML = `<span style="font-weight:700;color:${col};min-width:34px;max-width:48px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${title}（支持改数字或直接在图上推拉边界/整体拖动）">${title}</span>`
+            + `<input type="number" step="0.005" data-simz-min="${z.uid}" value="${Number(z.xMin.toFixed(4))}" style="width:54px;padding:1px 3px;font-size:11px;border:1px solid #cbd5e1;border-radius:3px;text-align:right;background:#fff;" title="左边界电位 (V)" />`
+            + `<span style="color:#64748b;">~</span>`
+            + `<input type="number" step="0.005" data-simz-max="${z.uid}" value="${Number(z.xMax.toFixed(4))}" style="width:54px;padding:1px 3px;font-size:11px;border:1px solid #cbd5e1;border-radius:3px;text-align:right;background:#fff;" title="右边界电位 (V)" />`
+            + `<button type="button" class="btn btn-xs btn-danger" data-del-simz="${z.uid}" style="margin-left:auto;padding:1px 5px;">删</button>`;
+          const inpMin = row.querySelector('[data-simz-min]');
+          const inpMax = row.querySelector('[data-simz-max]');
+          const commitRange = () => {
+            const vMin = Number(inpMin.value), vMax = Number(inpMax.value);
+            if (!Number.isFinite(vMin) || !Number.isFinite(vMax)) return;
+            z.xMin = Math.min(vMin, vMax);
+            z.xMax = Math.max(vMin, vMax);
+            if (z.xMax - z.xMin < 1e-4) z.xMax = z.xMin + 0.002;
+            inpMin.value = Number(z.xMin.toFixed(4));
+            inpMax.value = Number(z.xMax.toFixed(4));
+            if (z.autoTarget && z.label) {
+              if (!AppState.simZoneOverrides || typeof AppState.simZoneOverrides !== 'object') AppState.simZoneOverrides = {};
+              AppState.simZoneOverrides[z.label] = { xMin: z.xMin, xMax: z.xMax };
+              saveUserPreferences(true);
+            }
+            renderPlot();
+          };
+          inpMin.addEventListener('change', commitRange);
+          inpMax.addEventListener('change', commitRange);
+          row.addEventListener('mouseenter', () => { AppState.hoverSimZoneUid = z.uid; renderPlot(); });
+          row.addEventListener('mouseleave', () => { if (AppState.hoverSimZoneUid === z.uid) { AppState.hoverSimZoneUid = null; renderPlot(); } });
           row.querySelector('[data-del-simz]').addEventListener('click', () => {
             if (z.autoTarget && z.label) {
               AppState.simAutoTargetLabels = (AppState.simAutoTargetLabels || []).filter(l => l !== z.label);
+              if (AppState.simZoneOverrides) delete AppState.simZoneOverrides[z.label];
               renderSimAutoTargetChips();
               saveUserPreferences(true);
             }
@@ -11423,7 +11538,7 @@
           else if (AppState.simBaseUnit === 'nA' && AppState.simBaseNoise < 1) { AppState.simBaseNoise = 5; dom.numSimBaseNoise.value = '5'; }
         });
       }
-      dom.btnSimClearZones.addEventListener('click', () => { AppState.simAutoTargetLabels = []; AppState.simZones = []; renderSimAutoTargetChips(); renderSimZoneList(); renderPlot(); saveUserPreferences(true); });
+      dom.btnSimClearZones.addEventListener('click', () => { AppState.simAutoTargetLabels = []; AppState.simZoneOverrides = {}; AppState.simZones = []; renderSimAutoTargetChips(); renderSimZoneList(); renderPlot(); saveUserPreferences(true); });
       if (dom.btnSimAutoAllEps) {
         dom.btnSimAutoAllEps.addEventListener('click', () => {
           const eps = Array.isArray(AppState.sigmaTargetEps) ? AppState.sigmaTargetEps : [];
@@ -11437,6 +11552,7 @@
           const v = Number(dom.numSimEpHalfWidth.value);
           AppState.simAutoEpHalfWidth = Number.isFinite(v) ? Math.max(0.002, Math.min(0.5, v)) : 0.02;
           dom.numSimEpHalfWidth.value = String(AppState.simAutoEpHalfWidth);
+          AppState.simZoneOverrides = {};
           if ((AppState.simAutoTargetLabels || []).length > 0) syncAutoTargetSimZones(true);
           saveUserPreferences(true);
         });
