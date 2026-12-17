@@ -455,7 +455,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.9.0</span>
+        <span class="ver">v6.9.1</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -1500,6 +1500,8 @@
     <button class="dropdown-item" id="ctxDsCopy">复制子项目</button>
     <button class="dropdown-item" id="ctxDsPaste" disabled>在此后粘贴副本</button>
     <div class="dropdown-sep"></div>
+    <button class="dropdown-item" id="ctxDsToggleRef">设为参照子项目（工作流跳过）</button>
+    <div class="dropdown-sep"></div>
     <button class="dropdown-item" id="ctxDsDelete" style="color:var(--danger);">删除该子项目</button>
   </div>
 
@@ -1982,6 +1984,7 @@
       // 工程保存与定时自动保存状态 (v4.3)
       projectFileHandle: null,  // File System Access API 句柄（用于静默覆盖保存）
       projectFileName: '',
+      projectExtraMeta: {},     // 透传工作流顶层元数据（sourceDir / batchDate 等）
       autoSaveMinutes: Number(localStorage.getItem(AUTOSAVE_PREF_KEY) || 5),
       autoSaveTimerId: null,
       lastSavedAt: ''
@@ -2117,9 +2120,15 @@
       if (has) dom.btnPasteDataset.title = `粘贴「${AppState.copiedDataset.name}」为新副本`;
     }
 
+    function isDatasetReference(ds) {
+      return Boolean(ds && ds.meta && (ds.meta.isCopiedRef || ds.meta.isReference));
+    }
+
     function serializeSingleDatasetState(st) {
       const serList = list => (list || []).map(s => ({
         id: s.id, name: s.name, xCol: s.xCol, yCol: s.yCol, color: s.color, visible: s.visible, isSimulated: Boolean(s.isSimulated), simBaseId: s.simBaseId || '',
+        ...(s.sourceDatRelPath ? { sourceDatRelPath: s.sourceDatRelPath } : {}),
+        ...(s.meta ? { meta: s.meta } : {}),
         origX: Array.from(s.origX || []), origY: Array.from(s.origY || []),
         curX: Array.from(s.curX || []), curY: Array.from(s.curY || [])
       }));
@@ -2182,7 +2191,13 @@
         if (!raw) return;
         const parsed = JSON.parse(raw);
         if (parsed && parsed.name && parsed.state) {
-          AppState.copiedDataset = { name: parsed.name, state: deserializeSingleDatasetState(parsed.state), fromCrossTab: true };
+          AppState.copiedDataset = {
+            name: parsed.name,
+            meta: parsed.meta ? { ...parsed.meta } : {},
+            sourceProject: parsed.sourceProject || '',
+            state: deserializeSingleDatasetState(parsed.state),
+            fromCrossTab: true
+          };
           updatePasteDatasetBtn();
         }
       } catch { /* ignore storage parse error */ }
@@ -2192,10 +2207,22 @@
       saveCurrentDatasetState();
       const src = AppState.datasets.find(d => d.id === id);
       if (!src) return;
-      AppState.copiedDataset = { name: src.name, state: cloneDatasetState(src.state) };
+      AppState.copiedDataset = {
+        name: src.name,
+        meta: src.meta ? { ...src.meta } : {},
+        sourceProject: AppState.projectFileName || '',
+        state: cloneDatasetState(src.state),
+        fromCrossTab: false
+      };
       let crossSaved = false;
       try {
-        const payload = JSON.stringify({ name: src.name, state: serializeSingleDatasetState(src.state), copiedAt: Date.now() });
+        const payload = JSON.stringify({
+          name: src.name,
+          meta: src.meta || {},
+          sourceProject: AppState.projectFileName || '',
+          state: serializeSingleDatasetState(src.state),
+          copiedAt: Date.now()
+        });
         if (payload.length <= 4200000) {
           localStorage.setItem(CROSS_TAB_DS_CLIP_KEY, payload);
           crossSaved = true;
@@ -2212,7 +2239,12 @@
       saveCurrentDatasetState();
       const newId = `ds_${AppState.datasetUidCounter++}`;
       const newName = makeUniqueDatasetName(AppState.copiedDataset.name);
-      const newDs = { id: newId, name: newName, state: cloneDatasetState(AppState.copiedDataset.state) };
+      const isCross = Boolean(AppState.copiedDataset.fromCrossTab);
+      const baseMeta = AppState.copiedDataset.meta ? { ...AppState.copiedDataset.meta } : {};
+      const newMeta = isCross
+        ? { ...baseMeta, isCopiedRef: true, isReference: true, copiedFrom: AppState.copiedDataset.sourceProject || '其他WKDP工程' }
+        : baseMeta;
+      const newDs = { id: newId, name: newName, meta: newMeta, state: cloneDatasetState(AppState.copiedDataset.state) };
       newDs.state.fileName = newName;
       const afterIdx = afterId ? AppState.datasets.findIndex(d => d.id === afterId) : -1;
       if (afterIdx >= 0) AppState.datasets.splice(afterIdx + 1, 0, newDs);
@@ -2220,7 +2252,9 @@
       applyDatasetState(newDs);
       renderDatasetTabs();
       refreshAll();
-      setStatus(`已粘贴并切换至副本子项目「${newName}」（与原项目完全独立，修改互不影响）。`);
+      setStatus(isCross
+        ? `已跨工程粘贴参照子项目「${newName}」（已标记为参照，工作流 Stage 2/3/4 默认跳过，右键可取消标记）。`
+        : `已粘贴并切换至副本子项目「${newName}」（与原项目完全独立，修改互不影响）。`);
       return newDs;
     }
 
@@ -2293,6 +2327,11 @@
         dom.ctxDsPaste.disabled = !has;
         dom.ctxDsPaste.textContent = has ? `在此后粘贴副本（${AppState.copiedDataset.name}）` : '在此后粘贴副本（请先复制）';
       }
+      if (dom.ctxDsToggleRef) {
+        const targetDs = AppState.datasets.find(d => d.id === dsId);
+        const isRef = isDatasetReference(targetDs);
+        dom.ctxDsToggleRef.textContent = isRef ? '取消参照标记（纳入工作流处理）' : '设为参照子项目（工作流默认跳过）';
+      }
       if (dom.ctxDsDelete) dom.ctxDsDelete.disabled = AppState.datasets.length <= 1;
       menu.classList.add('open');
       const mw = menu.offsetWidth || 210, mh = menu.offsetHeight || 190;
@@ -2312,8 +2351,12 @@
         tab.className = 'ds-tab' + (isAct ? ' active' : '');
         tab.dataset.dsId = ds.id;
         tab.draggable = true;
-        tab.title = '单击切换 · 双击改名 · 拖动调序 · 右键复制/粘贴副本';
-        tab.innerHTML = `<span class="ds-label">${escapeHtml(ds.name)}${cnt > 0 ? ` (${cnt})` : ''}</span>${AppState.datasets.length > 1 ? '<span class="ds-close" title="关闭该数据集">×</span>' : ''}`;
+        const isRef = isDatasetReference(ds);
+        tab.title = isRef
+          ? '参照子项目（工作流 Stage 2/3/4 默认跳过）· 单击切换 · 双击改名 · 拖动调序 · 右键可取消参照标记'
+          : '单击切换 · 双击改名 · 拖动调序 · 右键复制/粘贴副本';
+        const refBadge = isRef ? '<span style="font-size:10px;padding:0 4px;border-radius:3px;background:rgba(100,116,139,0.22);color:inherit;font-weight:600;" title="参照子项目：工作流默认跳过">参</span>' : '';
+        tab.innerHTML = `${refBadge}<span class="ds-label">${escapeHtml(ds.name)}${cnt > 0 ? ` (${cnt})` : ''}</span>${AppState.datasets.length > 1 ? '<span class="ds-close" title="关闭该数据集">×</span>' : ''}`;
         tab.addEventListener('click', e => {
           if (e.target.closest('.ds-close')) { deleteDataset(ds.id); return; }
           if (e.target.closest('.ds-tab-edit')) return;
@@ -2493,12 +2536,15 @@
       saveCurrentDatasetState();
       const serializeSeries = list => (list || []).map(s => ({
         id: s.id, name: s.name, xCol: s.xCol, yCol: s.yCol, color: s.color, visible: s.visible, isSimulated: Boolean(s.isSimulated), simBaseId: s.simBaseId || '',
+        ...(s.sourceDatRelPath ? { sourceDatRelPath: s.sourceDatRelPath } : {}),
+        ...(s.meta ? { meta: s.meta } : {}),
         origX: Array.from(s.origX || []), origY: Array.from(s.origY || []),
         curX: Array.from(s.curX || []), curY: Array.from(s.curY || [])
       }));
       const datasets = AppState.datasets.map(ds => ({
         id: ds.id,
         name: ds.name,
+        ...(ds.meta && Object.keys(ds.meta).length > 0 ? { meta: ds.meta } : {}),
         state: {
           fileName: ds.state.fileName || '',
           headerRows: ds.state.headerRows || [],
@@ -2520,6 +2566,7 @@
         }
       }));
       return {
+        ...(AppState.projectExtraMeta || {}),
         format: 'WK-DataProc-Project',
         version: '4.3',
         savedAt: new Date().toISOString(),
@@ -2546,11 +2593,17 @@
         alert('文件格式无效，不是有效的 WK-DataProc 工程文件 (.wkdp)。');
         return false;
       }
+      const extraMeta = {};
+      for (const k of ['sourceDir', 'batchDate', 'workflowMeta', 'experimentDate', 'summary']) {
+        if (proj[k] !== undefined) extraMeta[k] = proj[k];
+      }
+      AppState.projectExtraMeta = extraMeta;
       const restoredDatasets = proj.datasets.map((ds, idx) => {
         const st = ds.state || {};
         return {
           id: ds.id || `ds_${idx + 1}`,
           name: ds.name || `数据集${idx + 1}`,
+          meta: ds.meta ? { ...ds.meta } : {},
           state: {
             fileName: st.fileName || '',
             headerRows: st.headerRows || [],
@@ -7992,7 +8045,7 @@
       miSaveProject: document.getElementById('miSaveProject'), miSaveProjectAs: document.getElementById('miSaveProjectAs'), miRestoreDraft: document.getElementById('miRestoreDraft'),
       miExportXlsx: document.getElementById('miExportXlsx'), miExportCsv: document.getElementById('miExportCsv'), miExportTxt: document.getElementById('miExportTxt'), miExportPng: document.getElementById('miExportPng'),
       datasetTabs: document.getElementById('datasetTabs'), btnNewDataset: document.getElementById('btnNewDataset'), btnPasteDataset: document.getElementById('btnPasteDataset'),
-      dsCtxMenu: document.getElementById('dsCtxMenu'), ctxDsRename: document.getElementById('ctxDsRename'), ctxDsDuplicate: document.getElementById('ctxDsDuplicate'), ctxDsCopy: document.getElementById('ctxDsCopy'), ctxDsPaste: document.getElementById('ctxDsPaste'), ctxDsDelete: document.getElementById('ctxDsDelete'),
+      dsCtxMenu: document.getElementById('dsCtxMenu'), ctxDsRename: document.getElementById('ctxDsRename'), ctxDsDuplicate: document.getElementById('ctxDsDuplicate'), ctxDsCopy: document.getElementById('ctxDsCopy'), ctxDsPaste: document.getElementById('ctxDsPaste'), ctxDsToggleRef: document.getElementById('ctxDsToggleRef'), ctxDsDelete: document.getElementById('ctxDsDelete'),
       rowPasteOverwrite: document.getElementById('rowPasteOverwrite'), chkPasteOverwrite: document.getElementById('chkPasteOverwrite'),
       rowExpAllDatasets: document.getElementById('rowExpAllDatasets'), chkExpAllDatasets: document.getElementById('chkExpAllDatasets'), lblExpAllDatasets: document.getElementById('lblExpAllDatasets'),
       miCopyAllEdited: document.getElementById('miCopyAllEdited'), miCopyActiveXY: document.getElementById('miCopyActiveXY'),
@@ -9241,6 +9294,20 @@
         const id = AppState.ctxTargetDatasetId; closeAllPopups();
         pasteDatasetAfter(id);
       });
+      if (dom.ctxDsToggleRef) dom.ctxDsToggleRef.addEventListener('click', () => {
+        const id = AppState.ctxTargetDatasetId; closeAllPopups();
+        const ds = AppState.datasets.find(d => d.id === id);
+        if (!ds) return;
+        ds.meta = ds.meta ? { ...ds.meta } : {};
+        const nextRef = !isDatasetReference(ds);
+        ds.meta.isCopiedRef = nextRef;
+        ds.meta.isReference = nextRef;
+        if (!nextRef) delete ds.meta.copiedFrom;
+        renderDatasetTabs();
+        setStatus(nextRef
+          ? `已将「${ds.name}」设为参照子项目（工作流 Stage 2/3/4 将默认跳过）。`
+          : `已取消「${ds.name}」的参照标记（将正常纳入工作流 Excel / .dat / Origin 处理）。`);
+      });
       if (dom.ctxDsDelete) dom.ctxDsDelete.addEventListener('click', () => {
         const id = AppState.ctxTargetDatasetId; closeAllPopups();
         if (id) deleteDataset(id);
@@ -9304,7 +9371,7 @@
               if (!proj || proj.format !== 'WK-DataProc-Project' || !Array.isArray(proj.datasets) || proj.datasets.length === 0) {
                 alert('文件无效：请选择包含子项目的 .wkdp 工程文件。'); return;
               }
-              AppState.pendingImportDatasets = proj.datasets;
+              AppState.pendingImportDatasets = proj.datasets.map(ds => ({ ...ds, _sourceFile: file.name }));
               if (dom.importDsModalTitle) dom.importDsModalTitle.textContent = `从「${file.name}」导入子项目`;
               if (dom.importDsCheckList) {
                 dom.importDsCheckList.innerHTML = proj.datasets.map((ds, i) => {
@@ -9340,7 +9407,8 @@
             let name = String(rawDs.name || `导入数据集${i + 1}`).trim();
             if (existNames.has(name)) name = makeUniqueDatasetName(name);
             existNames.add(name);
-            const newDs = { id: `ds_${AppState.datasetUidCounter++}`, name, state: deserializeSingleDatasetState(rawDs.state) };
+            const newMeta = { ...(rawDs.meta || {}), isCopiedRef: true, isReference: true, copiedFrom: rawDs._sourceFile || '外部WKDP' };
+            const newDs = { id: `ds_${AppState.datasetUidCounter++}`, name, meta: newMeta, state: deserializeSingleDatasetState(rawDs.state) };
             newDs.state.fileName = name;
             AppState.datasets.push(newDs);
             lastAdded = newDs;

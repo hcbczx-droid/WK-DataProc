@@ -2,6 +2,12 @@
 
 All notable changes to **WK-DataProc** are documented in this file.
 
+## [v6.9.1] - 2026-12-17
+- **对接 WK-Data 工作流「参照子项目三层跳过机制」**：
+  - 打开与保存 `.wkdp` 时完整透传工作流顶层元数据（`sourceDir` / `batchDate`）、子项目级 `meta` 及曲线级 `sourceDatRelPath`，确保工具内调修保存后不丢失批次与路径信息；
+  - 跨窗口粘贴或从外部 `.wkdp` 导入子项目时，自动写入显式参照标记（`meta.isCopiedRef = true`、`meta.isReference = true`、`meta.copiedFrom`），并在子项目标签左侧显示轻量 `参` 徽标；
+  - 子项目右键菜单新增「设为参照子项目（工作流默认跳过） / 取消参照标记（纳入工作流处理）」一键开关，随时按需放行。
+
 ## [v6.9.0] - 2026-12-17
 - **支持跨 `.wkdp` 工程复制与导入子项目（双便捷通道）**：
   - **跨窗口直接复制粘贴**：右键子项目标签点「复制子项目」后，自动同步至同源跨标签剪贴板，切到另一个已打开的 WK-DataProc 窗口，顶部标签栏实时亮出「粘贴副本」按钮，一键搬入；
