@@ -459,7 +459,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.10.0</span>
+        <span class="ver">v6.10.1</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -582,6 +582,7 @@
               <span style="display:flex;gap:3px;flex-wrap:wrap;">
                 <button class="btn btn-sm" id="btnCopySeries" title="复制当前选中的 1 条或多条曲线（支持跨子项目、跨窗口粘贴）">复制</button>
                 <button class="btn btn-sm" id="btnPasteSeries" title="将已复制的曲线粘贴到当前子项目" disabled>粘贴</button>
+                <button class="btn btn-sm" id="btnDeleteSeries" title="彻底删除选中的曲线及对应数据（不可恢复；如需保留恢复请用右键折叠删除）" style="color:var(--danger);">删除</button>
                 <button class="btn btn-sm" id="btnShowAllSeries">全显</button>
                 <button class="btn btn-sm" id="btnHideAllSeries">全不选</button>
               </span>
@@ -1511,7 +1512,8 @@
     <div class="dropdown-sep"></div>
     <button class="dropdown-item" id="ctxSeriesRename">重命名曲线<span class="shortcut">双击</span></button>
     <div class="dropdown-sep"></div>
-    <button class="dropdown-item" id="ctxSeriesArchive" style="color:var(--danger);">折叠删除选中曲线</button>
+    <button class="dropdown-item" id="ctxSeriesArchive">折叠删除选中曲线（可恢复）</button>
+    <button class="dropdown-item" id="ctxSeriesDelete" style="color:var(--danger);">彻底删除选中曲线及数据</button>
   </div>
 
   <!-- 子项目（数据集）标签右键菜单 -->
@@ -2426,6 +2428,57 @@
       AppState.tableCellSel = null;
       refreshAll();
       setStatus(`已折叠删除 ${idxs.length} 条曲线（可在左侧「已折叠曲线」抽屉中随时恢复）。`);
+    }
+
+    function deleteSelectedSeriesPermanently(indicesOpt = null) {
+      const idxs = (Array.isArray(indicesOpt) && indicesOpt.length > 0 ? indicesOpt : getSelectedSeriesIndices('active'))
+        .filter(i => i >= 0 && i < AppState.series.length)
+        .sort((a, b) => a - b);
+      if (idxs.length === 0) { setStatus('请先选中至少 1 条曲线再删除。'); return; }
+      const delSet = new Set(idxs);
+      const names = idxs.slice(0, 3).map(i => AppState.series[i].name).join('、') + (idxs.length > 3 ? ` 等 ${idxs.length} 条` : '');
+      if (!confirm(`确定彻底删除选中的 ${idxs.length} 条曲线（${names}）及其对应数据吗？\n（提示：如需可恢复，请改用右键「折叠删除」。）`)) return;
+
+      // 构建旧索引 -> 新索引映射，同步更新峰统计、空白 σ 点等关联数据
+      const oldToNew = new Map();
+      const newSeries = [];
+      AppState.series.forEach((s, oldIdx) => {
+        if (!delSet.has(oldIdx)) {
+          oldToNew.set(oldIdx, newSeries.length);
+          newSeries.push(s);
+        }
+      });
+      AppState.series = newSeries;
+
+      if (Array.isArray(AppState.peakStats)) {
+        AppState.peakStats = AppState.peakStats
+          .filter(st => oldToNew.has(st.seriesIdx))
+          .map(st => ({ ...st, seriesIdx: oldToNew.get(st.seriesIdx) }));
+      }
+      if (Array.isArray(AppState.sigmaPoints)) {
+        AppState.sigmaPoints = AppState.sigmaPoints
+          .filter(p => oldToNew.has(p.seriesIdx))
+          .map(p => ({ ...p, seriesIdx: oldToNew.get(p.seriesIdx) }));
+      }
+      if (AppState.series.length === 0) {
+        AppState.rawRows = [];
+        AppState.numericCols = [];
+        AppState.colNames = [];
+        AppState.colGroups = [];
+        AppState.colFormats = [];
+        AppState.headerRows = [];
+      }
+      AppState.history = [];
+      AppState.redoStack = [];
+      AppState.activeSeriesIdx = Math.max(0, Math.min(AppState.activeSeriesIdx, AppState.series.length - 1));
+      AppState.selectedSeriesIndices.clear();
+      if (AppState.series.length > 0) AppState.selectedSeriesIndices.add(AppState.activeSeriesIdx);
+      AppState.selectedTableCols.clear();
+      AppState.selectedTableRows.clear();
+      AppState.tableCellSel = null;
+      AppState.selectedTableRow = -1;
+      refreshAll();
+      setStatus(`已彻底删除 ${idxs.length} 条曲线（${names}）及其对应数据表与统计记录。`);
     }
 
     function pasteDatasetAfter(afterId = null) {
@@ -8252,8 +8305,8 @@
 
       selLayoutMode: document.getElementById('selLayoutMode'), manualColBox: document.getElementById('manualColBox'), selXCol: document.getElementById('selXCol'), selYCol: document.getElementById('selYCol'),
       seriesListBox: document.getElementById('seriesListBox'), seriesList: document.getElementById('seriesList'), seriesCountBadge: document.getElementById('seriesCountBadge'), archivedSeriesWrap: document.getElementById('archivedSeriesWrap'), archivedSeriesTitle: document.getElementById('archivedSeriesTitle'), archivedSeriesList: document.getElementById('archivedSeriesList'), btnRestoreAllArchived: document.getElementById('btnRestoreAllArchived'),
-      btnCopySeries: document.getElementById('btnCopySeries'), btnPasteSeries: document.getElementById('btnPasteSeries'),
-      seriesCtxMenu: document.getElementById('seriesCtxMenu'), ctxSeriesCopy: document.getElementById('ctxSeriesCopy'), ctxSeriesPaste: document.getElementById('ctxSeriesPaste'), ctxSeriesRename: document.getElementById('ctxSeriesRename'), ctxSeriesArchive: document.getElementById('ctxSeriesArchive'),
+      btnCopySeries: document.getElementById('btnCopySeries'), btnPasteSeries: document.getElementById('btnPasteSeries'), btnDeleteSeries: document.getElementById('btnDeleteSeries'),
+      seriesCtxMenu: document.getElementById('seriesCtxMenu'), ctxSeriesCopy: document.getElementById('ctxSeriesCopy'), ctxSeriesPaste: document.getElementById('ctxSeriesPaste'), ctxSeriesRename: document.getElementById('ctxSeriesRename'), ctxSeriesArchive: document.getElementById('ctxSeriesArchive'), ctxSeriesDelete: document.getElementById('ctxSeriesDelete'),
       btnTblAddRow: document.getElementById('btnTblAddRow'), btnTblCopy: document.getElementById('btnTblCopy'), btnTblPaste: document.getElementById('btnTblPaste'), btnTblDelete: document.getElementById('btnTblDelete'), btnShowAllSeries: document.getElementById('btnShowAllSeries'), btnHideAllSeries: document.getElementById('btnHideAllSeries'),
 
       panelWorkMode: document.getElementById('panelWorkMode'),
@@ -8546,6 +8599,7 @@
         dom.seriesList.appendChild(div);
       });
       if (dom.btnCopySeries) dom.btnCopySeries.disabled = AppState.series.length === 0;
+      if (dom.btnDeleteSeries) dom.btnDeleteSeries.disabled = AppState.series.length === 0;
       updatePasteSeriesBtn();
       renderArchivedSeriesList();
     }
@@ -10044,9 +10098,10 @@
       syncCopiedDatasetFromStorage();
       syncCopiedSeriesFromStorage();
 
-      // 左侧曲线复制 / 粘贴按钮与右键菜单 (v6.10.0)
+      // 左侧曲线复制 / 粘贴 / 删除按钮与右键菜单 (v6.10.1)
       if (dom.btnCopySeries) dom.btnCopySeries.addEventListener('click', () => copySelectedSeriesToClipboard());
       if (dom.btnPasteSeries) dom.btnPasteSeries.addEventListener('click', () => pasteCopiedSeriesToCurrent());
+      if (dom.btnDeleteSeries) dom.btnDeleteSeries.addEventListener('click', () => deleteSelectedSeriesPermanently());
       if (dom.ctxSeriesCopy) dom.ctxSeriesCopy.addEventListener('click', () => { closeAllPopups(); copySelectedSeriesToClipboard(); });
       if (dom.ctxSeriesPaste) dom.ctxSeriesPaste.addEventListener('click', () => { closeAllPopups(); pasteCopiedSeriesToCurrent(); });
       if (dom.ctxSeriesRename) {
@@ -10058,6 +10113,7 @@
         });
       }
       if (dom.ctxSeriesArchive) dom.ctxSeriesArchive.addEventListener('click', () => { closeAllPopups(); archiveSelectedSeries(); });
+      if (dom.ctxSeriesDelete) dom.ctxSeriesDelete.addEventListener('click', () => { closeAllPopups(); deleteSelectedSeriesPermanently(); });
 
       dom.dropZone.addEventListener('dragover', e => { e.preventDefault(); dom.dropOverlay.classList.add('visible'); });
       dom.dropZone.addEventListener('dragleave', e => { if (!dom.dropZone.contains(e.relatedTarget)) dom.dropOverlay.classList.remove('visible'); });
