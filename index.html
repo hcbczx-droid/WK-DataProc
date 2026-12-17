@@ -459,7 +459,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.11.1</span>
+        <span class="ver">v6.11.2</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -1191,10 +1191,11 @@
           </label>
 
           <div class="panel-title" style="margin-top:12px; margin-bottom:4px; color:var(--calc-color);">
-            <span>已保存 σ 库</span>
+            <span id="lblSavedSigmaTitle">已保存 σ 库</span>
             <span style="display:flex; gap:4px;">
               <button class="btn btn-xs" id="btnExportSigmaJson" title="备份保存库为 JSON">备份</button>
               <button class="btn btn-xs" id="btnImportSigmaJson" title="导入 JSON 备份">导入</button>
+              <button class="btn btn-xs btn-danger" id="btnClearSigmaLib" title="清空全部已保存 σ 记录并同步更新云端">清空</button>
             </span>
           </div>
           <div class="series-list" id="savedSigmaList"></div>
@@ -1835,16 +1836,31 @@
       'showOrigCols', 'showEditCols', 'onlyModifiedRows', 'autoSaveMinutes'
     ];
 
+    function dedupeSavedSigmas(list) {
+      const seenName = new Set(), seenId = new Set(), out = [];
+      for (const item of (Array.isArray(list) ? list : [])) {
+        if (!item || !Number.isFinite(Number(item.sigma))) continue;
+        const nm = String(item.name || '').trim();
+        const id = String(item.id || '').trim();
+        if (nm && seenName.has(nm)) continue;
+        if (id && seenId.has(id)) continue;
+        if (nm) seenName.add(nm);
+        if (id) seenId.add(id);
+        out.push(item);
+      }
+      return out;
+    }
     function loadSavedSigmasFromStorage() {
       try {
         const raw = localStorage.getItem(SIGMA_STORAGE_KEY);
         const arr = raw ? JSON.parse(raw) : [];
-        return Array.isArray(arr) ? arr : [];
+        return dedupeSavedSigmas(Array.isArray(arr) ? arr : []);
       } catch { return []; }
     }
-    function persistSavedSigmas() {
+    function persistSavedSigmas(forcePush = false) {
+      AppState.savedSigmas = dedupeSavedSigmas(AppState.savedSigmas);
       try { localStorage.setItem(SIGMA_STORAGE_KEY, JSON.stringify(AppState.savedSigmas)); } catch {}
-      scheduleCloudAutoSync();
+      scheduleCloudAutoSync(forcePush ? 'push' : 'merge');
     }
     function loadSavedLodsFromStorage() {
       try {
@@ -1853,9 +1869,9 @@
         return Array.isArray(arr) ? arr : [];
       } catch { return []; }
     }
-    function persistSavedLods() {
+    function persistSavedLods(forcePush = false) {
       try { localStorage.setItem(LOD_STORAGE_KEY, JSON.stringify(AppState.savedLods)); } catch {}
-      scheduleCloudAutoSync();
+      scheduleCloudAutoSync(forcePush ? 'push' : 'merge');
     }
     function loadUserPrefsFromStorage() {
       try {
@@ -2925,13 +2941,19 @@
         };
       });
 
-      // 合并工程内的 σ 库到本地持久化库（不覆盖已有记录）
+      // 合并工程内的 σ 库到本地持久化库（按 id 与 name 双重去重，不覆盖已有记录）
       if (Array.isArray(proj.savedSigmas)) {
-        const exist = new Set(AppState.savedSigmas.map(x => x.id));
+        const existIds = new Set(AppState.savedSigmas.map(x => x.id));
+        const existNames = new Set(AppState.savedSigmas.map(x => String(x.name || '').trim()).filter(Boolean));
         for (const sv of proj.savedSigmas) {
-          if (sv && sv.id && !exist.has(sv.id)) AppState.savedSigmas.push(sv);
+          const nm = sv ? String(sv.name || '').trim() : '';
+          if (sv && sv.id && !existIds.has(sv.id) && (!nm || !existNames.has(nm))) {
+            AppState.savedSigmas.push(sv);
+            existIds.add(sv.id);
+            if (nm) existNames.add(nm);
+          }
         }
-        persistSavedSigmas();
+        persistSavedSigmas(false);
       }
 
       AppState.datasets = restoredDatasets;
@@ -9004,6 +9026,8 @@
       if (AppState.liveSigmaDatasetId === AppState.activeDatasetId) syncLiveSigmaFromBoundDataset();
 
       // 渲染已保存 σ 库 + 更新 LOD 下拉框
+      const lblSigTitle = document.getElementById('lblSavedSigmaTitle');
+      if (lblSigTitle) lblSigTitle.textContent = `已保存 σ 库 (${AppState.savedSigmas.length})`;
       dom.savedSigmaList.innerHTML = '';
       dom.selLodSigma.innerHTML = '<option value="">-- 请选择已保存的 σ --</option>';
       if (AppState.savedSigmas.length === 0) {
@@ -9025,10 +9049,11 @@
           });
           item.querySelector('[data-del-sigma]').addEventListener('click', () => {
             AppState.savedSigmas = AppState.savedSigmas.filter(x => x.id !== sv.id);
-            persistSavedSigmas();
+            persistSavedSigmas(true);
             if (AppState.lodSelectedSigmaId === sv.id) AppState.lodSelectedSigmaId = '';
             renderSigmaPanelAndLibrary();
             if (AppState.rightTab === 'sigma') renderDataTable();
+            setStatus(`已删除 σ「${sv.name}」并同步更新云端。`);
           });
           dom.savedSigmaList.appendChild(item);
 
@@ -11889,6 +11914,20 @@
       dom.btnExportSigmaJson.addEventListener('click', () => {
         triggerDownload(new Blob([JSON.stringify(AppState.savedSigmas, null, 2)], { type: 'application/json' }), 'WK-DataProc_sigma_library.json', '已导出 σ 保存库 JSON 备份。');
       });
+      const btnClearSigmaLib = document.getElementById('btnClearSigmaLib');
+      if (btnClearSigmaLib) {
+        btnClearSigmaLib.addEventListener('click', () => {
+          if (AppState.savedSigmas.length === 0) { setStatus('已保存 σ 库本来就是空的。'); return; }
+          if (!confirm(`确定清空全部 ${AppState.savedSigmas.length} 条已保存 σ 记录并同步清空云端残留吗？`)) return;
+          AppState.savedSigmas = [];
+          AppState.lodSelectedSigmaId = '';
+          persistSavedSigmas(true);
+          renderSigmaPanelAndLibrary();
+          recomputeLodFit();
+          if (AppState.rightTab === 'sigma') renderDataTable();
+          setStatus('已清空 σ 保存库，并正在同步覆盖云端记录。');
+        });
+      }
       dom.btnImportSigmaJson.addEventListener('click', () => dom.sigmaJsonInput.click());
       dom.sigmaJsonInput.addEventListener('change', e => {
         const f = e.target.files[0]; if (!f) return;
@@ -12973,7 +13012,7 @@
       return {
         schema: 'wk-dataproc-cloud-v1',
         syncedAt: new Date().toISOString(),
-        savedSigmas: strategy === 'push' ? [...(localData.savedSigmas || [])] : mergeById(localData.savedSigmas, remoteData.savedSigmas),
+        savedSigmas: dedupeSavedSigmas(strategy === 'push' ? [...(localData.savedSigmas || [])] : mergeById(localData.savedSigmas, remoteData.savedSigmas)),
         savedLods: strategy === 'push' ? [...(localData.savedLods || [])] : mergeById(localData.savedLods, remoteData.savedLods),
         lodBenchmarks: strategy === 'push' ? [...(localData.lodBenchmarks || [])] : mergeById(localData.lodBenchmarks, remoteData.lodBenchmarks),
         preferences: mergedPrefs
@@ -13152,10 +13191,17 @@
       }
     }
 
-    function scheduleCloudAutoSync() {
+    function scheduleCloudAutoSync(strategy = 'merge') {
       if (!AppState.cloudAuth || !AppState.cloudAuth.token) return;
+      if (strategy === 'push' || AppState.cloudPendingStrategy !== 'push') {
+        AppState.cloudPendingStrategy = strategy;
+      }
       if (AppState.cloudSyncTimerId) clearTimeout(AppState.cloudSyncTimerId);
-      AppState.cloudSyncTimerId = setTimeout(() => syncCloudNow('merge', true), 2500);
+      AppState.cloudSyncTimerId = setTimeout(() => {
+        const strat = AppState.cloudPendingStrategy || 'merge';
+        AppState.cloudPendingStrategy = 'merge';
+        syncCloudNow(strat, true);
+      }, 2500);
     }
 
     /* 初始化（先恢复个人习惯设置，再建默认数据集并按需静默云同步） */
