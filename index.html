@@ -345,7 +345,11 @@
       border-right: 2px solid var(--border-strong);
     }
     table.data-table th.th-idx { z-index: 5 !important; background: #e2e8f0; cursor: pointer; }
-    table.data-table td.td-idx { z-index: 1; background: #f8fafc; color: var(--text-muted); }
+    table.data-table td.td-idx { z-index: 1; background: #f8fafc; color: var(--text-muted); cursor: pointer; user-select: none; }
+    table.data-table td.td-idx:hover { background: #e2e8f0; color: #1e293b; }
+    table.data-table td.td-idx.row-selected { background: #2563eb !important; color: #fff !important; font-weight: 700; }
+    table.data-table tr.tr-row-selected td:not(.td-idx) { background: #eff6ff !important; }
+    table.data-table td.cell-range-selected { background: #dbeafe !important; box-shadow: inset 0 0 0 1px #60a5fa; }
 
     table.data-table th.th-orig { background: var(--orig-head); color: #334155; }
     table.data-table th.th-edit { background: var(--edit-head); color: #1e40af; }
@@ -455,7 +459,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.9.2</span>
+        <span class="ver">v6.10.0</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -573,9 +577,11 @@
             <div class="field-row"><label for="selYCol">Y 轴列</label><select id="selYCol"></select></div>
           </div>
           <div id="seriesListBox">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:7px;">
-              <span style="font-size:11px; color:var(--text-muted);">单击单选 · Ctrl多选 · Shift连选</span>
-              <span style="display:flex;gap:3px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:7px; gap:4px; flex-wrap:wrap;">
+              <span style="font-size:11px; color:var(--text-muted);">单击/Ctrl/Shift选 · 右键更多</span>
+              <span style="display:flex;gap:3px;flex-wrap:wrap;">
+                <button class="btn btn-sm" id="btnCopySeries" title="复制当前选中的 1 条或多条曲线（支持跨子项目、跨窗口粘贴）">复制</button>
+                <button class="btn btn-sm" id="btnPasteSeries" title="将已复制的曲线粘贴到当前子项目" disabled>粘贴</button>
                 <button class="btn btn-sm" id="btnShowAllSeries">全显</button>
                 <button class="btn btn-sm" id="btnHideAllSeries">全不选</button>
               </span>
@@ -1425,13 +1431,18 @@
         </div>
 
         <!-- 曲线数据表控制条 -->
-        <div class="table-header-bar" id="dataTableControls" style="padding:4px 10px; background:#fff;">
+        <div class="table-header-bar" id="dataTableControls" style="padding:4px 10px; background:#fff; gap:6px; flex-wrap:wrap;">
           <div style="display:flex; align-items:center; gap:9px; flex-wrap:wrap;">
             <label class="checkbox-row" style="margin:0;"><input type="checkbox" id="chkShowOrigCols" checked /><span>显示原始</span></label>
             <label class="checkbox-row" style="margin:0;"><input type="checkbox" id="chkShowEditCols" checked /><span>显示修改</span></label>
             <label class="checkbox-row" style="margin:0;"><input type="checkbox" id="chkOnlyModified" /><span>仅变动行</span></label>
           </div>
-          <span style="font-size:11px; color:var(--text-muted);">Ctrl多选列 · 右键表头复制</span>
+          <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-xs" id="btnTblAddRow" title="在选中行下方插入新数据点（未选则在末尾追加；Shift+点击可指定行数）">+增行</button>
+            <button type="button" class="btn btn-xs" id="btnTblCopy" title="复制选中的单元格/行/列（Ctrl+C）">复制</button>
+            <button type="button" class="btn btn-xs" id="btnTblPaste" title="粘贴覆盖或追加数据（Ctrl+V，支持 Excel/Origin 多列）">粘贴</button>
+            <button type="button" class="btn btn-xs" id="btnTblDelete" title="删除选中行/单元格的数据点（行选默认仅删当前激活/选中曲线）或折叠选中列（Delete）" style="color:var(--danger);">删除</button>
+          </div>
         </div>
 
         <!-- 峰统计表控制条 -->
@@ -1491,6 +1502,16 @@
     <button class="dropdown-item" id="ctxSelectGroup">选中该组全部可见列</button>
     <button class="dropdown-item" id="ctxSelectAllCols">全选所有列</button>
     <button class="dropdown-item" id="ctxClearSel">取消选区</button>
+  </div>
+
+  <!-- 曲线列表右键菜单 -->
+  <div class="ctx-menu" id="seriesCtxMenu">
+    <button class="dropdown-item" id="ctxSeriesCopy">复制选中曲线</button>
+    <button class="dropdown-item" id="ctxSeriesPaste" disabled>粘贴曲线到当前子项目</button>
+    <div class="dropdown-sep"></div>
+    <button class="dropdown-item" id="ctxSeriesRename">重命名曲线<span class="shortcut">双击</span></button>
+    <div class="dropdown-sep"></div>
+    <button class="dropdown-item" id="ctxSeriesArchive" style="color:var(--danger);">折叠删除选中曲线</button>
   </div>
 
   <!-- 子项目（数据集）标签右键菜单 -->
@@ -1780,6 +1801,7 @@
     const AUTODRAFT_STORAGE_KEY = 'WK_DataProc_AutoDraft_v1';
     const AUTOSAVE_PREF_KEY = 'WK_DataProc_AutoSaveMin_v1';
     const CROSS_TAB_DS_CLIP_KEY = 'WK_DataProc_CrossTabDataset_v1';
+    const CROSS_TAB_SERIES_CLIP_KEY = 'WK_DataProc_CrossTabSeries_v1';
     const PALETTE = [
       '#2563eb', '#dc2626', '#059669', '#9333ea',
       '#d97706', '#0891b2', '#be185d', '#4f46e5',
@@ -1985,6 +2007,13 @@
       projectFileHandle: null,  // File System Access API 句柄（用于静默覆盖保存）
       projectFileName: '',
       projectExtraMeta: {},     // 透传工作流顶层元数据（sourceDir / batchDate 等）
+      copiedSeriesList: [],     // 跨子项目/跨窗口复制的曲线剪贴板
+      ctxTargetSeriesIdx: -1,
+      selectedTableRows: new Set(),
+      lastClickedTableRow: -1,
+      tableCellSel: null,       // { r1, c1, r2, c2 } 单元格框选区域
+      isDraggingTableCells: false,
+      tableDragAnchor: null,
       autoSaveMinutes: Number(localStorage.getItem(AUTOSAVE_PREF_KEY) || 5),
       autoSaveTimerId: null,
       lastSavedAt: ''
@@ -2021,6 +2050,9 @@
       if (!Array.isArray(AppState.peakSelections)) AppState.peakSelections = AppState.peakSelection ? [AppState.peakSelection] : [];
       if (!Array.isArray(AppState.archivedSeries)) AppState.archivedSeries = [];
       AppState.selectedTableCols.clear();
+      AppState.selectedTableRows.clear();
+      AppState.lastClickedTableRow = -1;
+      AppState.tableCellSel = null;
       AppState.selectedTableRow = -1;
       dom.selLayoutMode.value = AppState.layoutMode;
       dom.manualColBox.style.display = AppState.layoutMode === 'manual' ? '' : 'none';
@@ -2232,6 +2264,168 @@
       setStatus(crossSaved
         ? `已复制子项目「${src.name}」：可在本工程或其他打开的 WK-DataProc 窗口直接点击「粘贴副本」。`
         : `已复制子项目「${src.name}」（体量较大仅限本窗口粘贴；跨工程请用「导入数据 → 从 .wkdp 导入指定子项目」）。`);
+    }
+
+    // 跨子项目 / 跨窗口单条或多条曲线复制粘贴 (v6.10.0)
+    function serializeSeriesItemForClip(s) {
+      return {
+        name: s.name || '未命名曲线',
+        color: s.color || '#2563eb',
+        isSimulated: Boolean(s.isSimulated),
+        simBaseId: s.simBaseId || '',
+        sourceDatRelPath: s.sourceDatRelPath || '',
+        meta: s.meta ? { ...s.meta } : undefined,
+        origX: Array.from(s.origX || []),
+        origY: Array.from(s.origY || []),
+        curX: Array.from(s.curX || []),
+        curY: Array.from(s.curY || [])
+      };
+    }
+
+    function deserializeSeriesItemFromClip(raw) {
+      return {
+        name: String(raw.name || '复制曲线'),
+        color: raw.color || '#2563eb',
+        isSimulated: Boolean(raw.isSimulated),
+        simBaseId: raw.simBaseId || '',
+        sourceDatRelPath: raw.sourceDatRelPath || '',
+        meta: raw.meta ? { ...raw.meta } : undefined,
+        origX: Float64Array.from(raw.origX || raw.curX || []),
+        origY: Float64Array.from(raw.origY || raw.curY || []),
+        curX: Float64Array.from(raw.curX || raw.origX || []),
+        curY: Float64Array.from(raw.curY || raw.origY || [])
+      };
+    }
+
+    function updatePasteSeriesBtn() {
+      const cnt = Array.isArray(AppState.copiedSeriesList) ? AppState.copiedSeriesList.length : 0;
+      if (dom.btnPasteSeries) {
+        dom.btnPasteSeries.disabled = cnt === 0;
+        dom.btnPasteSeries.textContent = cnt > 0 ? `粘贴(${cnt})` : '粘贴';
+        dom.btnPasteSeries.style.borderColor = cnt > 0 ? '#2563eb' : '';
+        dom.btnPasteSeries.style.color = cnt > 0 ? '#1d4ed8' : '';
+        dom.btnPasteSeries.style.background = cnt > 0 ? '#eff6ff' : '';
+      }
+      if (dom.ctxSeriesPaste) {
+        dom.ctxSeriesPaste.disabled = cnt === 0;
+        dom.ctxSeriesPaste.textContent = cnt > 0 ? `粘贴曲线到当前子项目 (${cnt} 条)` : '粘贴曲线到当前子项目';
+      }
+    }
+
+    function syncCopiedSeriesFromStorage() {
+      try {
+        const raw = localStorage.getItem(CROSS_TAB_SERIES_CLIP_KEY);
+        if (!raw) { updatePasteSeriesBtn(); return; }
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.items) && parsed.items.length > 0) {
+          AppState.copiedSeriesList = parsed.items.map(deserializeSeriesItemFromClip);
+        }
+      } catch { /* ignore storage parse error */ }
+      updatePasteSeriesBtn();
+    }
+
+    function copySelectedSeriesToClipboard(indicesOpt = null) {
+      const idxs = Array.isArray(indicesOpt) && indicesOpt.length > 0 ? indicesOpt : getSelectedSeriesIndices('active');
+      const items = idxs.map(i => AppState.series[i]).filter(Boolean);
+      if (items.length === 0) { setStatus('请先选中至少 1 条曲线再复制。'); return; }
+      AppState.copiedSeriesList = items.map(s => deserializeSeriesItemFromClip(serializeSeriesItemForClip(s)));
+      let crossSaved = false;
+      try {
+        const payload = JSON.stringify({
+          sourceDataset: (AppState.datasets.find(d => d.id === AppState.activeDatasetId) || {}).name || '',
+          sourceProject: AppState.projectFileName || '',
+          items: items.map(serializeSeriesItemForClip),
+          copiedAt: Date.now()
+        });
+        if (payload.length <= 4200000) {
+          localStorage.setItem(CROSS_TAB_SERIES_CLIP_KEY, payload);
+          crossSaved = true;
+        }
+      } catch { /* quota exceeded */ }
+      updatePasteSeriesBtn();
+      const names = items.slice(0, 3).map(s => s.name).join('、') + (items.length > 3 ? ` 等 ${items.length} 条` : '');
+      setStatus(crossSaved
+        ? `已复制 ${items.length} 条曲线（${names}）：可粘贴到当前子项目、其他子项目或其他 WK-DataProc 窗口。`
+        : `已复制 ${items.length} 条曲线（${names}，仅限当前窗口内粘贴）。`);
+    }
+
+    function makeUniqueSeriesName(baseName, existSet) {
+      let clean = String(baseName || '曲线').trim();
+      if (!existSet.has(clean)) return clean;
+      let candidate = `${clean}_副本`;
+      let k = 2;
+      while (existSet.has(candidate)) { candidate = `${clean}_副本${k++}`; }
+      return candidate;
+    }
+
+    function pasteCopiedSeriesToCurrent() {
+      const list = Array.isArray(AppState.copiedSeriesList) ? AppState.copiedSeriesList : [];
+      if (list.length === 0) { setStatus('剪贴板中暂无已复制的曲线。'); return; }
+      const wasEmpty = AppState.series.length === 0;
+      if (wasEmpty) {
+        AppState.layoutMode = 'xyxy';
+        if (dom.selLayoutMode) dom.selLayoutMode.value = 'xyxy';
+        if (dom.manualColBox) dom.manualColBox.style.display = 'none';
+        if (dom.seriesListBox) dom.seriesListBox.style.display = '';
+      }
+      const existNames = new Set(AppState.series.map(s => s.name));
+      const existColors = new Set(AppState.series.map(s => s.color));
+      const addedIndices = [];
+      for (const item of list) {
+        const name = makeUniqueSeriesName(item.name, existNames);
+        existNames.add(name);
+        let color = item.color;
+        if (!color || existColors.has(color)) {
+          color = SERIES_COLORS[(AppState.series.length + addedIndices.length) % SERIES_COLORS.length];
+        }
+        existColors.add(color);
+        const newS = {
+          id: `paste_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          name,
+          xCol: -1,
+          yCol: -1,
+          color,
+          visible: true,
+          isSimulated: false,
+          simBaseId: '',
+          sourceDatRelPath: item.sourceDatRelPath || '',
+          meta: item.meta ? { ...item.meta } : undefined,
+          origX: new Float64Array(item.origX),
+          origY: new Float64Array(item.origY),
+          curX: new Float64Array(item.curX),
+          curY: new Float64Array(item.curY)
+        };
+        AppState.series.push(newS);
+        addedIndices.push(AppState.series.length - 1);
+      }
+      if (addedIndices.length > 0) {
+        AppState.activeSeriesIdx = addedIndices[addedIndices.length - 1];
+        AppState.selectedSeriesIndices = new Set(addedIndices);
+        AppState.lastClickedSeriesIdx = AppState.activeSeriesIdx;
+        if (wasEmpty) resetView();
+        refreshAll();
+        setStatus(`已粘贴 ${addedIndices.length} 条曲线到当前子项目，画布与实时数据表已同步更新。`);
+      }
+    }
+
+    function archiveSelectedSeries(indicesOpt = null) {
+      const idxs = (Array.isArray(indicesOpt) && indicesOpt.length > 0 ? indicesOpt : getSelectedSeriesIndices('active'))
+        .filter(i => i >= 0 && i < AppState.series.length)
+        .sort((a, b) => b - a);
+      if (idxs.length === 0) return;
+      if (!Array.isArray(AppState.archivedSeries)) AppState.archivedSeries = [];
+      for (const i of idxs) {
+        const [removed] = AppState.series.splice(i, 1);
+        if (removed) AppState.archivedSeries.push(removed);
+      }
+      AppState.activeSeriesIdx = Math.max(0, Math.min(AppState.activeSeriesIdx, AppState.series.length - 1));
+      AppState.selectedSeriesIndices.clear();
+      if (AppState.series.length > 0) AppState.selectedSeriesIndices.add(AppState.activeSeriesIdx);
+      AppState.selectedTableCols.clear();
+      AppState.selectedTableRows.clear();
+      AppState.tableCellSel = null;
+      refreshAll();
+      setStatus(`已折叠删除 ${idxs.length} 条曲线（可在左侧「已折叠曲线」抽屉中随时恢复）。`);
     }
 
     function pasteDatasetAfter(afterId = null) {
@@ -8057,7 +8251,10 @@
       sidebarLeft: document.getElementById('sidebarLeft'), sidebarRight: document.getElementById('sidebarRight'), resizerLeft: document.getElementById('resizerLeft'), resizerRight: document.getElementById('resizerRight'), canvasWrap: document.getElementById('canvasWrap'),
 
       selLayoutMode: document.getElementById('selLayoutMode'), manualColBox: document.getElementById('manualColBox'), selXCol: document.getElementById('selXCol'), selYCol: document.getElementById('selYCol'),
-      seriesListBox: document.getElementById('seriesListBox'), seriesList: document.getElementById('seriesList'), seriesCountBadge: document.getElementById('seriesCountBadge'), archivedSeriesWrap: document.getElementById('archivedSeriesWrap'), archivedSeriesTitle: document.getElementById('archivedSeriesTitle'), archivedSeriesList: document.getElementById('archivedSeriesList'), btnRestoreAllArchived: document.getElementById('btnRestoreAllArchived'), btnShowAllSeries: document.getElementById('btnShowAllSeries'), btnHideAllSeries: document.getElementById('btnHideAllSeries'),
+      seriesListBox: document.getElementById('seriesListBox'), seriesList: document.getElementById('seriesList'), seriesCountBadge: document.getElementById('seriesCountBadge'), archivedSeriesWrap: document.getElementById('archivedSeriesWrap'), archivedSeriesTitle: document.getElementById('archivedSeriesTitle'), archivedSeriesList: document.getElementById('archivedSeriesList'), btnRestoreAllArchived: document.getElementById('btnRestoreAllArchived'),
+      btnCopySeries: document.getElementById('btnCopySeries'), btnPasteSeries: document.getElementById('btnPasteSeries'),
+      seriesCtxMenu: document.getElementById('seriesCtxMenu'), ctxSeriesCopy: document.getElementById('ctxSeriesCopy'), ctxSeriesPaste: document.getElementById('ctxSeriesPaste'), ctxSeriesRename: document.getElementById('ctxSeriesRename'), ctxSeriesArchive: document.getElementById('ctxSeriesArchive'),
+      btnTblAddRow: document.getElementById('btnTblAddRow'), btnTblCopy: document.getElementById('btnTblCopy'), btnTblPaste: document.getElementById('btnTblPaste'), btnTblDelete: document.getElementById('btnTblDelete'), btnShowAllSeries: document.getElementById('btnShowAllSeries'), btnHideAllSeries: document.getElementById('btnHideAllSeries'),
 
       panelWorkMode: document.getElementById('panelWorkMode'),
       tabEditGroup: document.getElementById('tabEditGroup'), tabStatGroup: document.getElementById('tabStatGroup'), tabCalcGroup: document.getElementById('tabCalcGroup'),
@@ -8329,8 +8526,27 @@
         const nameEl = div.querySelector('.series-name');
         if (nameEl) nameEl.addEventListener('dblclick', e => { e.stopPropagation(); startInlineRenameSeries(idx, div); });
         div.addEventListener('click', e => { if (e.target.closest('.ds-tab-edit')) return; handleSeriesSelectClick(idx, e); });
+        div.addEventListener('contextmenu', e => {
+          e.preventDefault(); e.stopPropagation(); closeAllPopups();
+          if (!AppState.selectedSeriesIndices.has(idx)) {
+            AppState.activeSeriesIdx = idx;
+            AppState.selectedSeriesIndices.clear();
+            AppState.selectedSeriesIndices.add(idx);
+            AppState.lastClickedSeriesIdx = idx;
+            renderSeriesList(); renderPlot();
+          }
+          AppState.ctxTargetSeriesIdx = idx;
+          updatePasteSeriesBtn();
+          if (dom.seriesCtxMenu) {
+            dom.seriesCtxMenu.classList.add('open');
+            dom.seriesCtxMenu.style.left = `${Math.min(e.clientX, window.innerWidth - dom.seriesCtxMenu.offsetWidth - 6)}px`;
+            dom.seriesCtxMenu.style.top = `${Math.min(e.clientY, window.innerHeight - dom.seriesCtxMenu.offsetHeight - 6)}px`;
+          }
+        });
         dom.seriesList.appendChild(div);
       });
+      if (dom.btnCopySeries) dom.btnCopySeries.disabled = AppState.series.length === 0;
+      updatePasteSeriesBtn();
       renderArchivedSeriesList();
     }
 
@@ -8763,29 +8979,34 @@
       const sigmaCellSet = new Set();
       for (const p of AppState.sigmaPoints) sigmaCellSet.add(`${p.seriesIdx},${p.rowIdx}`);
 
+      const cellRect = getTableCellRect();
       const limit = 1500, frag = document.createDocumentFragment();
       for (const r of rowsToShow.slice(0, limit)) {
-        const tr = document.createElement('tr'), tds = [`<td class="td-idx">${r + 1}</td>`];
+        const isRowSel = AppState.selectedTableRows.has(r);
+        const tr = document.createElement('tr');
+        if (isRowSel) tr.className = 'tr-row-selected';
+        const tds = [`<td class="td-idx${isRowSel ? ' row-selected' : ''}" data-idx-row="${r}" title="点击选中整行（Ctrl多选 / Shift连选，Delete 删当前激活曲线对应点）">${r + 1}</td>`];
         tCols.forEach((tc, ci) => {
           const s = AppState.series[tc.sIdx];
           let text = '', isMod = false;
-          const hasOrig = r < origN && r < s.origX.length;
+          const hasOrig = (s.xCol < 0 && s.yCol < 0) ? (r < s.origX.length) : (r < origN && r < s.origX.length);
           const hasCur = r < s.curX.length;
           if (tc.kind === 'origX') text = hasOrig ? getFormattedOrigVal(s, r, 'x') : '';
           else if (tc.kind === 'origY') text = hasOrig ? getFormattedOrigVal(s, r, 'y') : '';
           else if (tc.kind === 'editX') { text = hasCur ? getFormattedSeriesVal(s, r, 'x') : ''; isMod = hasCur && (r >= s.origX.length || isValModified(s.origX[r], s.curX[r])); }
           else { text = hasCur ? getFormattedSeriesVal(s, r, 'y') : ''; isMod = hasCur && (r >= s.origY.length || isValModified(s.origY[r], s.curY[r])); }
           const isSel = AppState.selectedTableCols.has(ci);
+          const inCellRect = cellRect && r >= cellRect.rMin && r <= cellRect.rMax && ci >= cellRect.cMin && ci <= cellRect.cMax;
           const sepCls = tc.sepCls || '';
           const cellKey = `${tc.sIdx},${r}`;
           const peakGroup = peakCellMap.get(cellKey);
           const isSigma = sigmaCellSet.has(cellKey);
           const markCls = peakGroup ? ' cell-peak' : (isSigma ? ' cell-sigma' : '');
-          const cls = `${tc.isOrig ? 'td-orig' : 'td-edit'}${isSel ? ' col-selected' : ''}${isMod ? ' cell-modified' : ''}${markCls}${sepCls}`;
-          const tip = peakGroup ? `寻峰最高点：${peakGroup}` : (isSigma ? '空白 σ 样本点' : (tc.isOrig ? '' : '双击手改'));
+          const cls = `${tc.isOrig ? 'td-orig' : 'td-edit'}${isSel ? ' col-selected' : ''}${inCellRect ? ' cell-range-selected' : ''}${isMod ? ' cell-modified' : ''}${markCls}${sepCls}`;
+          const tip = peakGroup ? `寻峰最高点：${peakGroup}` : (isSigma ? '空白 σ 样本点' : (tc.isOrig ? '可框选复制' : '可框选复制/粘贴，双击手改'));
           const attrs = tc.isOrig
-            ? (tip ? ` title="${tip}"` : '')
-            : ` data-row="${r}" data-sidx="${tc.sIdx}" data-axis="${tc.kind === 'editX' ? 'x' : 'y'}" title="${tip || '双击手改'}"`;
+            ? ` data-trow="${r}" data-tcol="${ci}" data-sidx="${tc.sIdx}" title="${tip}"`
+            : ` data-trow="${r}" data-tcol="${ci}" data-row="${r}" data-sidx="${tc.sIdx}" data-axis="${tc.kind === 'editX' ? 'x' : 'y'}" title="${tip}"`;
           tds.push(`<td class="${cls}"${attrs}>${text}</td>`);
         });
         tr.innerHTML = tds.join(''); frag.appendChild(tr);
@@ -8990,23 +9211,353 @@
       copyToClipboard(lines.join('\r\n'), `已复制 ${cols.length} 列（${lines.length} 行，${withHeader ? '含表头' : '仅数值'}）。`);
     }
 
-    async function pasteIntoSelectedEditCol() {
-      if (AppState.rightTab !== 'data') return;
-      const editCols = Array.from(AppState.selectedTableCols).sort((a, b) => a - b).filter(ci => AppState.tableCols[ci] && !AppState.tableCols[ci].isOrig);
-      if (editCols.length === 0) { alert('请先选中至少一个“副列（副 X / 副 Y）”。'); return; }
-      let text = '';
-      try { text = await navigator.clipboard.readText(); } catch { text = prompt('请直接粘贴数值列：') || ''; }
-      if (!text.trim()) return;
-      const parsedRows = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').map(l => l.trim()).filter(Boolean).map(l => l.split(/\t|,|;|\s+/).map(v => Number(v))).filter(row => row.some(v => !Number.isNaN(v)));
-      if (parsedRows.length === 0) { alert('未检测到有效数字。'); return; }
-      const firstTc = AppState.tableCols[editCols[0]]; pushHistory(`粘贴覆盖列 (${firstTc.label})`, firstTc.sIdx);
-      const applyRows = Math.min(getRowCount(), parsedRows.length);
-      for (let r = 0; r < applyRows; r++) editCols.forEach((ci, k) => {
-        const val = parsedRows[r][k]; if (val === undefined || Number.isNaN(val)) return;
-        const tc = AppState.tableCols[ci], s = AppState.series[tc.sIdx];
-        if (tc.kind === 'editX') s.curX[r] = val; else s.curY[r] = val;
+    function getTableCellRect() {
+      const sel = AppState.tableCellSel;
+      if (!sel) return null;
+      return {
+        rMin: Math.min(sel.r1, sel.r2),
+        rMax: Math.max(sel.r1, sel.r2),
+        cMin: Math.min(sel.c1, sel.c2),
+        cMax: Math.max(sel.c1, sel.c2)
+      };
+    }
+
+    function applyTableCellSelVisuals() {
+      if (!dom.dataTableBody) return;
+      const rect = getTableCellRect();
+      dom.dataTableBody.querySelectorAll('td.cell-range-selected').forEach(td => td.classList.remove('cell-range-selected'));
+      if (!rect) return;
+      dom.dataTableBody.querySelectorAll('td[data-trow][data-tcol]').forEach(td => {
+        const r = Number(td.dataset.trow), c = Number(td.dataset.tcol);
+        if (r >= rect.rMin && r <= rect.rMax && c >= rect.cMin && c <= rect.cMax) {
+          td.classList.add('cell-range-selected');
+        }
       });
-      setStatus(`已粘贴 ${applyRows} 行到选中的 ${editCols.length} 个修改列。`); refreshAll();
+    }
+
+    function ensureEditColsVisible() {
+      if (!AppState.showEditCols) {
+        AppState.showEditCols = true;
+        if (dom.chkShowEditCols) dom.chkShowEditCols.checked = true;
+      }
+    }
+
+    function resizeSeriesCurLength(s, newLen) {
+      if (newLen <= s.curX.length) return;
+      const oldLen = s.curX.length;
+      const nx = new Float64Array(newLen), ny = new Float64Array(newLen);
+      nx.set(s.curX); ny.set(s.curY);
+      const stepX = oldLen >= 2 ? (s.curX[oldLen - 1] - s.curX[oldLen - 2]) : 0.01;
+      const lastX = oldLen >= 1 ? s.curX[oldLen - 1] : 0;
+      const lastY = oldLen >= 1 ? s.curY[oldLen - 1] : 0;
+      for (let i = oldLen; i < newLen; i++) {
+        nx[i] = lastX + stepX * (i - oldLen + 1);
+        ny[i] = lastY;
+      }
+      s.curX = nx; s.curY = ny;
+    }
+
+    function addTableRows(count = 1) {
+      if (AppState.rightTab !== 'data') return;
+      const nAdd = Math.max(1, Math.min(500, Math.floor(Number(count) || 1)));
+      if (AppState.series.length === 0) {
+        AppState.layoutMode = 'xyxy';
+        if (dom.selLayoutMode) dom.selLayoutMode.value = 'xyxy';
+        if (dom.manualColBox) dom.manualColBox.style.display = 'none';
+        if (dom.seriesListBox) dom.seriesListBox.style.display = '';
+        const initX = new Float64Array(nAdd), initY = new Float64Array(nAdd);
+        for (let i = 0; i < nAdd; i++) { initX[i] = i * 0.01; initY[i] = 0; }
+        AppState.series.push({
+          id: `manual_${Date.now()}`,
+          name: '新曲线_1',
+          xCol: -1, yCol: -1,
+          color: SERIES_COLORS[0],
+          visible: true, isSimulated: false, simBaseId: '',
+          origX: new Float64Array(initX), origY: new Float64Array(initY),
+          curX: initX, curY: initY
+        });
+        AppState.activeSeriesIdx = 0;
+        AppState.selectedSeriesIndices = new Set([0]);
+        ensureEditColsVisible();
+        resetView();
+        refreshAll();
+        setStatus(`已新建曲线「新曲线_1」并添加 ${nAdd} 行数据（可直接双击修改或粘贴 Excel/Origin 数据）。`);
+        return;
+      }
+      const targetIdxs = getSelectedSeriesIndices('active');
+      if (targetIdxs.length === 0) return;
+      let insertAt = -1;
+      const rect = getTableCellRect();
+      if (AppState.selectedTableRows.size > 0) {
+        insertAt = Math.max(...Array.from(AppState.selectedTableRows)) + 1;
+      } else if (rect) {
+        insertAt = rect.rMax + 1;
+      }
+      pushHistoryBatch(`数据表新增 ${nAdd} 行`, targetIdxs);
+      for (const sIdx of targetIdxs) {
+        const s = AppState.series[sIdx];
+        if (!s) continue;
+        const oldLen = s.curX.length;
+        const pos = (insertAt < 0 || insertAt > oldLen) ? oldLen : insertAt;
+        const nx = new Float64Array(oldLen + nAdd), ny = new Float64Array(oldLen + nAdd);
+        nx.set(s.curX.subarray(0, pos), 0);
+        ny.set(s.curY.subarray(0, pos), 0);
+        for (let k = 0; k < nAdd; k++) {
+          let vx = 0, vy = 0;
+          if (pos > 0 && pos < oldLen) {
+            const t = (k + 1) / (nAdd + 1);
+            vx = s.curX[pos - 1] + (s.curX[pos] - s.curX[pos - 1]) * t;
+            vy = s.curY[pos - 1] + (s.curY[pos] - s.curY[pos - 1]) * t;
+          } else if (oldLen >= 2) {
+            const stepX = pos === 0 ? (s.curX[0] - s.curX[1]) : (s.curX[oldLen - 1] - s.curX[oldLen - 2]);
+            const baseIdx = pos === 0 ? 0 : oldLen - 1;
+            vx = s.curX[baseIdx] + stepX * (k + 1);
+            vy = s.curY[baseIdx];
+          } else if (oldLen === 1) {
+            vx = s.curX[0] + 0.01 * (k + 1);
+            vy = s.curY[0];
+          }
+          nx[pos + k] = vx; ny[pos + k] = vy;
+        }
+        nx.set(s.curX.subarray(pos), pos + nAdd);
+        ny.set(s.curY.subarray(pos), pos + nAdd);
+        s.curX = nx; s.curY = ny;
+      }
+      ensureEditColsVisible();
+      AppState.selectedTableRows.clear();
+      const refS = AppState.series[targetIdxs[0]];
+      const finalPos = (insertAt < 0 || insertAt > refS.curX.length - nAdd) ? (refS.curX.length - nAdd) : insertAt;
+      for (let k = 0; k < nAdd; k++) AppState.selectedTableRows.add(finalPos + k);
+      AppState.tableCellSel = null;
+      refreshAll();
+      setStatus(`已为选中 ${targetIdxs.length} 条曲线插入 ${nAdd} 行新数据（第 #${finalPos + 1} 行起，支持 Ctrl+Z 撤销）。`);
+    }
+
+    function getCellDisplayTextByCol(tc, r) {
+      const s = AppState.series[tc.sIdx];
+      if (!s) return '';
+      const origN = getRowCount();
+      const hasOrig = (s.xCol < 0 && s.yCol < 0) ? (r < s.origX.length) : (r < origN && r < s.origX.length);
+      const hasCur = r < s.curX.length;
+      if (tc.kind === 'origX') return hasOrig ? getFormattedOrigVal(s, r, 'x') : '';
+      if (tc.kind === 'origY') return hasOrig ? getFormattedOrigVal(s, r, 'y') : '';
+      if (tc.kind === 'editX') return hasCur ? getFormattedSeriesVal(s, r, 'x') : '';
+      return hasCur ? getFormattedSeriesVal(s, r, 'y') : '';
+    }
+
+    function copyTableSelection() {
+      if (AppState.rightTab !== 'data') return false;
+      const rect = getTableCellRect();
+      if (rect) {
+        const lines = [];
+        for (let r = rect.rMin; r <= rect.rMax; r++) {
+          const vals = [];
+          for (let c = rect.cMin; c <= rect.cMax; c++) {
+            const tc = AppState.tableCols[c];
+            vals.push(tc ? getCellDisplayTextByCol(tc, r) : '');
+          }
+          lines.push(vals.join('\t'));
+        }
+        copyToClipboard(lines.join('\r\n'), `已复制框选区域（${rect.rMax - rect.rMin + 1} 行 × ${rect.cMax - rect.cMin + 1} 列）。`);
+        return true;
+      }
+      if (AppState.selectedTableRows.size > 0) {
+        const rows = Array.from(AppState.selectedTableRows).sort((a, b) => a - b);
+        const lines = rows.map(r => AppState.tableCols.map(tc => getCellDisplayTextByCol(tc, r)).join('\t'));
+        copyToClipboard(lines.join('\r\n'), `已复制选中的 ${rows.length} 行数据。`);
+        return true;
+      }
+      if (AppState.selectedTableCols.size > 0) {
+        copyTableCols(AppState.selectedTableCols, true);
+        return true;
+      }
+      setStatus('请先在表格中框选单元格、点击行号 # 或点击表头列后再复制。');
+      return false;
+    }
+
+    async function pasteTableSelection(clipTextOpt = null) {
+      if (AppState.rightTab !== 'data') return;
+      let text = typeof clipTextOpt === 'string' ? clipTextOpt : '';
+      if (!text) {
+        try { text = await navigator.clipboard.readText(); } catch { text = prompt('请直接粘贴数据（支持 Excel / Origin 制表符或逗号分隔）：') || ''; }
+      }
+      if (!text || !text.trim()) return;
+      const parsedRows = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n')
+        .map(l => l.trim()).filter(Boolean)
+        .map(l => l.split(/\t|,|;|\s+/).map(v => Number(v)))
+        .filter(row => row.some(v => !Number.isNaN(v)));
+      if (parsedRows.length === 0) { alert('剪贴板中未检测到有效数字。'); return; }
+
+      if (AppState.series.length === 0) {
+        AppState.layoutMode = 'xyxy';
+        if (dom.selLayoutMode) dom.selLayoutMode.value = 'xyxy';
+        if (dom.manualColBox) dom.manualColBox.style.display = 'none';
+        if (dom.seriesListBox) dom.seriesListBox.style.display = '';
+        const xArr = new Float64Array(parsedRows.length), yArr = new Float64Array(parsedRows.length);
+        for (let i = 0; i < parsedRows.length; i++) {
+          xArr[i] = Number.isFinite(parsedRows[i][0]) ? parsedRows[i][0] : i;
+          yArr[i] = (parsedRows[i].length > 1 && Number.isFinite(parsedRows[i][1])) ? parsedRows[i][1] : xArr[i];
+        }
+        AppState.series.push({
+          id: `paste_tbl_${Date.now()}`, name: '粘贴曲线_1', xCol: -1, yCol: -1,
+          color: SERIES_COLORS[0], visible: true, isSimulated: false, simBaseId: '',
+          origX: new Float64Array(xArr), origY: new Float64Array(yArr), curX: xArr, curY: yArr
+        });
+        AppState.activeSeriesIdx = 0;
+        AppState.selectedSeriesIndices = new Set([0]);
+        ensureEditColsVisible();
+        resetView(); refreshAll();
+        setStatus(`已粘贴并新建曲线「粘贴曲线_1」（${parsedRows.length} 行）。`);
+        return;
+      }
+
+      ensureEditColsVisible();
+      if (AppState.tableCols.length === 0) renderDataTable();
+
+      const rect = getTableCellRect();
+      let startRow = 0;
+      let targetCols = [];
+      let mappedFromOrig = false;
+
+      const mapColToEdit = (ci) => {
+        const tc = AppState.tableCols[ci];
+        if (!tc) return null;
+        if (!tc.isOrig) return tc;
+        mappedFromOrig = true;
+        return { sIdx: tc.sIdx, kind: tc.kind === 'origX' ? 'editX' : 'editY' };
+      };
+
+      const maxColsInClip = Math.max(...parsedRows.map(r => r.length));
+      if (rect) {
+        startRow = rect.rMin;
+        const cCount = Math.max(rect.cMax - rect.cMin + 1, maxColsInClip);
+        for (let k = 0; k < cCount; k++) {
+          const ci = rect.cMin + k;
+          if (ci < AppState.tableCols.length) targetCols.push(mapColToEdit(ci));
+        }
+      } else if (AppState.selectedTableRows.size > 0) {
+        startRow = Math.min(...Array.from(AppState.selectedTableRows));
+        const sIdx = Math.max(0, Math.min(AppState.series.length - 1, AppState.activeSeriesIdx));
+        targetCols = [{ sIdx, kind: 'editX' }, { sIdx, kind: 'editY' }].slice(0, Math.max(1, maxColsInClip));
+      } else if (AppState.selectedTableCols.size > 0) {
+        startRow = 0;
+        const selCols = Array.from(AppState.selectedTableCols).sort((a, b) => a - b);
+        targetCols = selCols.map(mapColToEdit).filter(Boolean);
+      } else {
+        const sIdx = Math.max(0, Math.min(AppState.series.length - 1, AppState.activeSeriesIdx));
+        const s = AppState.series[sIdx];
+        startRow = s ? s.curX.length : 0;
+        targetCols = maxColsInClip >= 2 ? [{ sIdx, kind: 'editX' }, { sIdx, kind: 'editY' }] : [{ sIdx, kind: 'editY' }];
+      }
+
+      targetCols = targetCols.filter(Boolean);
+      if (targetCols.length === 0) { alert('未找到可粘贴的目标列。'); return; }
+
+      const touchedSeries = Array.from(new Set(targetCols.map(t => t.sIdx)));
+      pushHistoryBatch(`数据表粘贴 ${parsedRows.length} 行`, touchedSeries);
+      for (const sIdx of touchedSeries) {
+        const s = AppState.series[sIdx];
+        if (s && startRow + parsedRows.length > s.curX.length) {
+          resizeSeriesCurLength(s, startRow + parsedRows.length);
+        }
+      }
+      for (let r = 0; r < parsedRows.length; r++) {
+        const destR = startRow + r;
+        targetCols.forEach((tc, k) => {
+          const val = parsedRows[r][k];
+          if (val === undefined || Number.isNaN(val)) return;
+          const s = AppState.series[tc.sIdx];
+          if (!s || destR >= s.curX.length) return;
+          if (tc.kind === 'editX') s.curX[destR] = val;
+          else s.curY[destR] = val;
+        });
+      }
+      refreshAll();
+      setStatus(`已粘贴 ${parsedRows.length} 行 × ${Math.min(targetCols.length, maxColsInClip)} 列（从第 #${startRow + 1} 行起${mappedFromOrig ? '，已自动写入对应副X/副Y以保护原始数据' : ''}）。`);
+    }
+
+    function deleteTableSelection() {
+      if (AppState.rightTab !== 'data') return false;
+      // 1. 选中整行：默认仅删除当前激活/选中曲线的对应行点
+      if (AppState.selectedTableRows.size > 0) {
+        const rowsSet = new Set(AppState.selectedTableRows);
+        const targetIdxs = getSelectedSeriesIndices('active');
+        if (targetIdxs.length === 0) return false;
+        pushHistoryBatch(`删除选中 ${rowsSet.size} 行数据点`, targetIdxs);
+        let removedTotal = 0;
+        for (const sIdx of targetIdxs) {
+          const s = AppState.series[sIdx];
+          if (!s) continue;
+          const keepX = [], keepY = [];
+          for (let i = 0; i < s.curX.length; i++) {
+            if (!rowsSet.has(i)) { keepX.push(s.curX[i]); keepY.push(s.curY[i]); }
+            else removedTotal++;
+          }
+          if (keepX.length === 0) {
+            alert(`曲线「${s.name}」至少需保留 1 个数据点，已跳过全清空。`);
+            continue;
+          }
+          s.curX = Float64Array.from(keepX);
+          s.curY = Float64Array.from(keepY);
+        }
+        ensureEditColsVisible();
+        AppState.selectedTableRows.clear();
+        AppState.lastClickedTableRow = -1;
+        refreshAll();
+        setStatus(`已从当前选中的 ${targetIdxs.length} 条曲线中删除 ${rowsSet.size} 行数据点（共移除 ${removedTotal} 点，可 Ctrl+Z 撤销）。`);
+        return true;
+      }
+      // 2. 选中单元格区域：删除区域所涉曲线的对应行数据点（成对移除防断线）
+      const rect = getTableCellRect();
+      if (rect) {
+        const sIdxSet = new Set();
+        for (let c = rect.cMin; c <= rect.cMax; c++) {
+          const tc = AppState.tableCols[c];
+          if (tc) sIdxSet.add(tc.sIdx);
+        }
+        const targetIdxs = Array.from(sIdxSet);
+        if (targetIdxs.length === 0) return false;
+        const delCount = rect.rMax - rect.rMin + 1;
+        pushHistoryBatch(`删除框选区 ${delCount} 行数据点`, targetIdxs);
+        for (const sIdx of targetIdxs) {
+          const s = AppState.series[sIdx];
+          if (!s) continue;
+          const keepX = [], keepY = [];
+          for (let i = 0; i < s.curX.length; i++) {
+            if (i < rect.rMin || i > rect.rMax) { keepX.push(s.curX[i]); keepY.push(s.curY[i]); }
+          }
+          if (keepX.length === 0) {
+            alert(`曲线「${s.name}」至少需保留 1 个数据点，已跳过全清空。`);
+            continue;
+          }
+          s.curX = Float64Array.from(keepX);
+          s.curY = Float64Array.from(keepY);
+        }
+        ensureEditColsVisible();
+        AppState.tableCellSel = null;
+        refreshAll();
+        setStatus(`已删除框选区间涉及的 ${targetIdxs.length} 条曲线第 #${rect.rMin + 1}–#${rect.rMax + 1} 行数据点（可 Ctrl+Z 撤销）。`);
+        return true;
+      }
+      // 3. 选中整列：折叠移除对应曲线（可恢复）
+      if (AppState.selectedTableCols.size > 0) {
+        const sIdxSet = new Set();
+        for (const ci of AppState.selectedTableCols) {
+          const tc = AppState.tableCols[ci];
+          if (tc) sIdxSet.add(tc.sIdx);
+        }
+        const idxs = Array.from(sIdxSet);
+        if (idxs.length > 0) {
+          archiveSelectedSeries(idxs);
+          return true;
+        }
+      }
+      setStatus('请先点击行号 # 选中行、框选单元格或选中表头列后再删除。');
+      return false;
+    }
+
+    async function pasteIntoSelectedEditCol() {
+      await pasteTableSelection();
     }
 
     function cutAndResetSelectedCols() {
@@ -9025,7 +9576,7 @@
     }
 
     function updateActionButtons() {
-      const hasData = getRowCount() > 0, hLen = AppState.history.length, rLen = AppState.redoStack.length;
+      const hasData = getMaxRowCount() > 0, hLen = AppState.history.length, rLen = AppState.redoStack.length;
       dom.btnUndo.disabled = hLen === 0; dom.btnRedo.disabled = rLen === 0;
       dom.btnUndo.textContent = hLen > 0 ? `撤销 (${hLen})` : '撤销';
       dom.btnRedo.textContent = rLen > 0 ? `恢复 (${rLen})` : '恢复';
@@ -9261,7 +9812,7 @@
       parseDelimitedText(lines.join('\n'), '示例_1-3-5uM多组SWV.tsv');
     }
 
-    function closeAllPopups() { dom.ddImport.classList.remove('open'); dom.ddSave.classList.remove('open'); dom.ddExport.classList.remove('open'); dom.ddAccount.classList.remove('open'); dom.colCtxMenu.classList.remove('open'); if (dom.dsCtxMenu) dom.dsCtxMenu.classList.remove('open'); }
+    function closeAllPopups() { dom.ddImport.classList.remove('open'); dom.ddSave.classList.remove('open'); dom.ddExport.classList.remove('open'); dom.ddAccount.classList.remove('open'); dom.colCtxMenu.classList.remove('open'); if (dom.dsCtxMenu) dom.dsCtxMenu.classList.remove('open'); if (dom.seriesCtxMenu) dom.seriesCtxMenu.classList.remove('open'); }
 
     function bindEvents() {
       document.querySelectorAll('[data-dd]').forEach(btn => {
@@ -9488,8 +10039,25 @@
       }
       window.addEventListener('storage', e => {
         if (e.key === CROSS_TAB_DS_CLIP_KEY) syncCopiedDatasetFromStorage();
+        if (e.key === CROSS_TAB_SERIES_CLIP_KEY) syncCopiedSeriesFromStorage();
       });
       syncCopiedDatasetFromStorage();
+      syncCopiedSeriesFromStorage();
+
+      // 左侧曲线复制 / 粘贴按钮与右键菜单 (v6.10.0)
+      if (dom.btnCopySeries) dom.btnCopySeries.addEventListener('click', () => copySelectedSeriesToClipboard());
+      if (dom.btnPasteSeries) dom.btnPasteSeries.addEventListener('click', () => pasteCopiedSeriesToCurrent());
+      if (dom.ctxSeriesCopy) dom.ctxSeriesCopy.addEventListener('click', () => { closeAllPopups(); copySelectedSeriesToClipboard(); });
+      if (dom.ctxSeriesPaste) dom.ctxSeriesPaste.addEventListener('click', () => { closeAllPopups(); pasteCopiedSeriesToCurrent(); });
+      if (dom.ctxSeriesRename) {
+        dom.ctxSeriesRename.addEventListener('click', () => {
+          const idx = AppState.ctxTargetSeriesIdx; closeAllPopups();
+          if (idx < 0 || idx >= AppState.series.length) return;
+          const rowEl = dom.seriesList && dom.seriesList.children[idx];
+          if (rowEl) startInlineRenameSeries(idx, rowEl);
+        });
+      }
+      if (dom.ctxSeriesArchive) dom.ctxSeriesArchive.addEventListener('click', () => { closeAllPopups(); archiveSelectedSeries(); });
 
       dom.dropZone.addEventListener('dragover', e => { e.preventDefault(); dom.dropOverlay.classList.add('visible'); });
       dom.dropZone.addEventListener('dragleave', e => { if (!dom.dropZone.contains(e.relatedTarget)) dom.dropOverlay.classList.remove('visible'); });
@@ -11448,9 +12016,25 @@
           refreshAll();
         }
       });
-      dom.chkShowOrigCols.addEventListener('change', () => { AppState.showOrigCols = dom.chkShowOrigCols.checked; AppState.selectedTableCols.clear(); renderDataTable(); });
-      dom.chkShowEditCols.addEventListener('change', () => { AppState.showEditCols = dom.chkShowEditCols.checked; AppState.selectedTableCols.clear(); renderDataTable(); });
+      dom.chkShowOrigCols.addEventListener('change', () => { AppState.showOrigCols = dom.chkShowOrigCols.checked; AppState.selectedTableCols.clear(); AppState.tableCellSel = null; renderDataTable(); });
+      dom.chkShowEditCols.addEventListener('change', () => { AppState.showEditCols = dom.chkShowEditCols.checked; AppState.selectedTableCols.clear(); AppState.tableCellSel = null; renderDataTable(); });
       dom.chkOnlyModified.addEventListener('change', () => { AppState.onlyModifiedRows = dom.chkOnlyModified.checked; renderDataTable(); });
+      if (dom.btnTblAddRow) {
+        dom.btnTblAddRow.addEventListener('click', e => {
+          if (e.shiftKey) {
+            const inp = prompt('请输入要新增的数据行数（1–500）：', '5');
+            if (inp === null) return;
+            const cnt = Math.floor(Number(inp));
+            if (!Number.isFinite(cnt) || cnt < 1) { alert('请输入有效正整数。'); return; }
+            addTableRows(cnt);
+          } else {
+            addTableRows(1);
+          }
+        });
+      }
+      if (dom.btnTblCopy) dom.btnTblCopy.addEventListener('click', () => copyTableSelection());
+      if (dom.btnTblPaste) dom.btnTblPaste.addEventListener('click', () => pasteTableSelection());
+      if (dom.btnTblDelete) dom.btnTblDelete.addEventListener('click', () => deleteTableSelection());
       dom.btnCopyStatTable.addEventListener('click', () => { const m = buildStatsMatrix(); copyToClipboard([...m.headerMatrix.map(r => r.join('\t')), ...m.strMatrix.map(r => r.join('\t'))].join('\r\n'), '已复制完整峰统计表。'); });
       dom.btnCopySigmaTable.addEventListener('click', () => { const m = buildSigmaMatrix(); copyToClipboard([...m.headerMatrix.map(r => r.join('\t')), ...m.strMatrix.map(r => r.join('\t'))].join('\r\n'), '已复制完整 σ 计算表。'); });
       dom.btnCopyLodTable.addEventListener('click', () => { const m = buildLodMatrix(); copyToClipboard([...m.headerMatrix.map(r => r.join('\t')), ...m.strMatrix.map(r => r.join('\t'))].join('\r\n'), '已复制完整 LOD 计算表。'); });
@@ -11461,10 +12045,12 @@
         const gTh = e.target.closest('th[data-gidx]');
         if (gTh) {
           const sIdx = Number(gTh.dataset.gidx); if (!e.ctrlKey && !e.metaKey) AppState.selectedTableCols.clear();
+          AppState.selectedTableRows.clear(); AppState.tableCellSel = null;
           AppState.tableCols.forEach((tc, ci) => { if (tc.sIdx === sIdx) AppState.selectedTableCols.add(ci); });
           renderDataTable(); return;
         }
         const th = e.target.closest('th[data-tcol]'); if (!th) return;
+        AppState.selectedTableRows.clear(); AppState.tableCellSel = null;
         const total = AppState.tableCols.length;
         if (th.dataset.tcol === 'all') {
           if (AppState.selectedTableCols.size === total) AppState.selectedTableCols.clear();
@@ -11532,8 +12118,28 @@
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
           if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
           const selText = window.getSelection ? window.getSelection().toString() : '';
-          if (!selText && AppState.selectedTableCols.size > 0) { e.preventDefault(); copyTableCols(AppState.selectedTableCols, true); }
+          if (!selText && AppState.rightTab === 'data' && (AppState.tableCellSel || AppState.selectedTableRows.size > 0 || AppState.selectedTableCols.size > 0)) {
+            e.preventDefault(); copyTableSelection();
+          } else if (!selText && AppState.selectedTableCols.size > 0) {
+            e.preventDefault(); copyTableCols(AppState.selectedTableCols, true);
+          }
         }
+        if (e.key === 'Delete' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+          if (AppState.rightTab === 'data' && (AppState.selectedTableRows.size > 0 || AppState.tableCellSel || AppState.selectedTableCols.size > 0)) {
+            e.preventDefault(); deleteTableSelection();
+          }
+        }
+      });
+
+      window.addEventListener('paste', e => {
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+        if (AppState.rightTab !== 'data') return;
+        if (!AppState.tableCellSel && AppState.selectedTableRows.size === 0 && AppState.selectedTableCols.size === 0) return;
+        const clipText = e.clipboardData && e.clipboardData.getData('text');
+        if (!clipText || !clipText.trim()) return;
+        e.preventDefault();
+        pasteTableSelection(clipText);
       });
 
       // 全局底层输入确认架构（v6.6.8）：所有单行/数值输入框按 Enter 默认立即提交生效
@@ -11583,20 +12189,67 @@
         if (delSigma) { const uid = Number(delSigma.dataset.sigmaDel); AppState.sigmaPoints = AppState.sigmaPoints.filter(p => p.uid !== uid); refreshAll(); return; }
         const delLod = e.target.closest('[data-lod-del]');
         if (delLod) { const uid = Number(delLod.dataset.lodDel); AppState.lodRows = AppState.lodRows.filter(r => r.uid !== uid); refreshAll(); return; }
-        // 点击曲线数据表某行，在画布高亮定位对应数据点
+        // 点击曲线数据表某行/行号/单元格：支持行号多选与画布点高亮
         if (AppState.rightTab === 'data') {
-          const tdEdit = e.target.closest('td[data-row]');
-          const tr = e.target.closest('tr');
-          if (tdEdit) {
-            AppState.selectedTableRow = Number(tdEdit.dataset.row);
-            AppState.activeSeriesIdx = Number(tdEdit.dataset.sidx);
+          const tdIdx = e.target.closest('td.td-idx[data-idx-row]');
+          if (tdIdx) {
+            const rNum = Number(tdIdx.dataset.idxRow);
+            AppState.selectedTableCols.clear();
+            AppState.tableCellSel = null;
+            if (e.shiftKey && AppState.lastClickedTableRow >= 0) {
+              const a = Math.min(AppState.lastClickedTableRow, rNum), b = Math.max(AppState.lastClickedTableRow, rNum);
+              if (!e.ctrlKey && !e.metaKey) AppState.selectedTableRows.clear();
+              for (let r = a; r <= b; r++) AppState.selectedTableRows.add(r);
+            } else if (e.ctrlKey || e.metaKey) {
+              if (AppState.selectedTableRows.has(rNum)) AppState.selectedTableRows.delete(rNum);
+              else AppState.selectedTableRows.add(rNum);
+              AppState.lastClickedTableRow = rNum;
+            } else {
+              if (AppState.selectedTableRows.size === 1 && AppState.selectedTableRows.has(rNum)) AppState.selectedTableRows.clear();
+              else { AppState.selectedTableRows.clear(); AppState.selectedTableRows.add(rNum); }
+              AppState.lastClickedTableRow = rNum;
+            }
+            AppState.selectedTableRow = rNum;
+            renderDataTable(); renderPlot(); return;
+          }
+          const tdCell = e.target.closest('td[data-trow][data-tcol]');
+          if (tdCell) {
+            AppState.selectedTableRow = Number(tdCell.dataset.trow);
+            const sIdx = Number(tdCell.dataset.sidx);
+            if (Number.isFinite(sIdx) && sIdx >= 0 && sIdx < AppState.series.length) AppState.activeSeriesIdx = sIdx;
             renderPlot();
-          } else if (tr && tr.firstElementChild && tr.firstElementChild.classList.contains('td-idx')) {
-            const rNum = Number(tr.firstElementChild.textContent) - 1;
-            if (!Number.isNaN(rNum) && rNum >= 0) { AppState.selectedTableRow = rNum; renderPlot(); }
           }
         }
       });
+
+      // 曲线数据表鼠标拖选单元格区域 (v6.10.0)
+      dom.dataTableBody.addEventListener('mousedown', e => {
+        if (AppState.rightTab !== 'data' || e.button !== 0) return;
+        const td = e.target.closest('td[data-trow][data-tcol]');
+        if (!td) return;
+        const r = Number(td.dataset.trow), c = Number(td.dataset.tcol);
+        AppState.selectedTableCols.clear();
+        AppState.selectedTableRows.clear();
+        if (e.shiftKey && AppState.tableDragAnchor) {
+          AppState.tableCellSel = { r1: AppState.tableDragAnchor.r, c1: AppState.tableDragAnchor.c, r2: r, c2: c };
+        } else {
+          AppState.tableDragAnchor = { r, c };
+          AppState.tableCellSel = { r1: r, c1: c, r2: r, c2: c };
+          AppState.isDraggingTableCells = true;
+        }
+        applyTableCellSelVisuals();
+      });
+      dom.dataTableBody.addEventListener('mousemove', e => {
+        if (!AppState.isDraggingTableCells || AppState.rightTab !== 'data' || !AppState.tableDragAnchor) return;
+        const td = e.target.closest('td[data-trow][data-tcol]');
+        if (!td) return;
+        const r = Number(td.dataset.trow), c = Number(td.dataset.tcol);
+        if (!AppState.tableCellSel || AppState.tableCellSel.r2 !== r || AppState.tableCellSel.c2 !== c) {
+          AppState.tableCellSel = { r1: AppState.tableDragAnchor.r, c1: AppState.tableDragAnchor.c, r2: r, c2: c };
+          applyTableCellSelVisuals();
+        }
+      });
+      window.addEventListener('mouseup', () => { AppState.isDraggingTableCells = false; });
 
       dom.dataTableBody.addEventListener('change', e => {
         const enChk = e.target.closest('[data-lod-en]');
