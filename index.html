@@ -459,7 +459,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.11.2</span>
+        <span class="ver">v6.11.3</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -2049,7 +2049,9 @@
     const DATASET_KEYS = [
       'fileName', 'headerRows', 'colNames', 'colGroups', 'colFormats',
       'rawRows', 'numericCols', 'layoutMode', 'series', 'activeSeriesIdx',
-      'manualXCol', 'manualYCol', 'peakStats', 'peakGroupCounter', 'sigmaPoints',
+      'manualXCol', 'manualYCol', 'peakStats', 'peakGroupCounter', 'sigmaPoints', 'sigmaMultiResults',
+      'lodRows', 'lodUidCounter', 'lodSelectedSigmaId', 'lodManualSigma',
+      'errBarRows', 'errBarUidCounter',
       'view', 'history', 'redoStack', 'peakSelection', 'peakSelections', 'moveSelection', 'editingStatUid', 'archivedSeries'
     ];
 
@@ -2057,7 +2059,9 @@
       return {
         fileName: '', headerRows: [], colNames: [], colGroups: [], colFormats: [],
         rawRows: [], numericCols: [], layoutMode: 'xyxy', series: [], activeSeriesIdx: 0,
-        manualXCol: 0, manualYCol: 1, peakStats: [], peakGroupCounter: 1, sigmaPoints: [],
+        manualXCol: 0, manualYCol: 1, peakStats: [], peakGroupCounter: 1, sigmaPoints: [], sigmaMultiResults: [],
+        lodRows: [], lodUidCounter: 1, lodSelectedSigmaId: '', lodManualSigma: NaN,
+        errBarRows: [], errBarUidCounter: 1,
         view: { xMin: 0, xMax: 1, yMin: 0, yMax: 1 }, history: [], redoStack: [],
         peakSelection: null, peakSelections: [], moveSelection: null, editingStatUid: null, archivedSeries: []
       };
@@ -2076,6 +2080,16 @@
       for (const k of DATASET_KEYS) AppState[k] = ds.state[k];
       if (!Array.isArray(AppState.peakSelections)) AppState.peakSelections = AppState.peakSelection ? [AppState.peakSelection] : [];
       if (!Array.isArray(AppState.archivedSeries)) AppState.archivedSeries = [];
+      if (!Array.isArray(AppState.sigmaMultiResults)) AppState.sigmaMultiResults = [];
+      if (!Array.isArray(AppState.lodRows)) AppState.lodRows = [];
+      if (!Number.isFinite(Number(AppState.lodUidCounter))) AppState.lodUidCounter = AppState.lodRows.length + 1;
+      if (typeof AppState.lodSelectedSigmaId !== 'string') AppState.lodSelectedSigmaId = '';
+      if (typeof AppState.lodManualSigma !== 'number') AppState.lodManualSigma = NaN;
+      if (!Array.isArray(AppState.errBarRows)) AppState.errBarRows = [];
+      if (!Number.isFinite(Number(AppState.errBarUidCounter))) AppState.errBarUidCounter = AppState.errBarRows.length + 1;
+      if (dom.selLodSigma) dom.selLodSigma.value = AppState.lodSelectedSigmaId || '';
+      if (dom.numLodManualSigma) dom.numLodManualSigma.value = Number.isFinite(AppState.lodManualSigma) ? AppState.lodManualSigma : '';
+      if (window.updateSigmaMultiUI) window.updateSigmaMultiUI();
       AppState.selectedTableCols.clear();
       AppState.selectedTableRows.clear();
       AppState.lastClickedTableRow = -1;
@@ -2154,13 +2168,28 @@
         peakStats: Array.isArray(src.peakStats) ? src.peakStats.map(p => ({ ...p, uid: AppState.peakUidCounter++ })) : [],
         peakGroupCounter: src.peakGroupCounter || 1,
         sigmaPoints: Array.isArray(src.sigmaPoints) ? src.sigmaPoints.map(p => ({ ...p, uid: AppState.sigmaUidCounter++ })) : [],
+        sigmaMultiResults: Array.isArray(src.sigmaMultiResults) ? src.sigmaMultiResults.map(r => ({ ...r })) : [],
+        lodRows: Array.isArray(src.lodRows) ? src.lodRows.map(r => ({ ...r })) : [],
+        lodUidCounter: src.lodUidCounter || ((src.lodRows && src.lodRows.length) ? src.lodRows.length + 1 : 1),
+        lodSelectedSigmaId: src.lodSelectedSigmaId || '',
+        lodManualSigma: typeof src.lodManualSigma === 'number' ? src.lodManualSigma : NaN,
+        errBarRows: Array.isArray(src.errBarRows) ? src.errBarRows.map(r => ({ ...r, vals: Array.isArray(r.vals) ? [...r.vals] : r.vals, seriesIds: Array.isArray(r.seriesIds) ? [...r.seriesIds] : r.seriesIds })) : [],
+        errBarUidCounter: src.errBarUidCounter || ((src.errBarRows && src.errBarRows.length) ? src.errBarRows.length + 1 : 1),
         view: src.view ? { ...src.view } : { xMin: 0, xMax: 1, yMin: 0, yMax: 1 },
         history: [],
         redoStack: [],
         peakSelection: null,
         peakSelections: [],
         moveSelection: null,
-        editingStatUid: null
+        editingStatUid: null,
+        archivedSeries: Array.isArray(src.archivedSeries) ? src.archivedSeries.map((s, idx) => ({
+          ...s,
+          id: `arch_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+          origX: Float64Array.from(s.origX || []),
+          origY: Float64Array.from(s.origY || []),
+          curX: Float64Array.from(s.curX || []),
+          curY: Float64Array.from(s.curY || [])
+        })) : []
       };
     }
 
@@ -2209,6 +2238,13 @@
         peakStats: st.peakStats || [],
         peakGroupCounter: st.peakGroupCounter || 1,
         sigmaPoints: st.sigmaPoints || [],
+        sigmaMultiResults: st.sigmaMultiResults || [],
+        lodRows: st.lodRows || [],
+        lodUidCounter: st.lodUidCounter || 1,
+        lodSelectedSigmaId: st.lodSelectedSigmaId || '',
+        lodManualSigma: Number.isFinite(st.lodManualSigma) ? st.lodManualSigma : null,
+        errBarRows: st.errBarRows || [],
+        errBarUidCounter: st.errBarUidCounter || 1,
         view: st.view || { xMin: 0, xMax: 1, yMin: 0, yMax: 1 }
       };
     }
@@ -2240,6 +2276,13 @@
         peakStats: Array.isArray(d.peakStats) ? d.peakStats.map(p => ({ ...p, uid: AppState.peakUidCounter++ })) : [],
         peakGroupCounter: d.peakGroupCounter || 1,
         sigmaPoints: Array.isArray(d.sigmaPoints) ? d.sigmaPoints.map(p => ({ ...p, uid: AppState.sigmaUidCounter++ })) : [],
+        sigmaMultiResults: Array.isArray(d.sigmaMultiResults) ? d.sigmaMultiResults.map(r => ({ ...r })) : [],
+        lodRows: Array.isArray(d.lodRows) ? d.lodRows.map(r => ({ ...r })) : [],
+        lodUidCounter: d.lodUidCounter || ((d.lodRows && d.lodRows.length) ? d.lodRows.length + 1 : 1),
+        lodSelectedSigmaId: d.lodSelectedSigmaId || '',
+        lodManualSigma: typeof d.lodManualSigma === 'number' ? d.lodManualSigma : NaN,
+        errBarRows: Array.isArray(d.errBarRows) ? d.errBarRows.map(r => ({ ...r })) : [],
+        errBarUidCounter: d.errBarUidCounter || ((d.errBarRows && d.errBarRows.length) ? d.errBarRows.length + 1 : 1),
         view: d.view ? { ...d.view } : { xMin: 0, xMax: 1, yMin: 0, yMax: 1 },
         history: [], redoStack: [], peakSelection: null, peakSelections: [], moveSelection: null, editingStatUid: null
       };
@@ -2864,6 +2907,13 @@
           peakStats: ds.state.peakStats || [],
           peakGroupCounter: ds.state.peakGroupCounter || 1,
           sigmaPoints: ds.state.sigmaPoints || [],
+          sigmaMultiResults: ds.state.sigmaMultiResults || [],
+          lodRows: ds.state.lodRows || [],
+          lodUidCounter: ds.state.lodUidCounter || 1,
+          lodSelectedSigmaId: ds.state.lodSelectedSigmaId || '',
+          lodManualSigma: Number.isFinite(ds.state.lodManualSigma) ? ds.state.lodManualSigma : null,
+          errBarRows: ds.state.errBarRows || [],
+          errBarUidCounter: ds.state.errBarUidCounter || 1,
           view: ds.state.view || { xMin: 0, xMax: 1, yMin: 0, yMax: 1 }
         }
       }));
@@ -2928,6 +2978,13 @@
             peakStats: st.peakStats || [],
             peakGroupCounter: st.peakGroupCounter || 1,
             sigmaPoints: st.sigmaPoints || [],
+            sigmaMultiResults: Array.isArray(st.sigmaMultiResults) ? st.sigmaMultiResults.map(r => ({ ...r })) : [],
+            lodRows: Array.isArray(st.lodRows) ? st.lodRows.map(r => ({ ...r })) : [],
+            lodUidCounter: st.lodUidCounter || ((st.lodRows && st.lodRows.length) ? st.lodRows.length + 1 : 1),
+            lodSelectedSigmaId: st.lodSelectedSigmaId || '',
+            lodManualSigma: typeof st.lodManualSigma === 'number' ? st.lodManualSigma : NaN,
+            errBarRows: Array.isArray(st.errBarRows) ? st.errBarRows.map(r => ({ ...r })) : [],
+            errBarUidCounter: st.errBarUidCounter || ((st.errBarRows && st.errBarRows.length) ? st.errBarRows.length + 1 : 1),
             view: st.view || { xMin: 0, xMax: 1, yMin: 0, yMax: 1 },
             history: [], redoStack: [], peakSelection: null, peakSelections: [], moveSelection: null, editingStatUid: null,
             archivedSeries: (st.archivedSeries || []).map(s => ({
@@ -2960,23 +3017,29 @@
       AppState.datasetUidCounter = restoredDatasets.length + 1;
       AppState.sigmaUnit = proj.sigmaUnit || 'A';
       dom.txtSigmaUnit.value = AppState.sigmaUnit;
-      AppState.lodRows = Array.isArray(proj.lodRows) ? proj.lodRows : [];
-      AppState.lodUidCounter = AppState.lodRows.length + 1;
-      AppState.lodSelectedSigmaId = proj.lodSelectedSigmaId || '';
-      AppState.lodManualSigma = typeof proj.lodManualSigma === 'number' ? proj.lodManualSigma : NaN;
-      dom.numLodManualSigma.value = Number.isFinite(AppState.lodManualSigma) ? AppState.lodManualSigma : '';
       AppState.lodFactor = proj.lodFactor || 3;
       dom.selLodFactor.value = String(AppState.lodFactor);
       AppState.lodConcUnit = proj.lodConcUnit || 'μM';
       dom.txtConcUnit.value = AppState.lodConcUnit;
-      AppState.errBarRows = Array.isArray(proj.errBarRows) ? proj.errBarRows : [];
-      AppState.errBarUidCounter = AppState.errBarRows.length + 1;
       AppState.errBarScale = Number(proj.errBarScale) || 1;
       AppState.errBarYUnit = proj.errBarYUnit || 'A';
       if (dom.selErrScale) dom.selErrScale.value = String(AppState.errBarScale);
       if (dom.txtErrYUnit) dom.txtErrYUnit.value = AppState.errBarYUnit;
 
       const targetDs = restoredDatasets.find(d => d.id === proj.activeDatasetId) || restoredDatasets[0];
+      // 向后兼容旧版 .wkdp：若子项目未单独存储 LOD/误差棒，将工程顶层旧表迁移至活动子项目
+      if (targetDs && targetDs.state) {
+        if (targetDs.state.lodRows.length === 0 && Array.isArray(proj.lodRows) && proj.lodRows.length > 0) {
+          targetDs.state.lodRows = proj.lodRows;
+          targetDs.state.lodUidCounter = proj.lodRows.length + 1;
+        }
+        if (!targetDs.state.lodSelectedSigmaId && proj.lodSelectedSigmaId) targetDs.state.lodSelectedSigmaId = proj.lodSelectedSigmaId;
+        if (!Number.isFinite(targetDs.state.lodManualSigma) && typeof proj.lodManualSigma === 'number') targetDs.state.lodManualSigma = proj.lodManualSigma;
+        if (targetDs.state.errBarRows.length === 0 && Array.isArray(proj.errBarRows) && proj.errBarRows.length > 0) {
+          targetDs.state.errBarRows = proj.errBarRows;
+          targetDs.state.errBarUidCounter = proj.errBarRows.length + 1;
+        }
+      }
       applyDatasetState(targetDs);
       if (proj.workGroup) setWorkGroup(proj.workGroup);
       if (proj.mode) setMode(proj.mode);
