@@ -455,7 +455,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.9.1</span>
+        <span class="ver">v6.9.2</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -479,6 +479,7 @@
             <div class="dropdown-sep"></div>
             <button class="dropdown-item" id="miOpenProject">打开工程文件 (.wkdp)</button>
             <button class="dropdown-item" id="miImportDsFromProject">从 .wkdp 导入指定子项目...</button>
+            <button class="dropdown-item" id="miNewWindow">新建独立窗口（同时开另一工程）</button>
             <div class="dropdown-sep"></div>
             <button class="dropdown-item" id="miLoadDemo">加载内置多组示例曲线</button>
           </div>
@@ -1506,25 +1507,24 @@
   </div>
 
   <!-- 从 .wkdp 导入指定子项目弹窗 -->
-  <div class="modal-overlay" id="importDsModal">
-    <div class="modal-box" style="max-width:460px;">
-      <div class="modal-header">
-        <span id="importDsModalTitle">从 .wkdp 工程导入子项目</span>
-        <button class="btn btn-sm" id="btnCloseImportDsModal">关闭</button>
+  <div class="modal-backdrop" id="importDsModal">
+    <div class="modal-card" style="width:min(520px,94vw);">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <h3 id="importDsModalTitle" style="margin:0;">从 .wkdp 工程导入子项目</h3>
+        <button type="button" class="btn btn-sm" id="btnCloseImportDsModal">关闭</button>
       </div>
-      <div class="modal-body" style="display:flex;flex-direction:column;gap:8px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#475569;">
-          <span id="importDsSourceHint">请勾选要导入到当前工程的子项目（不会覆盖当前数据）：</span>
-          <span style="display:flex;gap:4px;">
-            <button type="button" class="btn btn-xs" id="btnImportDsAll">全选</button>
-            <button type="button" class="btn btn-xs" id="btnImportDsNone">全不选</button>
-          </span>
-        </div>
-        <div id="importDsCheckList" style="max-height:260px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;border:1px solid var(--border);border-radius:6px;padding:8px;background:#f8fafc;"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:#475569;flex-wrap:wrap;">
+        <span id="importDsSourceHint">请勾选要导入到当前工程的子项目（不会覆盖当前数据，默认标为参照）：</span>
+        <span style="display:flex;gap:4px;">
+          <button type="button" class="btn btn-xs" id="btnImportDsAll">全选</button>
+          <button type="button" class="btn btn-xs" id="btnImportDsNone">全不选</button>
+        </span>
       </div>
-      <div class="modal-footer">
-        <button class="btn" id="btnCancelImportDs">取消</button>
-        <button class="btn btn-primary" id="btnConfirmImportDs">导入所选子项目</button>
+      <input type="text" id="importDsFilterInput" placeholder="输入关键字筛选子项目..." style="width:100%;padding:5px 8px;border:1px solid var(--border-strong);border-radius:var(--radius);font-size:12px;" />
+      <div id="importDsCheckList" style="max-height:300px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;border:1px solid var(--border);border-radius:6px;padding:8px;background:#f8fafc;"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn" id="btnCancelImportDs">取消</button>
+        <button type="button" class="btn btn-primary" id="btnConfirmImportDs">导入所选子项目</button>
       </div>
     </div>
   </div>
@@ -2675,6 +2675,9 @@
       if (proj.rightTab) switchRightTab(proj.rightTab);
       renderDatasetTabs();
       refreshAll();
+      if (sourceLabel && sourceLabel !== '工程文件' && sourceLabel !== '本地自动草稿') {
+        document.title = `${sourceLabel} - WK-DataProc`;
+      }
       setStatus(`已恢复「${sourceLabel}」（${restoredDatasets.length} 个数据集，上次保存：${proj.savedAt ? new Date(proj.savedAt).toLocaleString() : '未知'}）。`);
       return true;
     }
@@ -8037,7 +8040,8 @@
       projectFileInput: document.getElementById('projectFileInput'),
       importDsFileInput: document.getElementById('importDsFileInput'),
       miImportDsFromProject: document.getElementById('miImportDsFromProject'),
-      importDsModal: document.getElementById('importDsModal'), importDsModalTitle: document.getElementById('importDsModalTitle'), importDsSourceHint: document.getElementById('importDsSourceHint'), importDsCheckList: document.getElementById('importDsCheckList'), btnCloseImportDsModal: document.getElementById('btnCloseImportDsModal'), btnImportDsAll: document.getElementById('btnImportDsAll'), btnImportDsNone: document.getElementById('btnImportDsNone'), btnCancelImportDs: document.getElementById('btnCancelImportDs'), btnConfirmImportDs: document.getElementById('btnConfirmImportDs'),
+      miNewWindow: document.getElementById('miNewWindow'),
+      importDsModal: document.getElementById('importDsModal'), importDsModalTitle: document.getElementById('importDsModalTitle'), importDsSourceHint: document.getElementById('importDsSourceHint'), importDsFilterInput: document.getElementById('importDsFilterInput'), importDsCheckList: document.getElementById('importDsCheckList'), btnCloseImportDsModal: document.getElementById('btnCloseImportDsModal'), btnImportDsAll: document.getElementById('btnImportDsAll'), btnImportDsNone: document.getElementById('btnImportDsNone'), btnCancelImportDs: document.getElementById('btnCancelImportDs'), btnConfirmImportDs: document.getElementById('btnConfirmImportDs'),
       sigmaJsonInput: document.getElementById('sigmaJsonInput'),
       ddImport: document.getElementById('ddImport'), ddSave: document.getElementById('ddSave'), btnSaveMenu: document.getElementById('btnSaveMenu'),
       ddExport: document.getElementById('ddExport'), btnExportMenu: document.getElementById('btnExportMenu'),
@@ -9358,41 +9362,101 @@
         });
         dom.projectFileInput.value = '';
       });
-      // 跨 .wkdp 导入指定子项目 + 跨窗口共享剪贴板实时监听 (v6.9.0)
+      // 跨 .wkdp 导入指定子项目 + 新建独立窗口 + 跨窗口共享剪贴板实时监听 (v6.9.2)
+      const openImportDatasetModalFromText = (text, fileName) => {
+        try {
+          const proj = JSON.parse(text);
+          if (!proj || proj.format !== 'WK-DataProc-Project' || !Array.isArray(proj.datasets) || proj.datasets.length === 0) {
+            alert('文件无效：请选择包含子项目的 .wkdp 工程文件。'); return;
+          }
+          AppState.pendingImportDatasets = proj.datasets.map(ds => ({ ...ds, _sourceFile: fileName }));
+          if (dom.importDsModalTitle) dom.importDsModalTitle.textContent = `从「${fileName}」导入子项目（共 ${proj.datasets.length} 个）`;
+          if (dom.importDsFilterInput) dom.importDsFilterInput.value = '';
+          if (dom.importDsCheckList) {
+            dom.importDsCheckList.innerHTML = proj.datasets.map((ds, i) => {
+              const sCnt = (ds.state && Array.isArray(ds.state.series)) ? ds.state.series.length : 0;
+              const dsName = ds.name || `数据集${i + 1}`;
+              return `<label class="imp-ds-row" data-ds-name="${escapeHtml(dsName.toLowerCase())}" style="display:flex;align-items:center;justify-content:space-between;padding:6px 8px;background:#fff;border:1px solid var(--border);border-radius:5px;cursor:pointer;font-size:12px;">
+                <span style="display:flex;align-items:center;gap:6px;"><input type="checkbox" class="chk-imp-ds" data-imp-idx="${i}" checked /><strong>${escapeHtml(dsName)}</strong></span>
+                <span style="font-size:11px;color:#64748b;">${sCnt} 条曲线</span>
+              </label>`;
+            }).join('');
+          }
+          if (dom.importDsModal) dom.importDsModal.classList.add('open');
+        } catch (err) { alert('解析 .wkdp 文件失败：' + err.message); }
+      };
+      async function openImportDatasetFromProjectDialog() {
+        closeAllPopups();
+        if (window.showOpenFilePicker) {
+          try {
+            const [handle] = await window.showOpenFilePicker({
+              types: [{ description: 'WK-DataProc 工程文件 (.wkdp)', accept: { 'application/json': ['.wkdp', '.json'] } }]
+            });
+            const file = await handle.getFile();
+            const text = await file.text();
+            openImportDatasetModalFromText(text, file.name);
+            return;
+          } catch (err) {
+            if (err && err.name === 'AbortError') return;
+          }
+        }
+        if (dom.importDsFileInput) dom.importDsFileInput.click();
+      }
       if (dom.miImportDsFromProject) {
-        dom.miImportDsFromProject.addEventListener('click', () => { closeAllPopups(); if (dom.importDsFileInput) dom.importDsFileInput.click(); });
+        dom.miImportDsFromProject.addEventListener('click', openImportDatasetFromProjectDialog);
+      }
+      if (dom.miNewWindow) {
+        dom.miNewWindow.addEventListener('click', () => {
+          closeAllPopups();
+          const url = new URL(window.location.href);
+          url.searchParams.set('newwin', String(Date.now()));
+          const win = window.open(url.toString(), '_blank', 'width=1380,height=860,resizable=yes,scrollbars=yes');
+          if (!win) {
+            alert('浏览器拦截了新窗口，请在地址栏允许弹出窗口，或直接再开一个标签页访问本页面。');
+          } else {
+            setStatus('已打开新的独立窗口，可分别加载不同 .wkdp 工程并右键跨窗口复制/粘贴子项目。');
+          }
+        });
       }
       if (dom.importDsFileInput) {
         dom.importDsFileInput.addEventListener('change', e => {
           const file = e.target.files[0]; if (!file) return;
-          readFileSmartText(file, text => {
-            try {
-              const proj = JSON.parse(text);
-              if (!proj || proj.format !== 'WK-DataProc-Project' || !Array.isArray(proj.datasets) || proj.datasets.length === 0) {
-                alert('文件无效：请选择包含子项目的 .wkdp 工程文件。'); return;
-              }
-              AppState.pendingImportDatasets = proj.datasets.map(ds => ({ ...ds, _sourceFile: file.name }));
-              if (dom.importDsModalTitle) dom.importDsModalTitle.textContent = `从「${file.name}」导入子项目`;
-              if (dom.importDsCheckList) {
-                dom.importDsCheckList.innerHTML = proj.datasets.map((ds, i) => {
-                  const sCnt = (ds.state && Array.isArray(ds.state.series)) ? ds.state.series.length : 0;
-                  return `<label style="display:flex;align-items:center;justify-content:space-between;padding:5px 8px;background:#fff;border:1px solid var(--border);border-radius:5px;cursor:pointer;font-size:12px;">
-                    <span style="display:flex;align-items:center;gap:6px;"><input type="checkbox" class="chk-imp-ds" data-imp-idx="${i}" checked /><strong>${escapeHtml(ds.name || `数据集${i + 1}`)}</strong></span>
-                    <span style="font-size:11px;color:#64748b;">${sCnt} 条曲线</span>
-                  </label>`;
-                }).join('');
-              }
-              if (dom.importDsModal) dom.importDsModal.classList.add('open');
-            } catch (err) { alert('解析 .wkdp 文件失败：' + err.message); }
-          });
+          readFileSmartText(file, text => openImportDatasetModalFromText(text, file.name));
           dom.importDsFileInput.value = '';
         });
       }
+      if (dom.importDsFilterInput) {
+        dom.importDsFilterInput.addEventListener('input', () => {
+          const kw = dom.importDsFilterInput.value.trim().toLowerCase();
+          if (!dom.importDsCheckList) return;
+          dom.importDsCheckList.querySelectorAll('.imp-ds-row').forEach(row => {
+            const name = row.dataset.dsName || '';
+            row.style.display = (!kw || name.includes(kw)) ? 'flex' : 'none';
+          });
+        });
+      }
       const closeImportDsModal = () => { if (dom.importDsModal) dom.importDsModal.classList.remove('open'); AppState.pendingImportDatasets = []; };
+      if (dom.importDsModal) {
+        dom.importDsModal.addEventListener('click', e => { if (e.target === dom.importDsModal) closeImportDsModal(); });
+      }
       if (dom.btnCloseImportDsModal) dom.btnCloseImportDsModal.addEventListener('click', closeImportDsModal);
       if (dom.btnCancelImportDs) dom.btnCancelImportDs.addEventListener('click', closeImportDsModal);
-      if (dom.btnImportDsAll) dom.btnImportDsAll.addEventListener('click', () => { if (dom.importDsCheckList) dom.importDsCheckList.querySelectorAll('.chk-imp-ds').forEach(c => { c.checked = true; }); });
-      if (dom.btnImportDsNone) dom.btnImportDsNone.addEventListener('click', () => { if (dom.importDsCheckList) dom.importDsCheckList.querySelectorAll('.chk-imp-ds').forEach(c => { c.checked = false; }); });
+      if (dom.btnImportDsAll) dom.btnImportDsAll.addEventListener('click', () => {
+        if (!dom.importDsCheckList) return;
+        dom.importDsCheckList.querySelectorAll('.imp-ds-row').forEach(row => {
+          if (row.style.display !== 'none') {
+            const c = row.querySelector('.chk-imp-ds'); if (c) c.checked = true;
+          }
+        });
+      });
+      if (dom.btnImportDsNone) dom.btnImportDsNone.addEventListener('click', () => {
+        if (!dom.importDsCheckList) return;
+        dom.importDsCheckList.querySelectorAll('.imp-ds-row').forEach(row => {
+          if (row.style.display !== 'none') {
+            const c = row.querySelector('.chk-imp-ds'); if (c) c.checked = false;
+          }
+        });
+      });
       if (dom.btnConfirmImportDs) {
         dom.btnConfirmImportDs.addEventListener('click', () => {
           if (!dom.importDsCheckList) return;
@@ -11496,9 +11560,9 @@
           const btn = document.getElementById(mappedBtnId);
           if (btn && !btn.disabled && btn.offsetParent !== null) btn.click();
         } else {
-          const modal = el.closest('.modal-overlay.show, .modal-box');
+          const modal = el.closest('.modal-backdrop.open, .modal-overlay.show, .modal-box');
           if (modal) {
-            const primaryBtn = modal.querySelector('.modal-footer .btn-primary, .btn-primary[data-enter-confirm]');
+            const primaryBtn = modal.querySelector('.modal-actions .btn-primary, .modal-footer .btn-primary, .btn-primary[data-enter-confirm]');
             if (primaryBtn && !primaryBtn.disabled && primaryBtn.offsetParent !== null) primaryBtn.click();
           }
         }
@@ -11999,7 +12063,10 @@
     if (AppState.cloudAuth && AppState.cloudAuth.token) {
       syncCloudNow('merge', true);
     }
-    if (localStorage.getItem(AUTODRAFT_STORAGE_KEY)) {
+    const isNewWindowLaunch = new URLSearchParams(window.location.search).has('newwin');
+    if (isNewWindowLaunch) {
+      setStatus('已打开新独立窗口：请导入或拖入另一个 .wkdp 工程，两窗口支持右键跨工程复制/粘贴子项目。');
+    } else if (localStorage.getItem(AUTODRAFT_STORAGE_KEY)) {
       setStatus('检测到上次本地自动草稿：如需继续上次未完成工作，可点顶部「保存 ▾ → 恢复上次本地自动草稿」。');
     }
 
@@ -12012,6 +12079,23 @@
     /* PWA Service Worker 注册与桌面安装引导（仅在 http/https 下启用，不影响本地 file:// 双击） */
     (function setupPwa() {
       if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+      if ('launchQueue' in window && typeof window.launchQueue.setConsumer === 'function') {
+        window.launchQueue.setConsumer(async launchParams => {
+          if (!launchParams || !Array.isArray(launchParams.files) || launchParams.files.length === 0) return;
+          try {
+            const handle = launchParams.files[0];
+            const file = await handle.getFile();
+            const text = await file.text();
+            if (restoreProjectFromObject(JSON.parse(text), file.name)) {
+              AppState.projectFileHandle = handle;
+              AppState.projectFileName = file.name;
+              persistProjectHandle(handle);
+            }
+          } catch (err) {
+            alert('打开传入的 .wkdp 工程失败：' + (err && err.message ? err.message : err));
+          }
+        });
+      }
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('./sw.js').catch(() => {});
       }

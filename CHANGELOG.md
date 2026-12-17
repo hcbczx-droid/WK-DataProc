@@ -2,6 +2,14 @@
 
 All notable changes to **WK-DataProc** are documented in this file.
 
+## [v6.9.2] - 2026-12-17
+- **修复「从 .wkdp 导入指定子项目...」弹窗无法显示的问题**：
+  - 修复 `#importDsModal` 容器类名误写为未定义样式导致弹窗不可见的缺陷，切换为标准模态窗结构并新增子项目关键字搜索过滤与点击遮罩关闭；
+  - 优先接入 `showOpenFilePicker` 选文件（自动回退 `<input type="file">`），全选/全不选仅作用于当前筛选可见项。
+- **支持同时打开多个独立窗口加载不同 `.wkdp` 工程**：
+  - `导入数据 ▾` 菜单新增「新建独立窗口（同时开另一工程）」，一键弹出第二个独立 WK-DataProc 窗口，支持双窗口并排对照与右键跨工程复制/粘贴子项目；
+  - `manifest.json` 新增 `launch_handler: { "client_mode": "navigate-new" }` 与 `.wkdp` `file_handlers`，并接入 `window.launchQueue`；打开工程时自动更新窗口标题栏（`<工程名> - WK-DataProc`），任务栏切窗一目了然。
+
 ## [v6.9.1] - 2026-12-17
 - **对接 WK-Data 工作流「参照子项目三层跳过机制」**：
   - 打开与保存 `.wkdp` 时完整透传工作流顶层元数据（`sourceDir` / `batchDate`）、子项目级 `meta` 及曲线级 `sourceDatRelPath`，确保工具内调修保存后不丢失批次与路径信息；
