@@ -459,7 +459,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.10.1</span>
+        <span class="ver">v6.10.2</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -2361,6 +2361,7 @@
     }
 
     function pasteCopiedSeriesToCurrent() {
+      syncCopiedSeriesFromStorage();
       const list = Array.isArray(AppState.copiedSeriesList) ? AppState.copiedSeriesList : [];
       if (list.length === 0) { setStatus('剪贴板中暂无已复制的曲线。'); return; }
       const wasEmpty = AppState.series.length === 0;
@@ -2378,7 +2379,7 @@
         existNames.add(name);
         let color = item.color;
         if (!color || existColors.has(color)) {
-          color = SERIES_COLORS[(AppState.series.length + addedIndices.length) % SERIES_COLORS.length];
+          color = PALETTE[(AppState.series.length + addedIndices.length) % PALETTE.length];
         }
         existColors.add(color);
         const newS = {
@@ -2402,8 +2403,8 @@
       }
       if (addedIndices.length > 0) {
         AppState.activeSeriesIdx = addedIndices[addedIndices.length - 1];
-        AppState.selectedSeriesIndices = new Set(addedIndices);
-        AppState.lastClickedSeriesIdx = AppState.activeSeriesIdx;
+        AppState.selectedSeriesIds = new Set(addedIndices.map(i => AppState.series[i].id));
+        AppState.lastSeriesAnchorIdx = AppState.activeSeriesIdx;
         if (wasEmpty) resetView();
         refreshAll();
         setStatus(`已粘贴 ${addedIndices.length} 条曲线到当前子项目，画布与实时数据表已同步更新。`);
@@ -2421,8 +2422,8 @@
         if (removed) AppState.archivedSeries.push(removed);
       }
       AppState.activeSeriesIdx = Math.max(0, Math.min(AppState.activeSeriesIdx, AppState.series.length - 1));
-      AppState.selectedSeriesIndices.clear();
-      if (AppState.series.length > 0) AppState.selectedSeriesIndices.add(AppState.activeSeriesIdx);
+      AppState.selectedSeriesIds.clear();
+      if (AppState.series[AppState.activeSeriesIdx]) AppState.selectedSeriesIds.add(AppState.series[AppState.activeSeriesIdx].id);
       AppState.selectedTableCols.clear();
       AppState.selectedTableRows.clear();
       AppState.tableCellSel = null;
@@ -2471,8 +2472,8 @@
       AppState.history = [];
       AppState.redoStack = [];
       AppState.activeSeriesIdx = Math.max(0, Math.min(AppState.activeSeriesIdx, AppState.series.length - 1));
-      AppState.selectedSeriesIndices.clear();
-      if (AppState.series.length > 0) AppState.selectedSeriesIndices.add(AppState.activeSeriesIdx);
+      AppState.selectedSeriesIds.clear();
+      if (AppState.series[AppState.activeSeriesIdx]) AppState.selectedSeriesIds.add(AppState.series[AppState.activeSeriesIdx].id);
       AppState.selectedTableCols.clear();
       AppState.selectedTableRows.clear();
       AppState.tableCellSel = null;
@@ -8581,11 +8582,11 @@
         div.addEventListener('click', e => { if (e.target.closest('.ds-tab-edit')) return; handleSeriesSelectClick(idx, e); });
         div.addEventListener('contextmenu', e => {
           e.preventDefault(); e.stopPropagation(); closeAllPopups();
-          if (!AppState.selectedSeriesIndices.has(idx)) {
+          if (!AppState.selectedSeriesIds.has(s.id)) {
             AppState.activeSeriesIdx = idx;
-            AppState.selectedSeriesIndices.clear();
-            AppState.selectedSeriesIndices.add(idx);
-            AppState.lastClickedSeriesIdx = idx;
+            AppState.selectedSeriesIds.clear();
+            AppState.selectedSeriesIds.add(s.id);
+            AppState.lastSeriesAnchorIdx = idx;
             renderSeriesList(); renderPlot();
           }
           AppState.ctxTargetSeriesIdx = idx;
@@ -9325,13 +9326,13 @@
           id: `manual_${Date.now()}`,
           name: '新曲线_1',
           xCol: -1, yCol: -1,
-          color: SERIES_COLORS[0],
+          color: PALETTE[0],
           visible: true, isSimulated: false, simBaseId: '',
           origX: new Float64Array(initX), origY: new Float64Array(initY),
           curX: initX, curY: initY
         });
         AppState.activeSeriesIdx = 0;
-        AppState.selectedSeriesIndices = new Set([0]);
+        AppState.selectedSeriesIds = new Set([AppState.series[0].id]);
         ensureEditColsVisible();
         resetView();
         refreshAll();
@@ -9454,11 +9455,11 @@
         }
         AppState.series.push({
           id: `paste_tbl_${Date.now()}`, name: '粘贴曲线_1', xCol: -1, yCol: -1,
-          color: SERIES_COLORS[0], visible: true, isSimulated: false, simBaseId: '',
+          color: PALETTE[0], visible: true, isSimulated: false, simBaseId: '',
           origX: new Float64Array(xArr), origY: new Float64Array(yArr), curX: xArr, curY: yArr
         });
         AppState.activeSeriesIdx = 0;
-        AppState.selectedSeriesIndices = new Set([0]);
+        AppState.selectedSeriesIds = new Set([AppState.series[0].id]);
         ensureEditColsVisible();
         resetView(); refreshAll();
         setStatus(`已粘贴并新建曲线「粘贴曲线_1」（${parsedRows.length} 行）。`);
