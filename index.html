@@ -459,7 +459,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.10.3</span>
+        <span class="ver">v6.10.4</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -2010,6 +2010,7 @@
       projectFileName: '',
       projectExtraMeta: {},     // 透传工作流顶层元数据（sourceDir / batchDate 等）
       copiedSeriesList: [],     // 跨子项目/跨窗口复制的曲线剪贴板
+      focusHighlightActive: false, // 是否处于「选中曲线高亮 + 其余淡化」聚焦态
       ctxTargetSeriesIdx: -1,
       selectedTableRows: new Set(),
       lastClickedTableRow: -1,
@@ -2056,6 +2057,7 @@
       AppState.lastClickedTableRow = -1;
       AppState.tableCellSel = null;
       AppState.selectedTableRow = -1;
+      AppState.focusHighlightActive = false;
       dom.selLayoutMode.value = AppState.layoutMode;
       dom.manualColBox.style.display = AppState.layoutMode === 'manual' ? '' : 'none';
       dom.seriesListBox.style.display = AppState.layoutMode === 'manual' ? 'none' : '';
@@ -3255,8 +3257,12 @@
           AppState.series[i].visible = true;
         }
         AppState.activeSeriesIdx = idx;
+        AppState.focusHighlightActive = true;
       } else if (isCtrl) {
-        if (AppState.selectedSeriesIds.size === 0 && AppState.series[AppState.activeSeriesIdx]) {
+        if (!AppState.focusHighlightActive) {
+          AppState.selectedSeriesIds.clear();
+          if (AppState.series[AppState.activeSeriesIdx]) AppState.selectedSeriesIds.add(AppState.series[AppState.activeSeriesIdx].id);
+        } else if (AppState.selectedSeriesIds.size === 0 && AppState.series[AppState.activeSeriesIdx]) {
           AppState.selectedSeriesIds.add(AppState.series[AppState.activeSeriesIdx].id);
         }
         if (AppState.selectedSeriesIds.has(s.id)) {
@@ -3266,19 +3272,29 @@
               const firstLeft = AppState.series.findIndex(ser => AppState.selectedSeriesIds.has(ser.id));
               if (firstLeft >= 0) AppState.activeSeriesIdx = firstLeft;
             }
+          } else {
+            AppState.focusHighlightActive = false;
           }
         } else {
           AppState.selectedSeriesIds.add(s.id);
           AppState.activeSeriesIdx = idx;
           s.visible = true;
+          AppState.focusHighlightActive = true;
         }
         AppState.lastSeriesAnchorIdx = idx;
       } else {
-        AppState.selectedSeriesIds.clear();
-        AppState.selectedSeriesIds.add(s.id);
-        AppState.activeSeriesIdx = idx;
-        AppState.lastSeriesAnchorIdx = idx;
-        s.visible = true;
+        const isSameSingleFocused = AppState.focusHighlightActive && AppState.selectedSeriesIds.size === 1 && AppState.selectedSeriesIds.has(s.id);
+        if (isSameSingleFocused) {
+          // 再次单击当前已高亮的单条曲线 -> 退出聚焦，所有曲线恢复全亮
+          AppState.focusHighlightActive = false;
+        } else {
+          AppState.selectedSeriesIds.clear();
+          AppState.selectedSeriesIds.add(s.id);
+          AppState.activeSeriesIdx = idx;
+          AppState.lastSeriesAnchorIdx = idx;
+          s.visible = true;
+          AppState.focusHighlightActive = true;
+        }
       }
       const selCnt = getSelectedSeriesIndices('active').length;
       if (AppState.peakShiftScope !== 'visible' && selCnt <= 1 && !AppState.peakShiftMulti) {
@@ -3286,7 +3302,13 @@
       }
       AppState.moveSelection = null; AppState.movePickingRefY = false;
       updatePeakShiftControls(); updateMoveControls(); updateBrushControls();
-      setStatus(selCnt > 1 ? `已多选 ${selCnt} 条曲线（编辑工具将对所选曲线批量生效，普通单击可恢复单选）。` : `已切换目标曲线：${AppState.series[AppState.activeSeriesIdx]?.name || s.name}`);
+      if (!AppState.focusHighlightActive) {
+        setStatus('已退出单条聚焦：全部可见曲线恢复全亮显示（点击任意曲线可再次高亮聚焦，Ctrl/Shift 可同时高亮多条）。');
+      } else {
+        setStatus(selCnt > 1
+          ? `已高亮聚焦 ${selCnt} 条曲线，其余曲线已淡化（点击「全显」可恢复全部全亮）。`
+          : `已高亮聚焦「${AppState.series[AppState.activeSeriesIdx]?.name || s.name}」，其余曲线已淡化（再次点击它或点「全显」恢复全部全亮；Ctrl/Shift 可加选多条同时高亮）。`);
+      }
       refreshAll();
     }
 
@@ -6676,37 +6698,63 @@
           }
         }
       } else {
-        // 1) 未选中曲线先淡化垫底，拉大选中曲线与背景曲线的视觉对比度 (v6.10.3)
-        AppState.series.forEach((s, idx) => {
-          if (!s.visible || idx === AppState.activeSeriesIdx || selIdxSet.has(idx)) return;
-          ctx.save(); ctx.globalAlpha = 0.24;
-          ctx.strokeStyle = s.color; ctx.lineWidth = 1.25;
-          drawPolyline(ctx, s.curX, s.curY, pr); ctx.restore();
-        });
+        const isFocusMode = Boolean(AppState.focusHighlightActive);
+        if (isFocusMode) {
+          // 聚焦高亮态：未选中曲线淡化至 24% 垫底，选中的 1 条或多条曲线同等高对比度置顶强化 (v6.10.4)
+          AppState.series.forEach((s, idx) => {
+            if (!s.visible || idx === AppState.activeSeriesIdx || selIdxSet.has(idx)) return;
+            ctx.save(); ctx.globalAlpha = 0.24;
+            ctx.strokeStyle = s.color; ctx.lineWidth = 1.25;
+            drawPolyline(ctx, s.curX, s.curY, pr); ctx.restore();
+          });
 
-        // 2) 多选的其余选中曲线置顶强化
-        AppState.series.forEach((s, idx) => {
-          if (!s.visible || idx === AppState.activeSeriesIdx || !selIdxSet.has(idx)) return;
-          ctx.save(); ctx.globalAlpha = 0.96;
-          ctx.strokeStyle = s.color; ctx.lineWidth = 2.6;
-          drawPolyline(ctx, s.curX, s.curY, pr); ctx.restore();
-        });
-
-        // 3) 当前激活曲线：最高对比度强化（白色轻托底 + 满饱和加粗主线）
-        if (activeS.visible) {
-          if (AppState.showOrig && AppState.workGroup === 'edit') {
+          // 多选的其他选中曲线：同等高对比度强化（轻白描边托底 + 满饱和加粗）
+          AppState.series.forEach((s, idx) => {
+            if (!s.visible || idx === AppState.activeSeriesIdx || !selIdxSet.has(idx)) return;
             ctx.save();
-            ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.4; ctx.setLineDash([5, 4]);
-            drawPolyline(ctx, activeS.origX, activeS.origY, pr); ctx.setLineDash([]);
+            ctx.globalAlpha = 1.0;
+            ctx.strokeStyle = 'rgba(255,255,255,0.72)'; ctx.lineWidth = 4.2;
+            drawPolyline(ctx, s.curX, s.curY, pr);
+            ctx.strokeStyle = s.color; ctx.lineWidth = 2.8;
+            drawPolyline(ctx, s.curX, s.curY, pr);
+            ctx.restore();
+          });
+
+          // 当前激活曲线：最高对比度置顶强化
+          if (activeS.visible) {
+            if (AppState.showOrig && AppState.workGroup === 'edit') {
+              ctx.save();
+              ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.4; ctx.setLineDash([5, 4]);
+              drawPolyline(ctx, activeS.origX, activeS.origY, pr); ctx.setLineDash([]);
+              ctx.restore();
+            }
+            ctx.save();
+            ctx.globalAlpha = 1.0;
+            ctx.strokeStyle = 'rgba(255,255,255,0.78)'; ctx.lineWidth = 4.6;
+            drawPolyline(ctx, activeS.curX, activeS.curY, pr);
+            ctx.strokeStyle = activeS.color; ctx.lineWidth = 3.0;
+            drawPolyline(ctx, activeS.curX, activeS.curY, pr);
             ctx.restore();
           }
-          ctx.save();
-          ctx.globalAlpha = 1.0;
-          ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 4.6;
-          drawPolyline(ctx, activeS.curX, activeS.curY, pr);
-          ctx.strokeStyle = activeS.color; ctx.lineWidth = 3.0;
-          drawPolyline(ctx, activeS.curX, activeS.curY, pr);
-          ctx.restore();
+        } else {
+          // 全亮总览态：所有可见曲线正常清晰显示，不做背景淡化
+          AppState.series.forEach((s, idx) => {
+            if (!s.visible || idx === AppState.activeSeriesIdx) return;
+            ctx.save(); ctx.globalAlpha = 0.92;
+            ctx.strokeStyle = s.color; ctx.lineWidth = 1.9;
+            drawPolyline(ctx, s.curX, s.curY, pr); ctx.restore();
+          });
+          if (activeS.visible) {
+            if (AppState.showOrig && AppState.workGroup === 'edit') {
+              ctx.save();
+              ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.4; ctx.setLineDash([5, 4]);
+              drawPolyline(ctx, activeS.origX, activeS.origY, pr); ctx.setLineDash([]);
+              ctx.restore();
+            }
+            ctx.save(); ctx.globalAlpha = 1.0;
+            ctx.strokeStyle = activeS.color; ctx.lineWidth = 2.3;
+            drawPolyline(ctx, activeS.curX, activeS.curY, pr); ctx.restore();
+          }
         }
       }
 
@@ -10314,7 +10362,7 @@
       dom.selLayoutMode.addEventListener('change', () => { AppState.layoutMode = dom.selLayoutMode.value; rebuildSeriesList(); fitViewToData(); refreshAll(); });
       dom.selXCol.addEventListener('change', () => { AppState.manualXCol = Number(dom.selXCol.value); rebuildSeriesList(); fitViewToData(); refreshAll(); });
       dom.selYCol.addEventListener('change', () => { AppState.manualYCol = Number(dom.selYCol.value); rebuildSeriesList(); fitViewToData(); refreshAll(); });
-      dom.btnShowAllSeries.addEventListener('click', () => { AppState.series.forEach(s => { s.visible = true; }); fitViewToData(); refreshAll(); });
+      dom.btnShowAllSeries.addEventListener('click', () => { AppState.series.forEach(s => { s.visible = true; }); AppState.focusHighlightActive = false; fitViewToData(); refreshAll(); setStatus('已全显所有曲线并恢复全亮显示。'); });
       dom.btnHideAllSeries.addEventListener('click', () => { AppState.series.forEach(s => { s.visible = false; }); refreshAll(); });
       if (dom.btnRestoreAllArchived) {
         dom.btnRestoreAllArchived.addEventListener('click', e => {
