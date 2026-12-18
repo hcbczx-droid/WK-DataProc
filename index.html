@@ -459,7 +459,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.11.3</span>
+        <span class="ver">v6.12.0</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -1393,6 +1393,7 @@
             </div>
           </div>
         </div>
+        <div id="plotGroupFilterBar" style="display:none;align-items:center;gap:5px;padding:4px 12px;background:#f8fafc;border-bottom:1px solid var(--border);flex-wrap:wrap;font-size:11.5px;"></div>
         <div class="canvas-wrap" id="canvasWrap">
           <div class="canvas-pane-main" id="canvasPaneMain">
             <canvas id="plotCanvas"></canvas>
@@ -1981,6 +1982,8 @@
       lodSplitConc: NaN,
       lodDragMode: 'single',    // 'single' | 'lock_r2'
       lodAnalyte: 'Pb2+',
+      activeCalcGroup: 'ALL',   // 多目标误差棒/LOD分组视图：'ALL' 同框对比 | 具体目标物名（单目标精调）
+      lodMultiFitResults: [],   // 多目标同框拟合结果列表 [{ group, color, fit, rows, sigmaUsed, lod }]
       lodTargetGrade: 'WHO',
       sigmaPreviewMul: 1.0,
       liveSigmaDatasetId: '',
@@ -2096,6 +2099,7 @@
       AppState.tableCellSel = null;
       AppState.selectedTableRow = -1;
       AppState.focusHighlightActive = false;
+      AppState.activeCalcGroup = 'ALL';
       dom.selLayoutMode.value = AppState.layoutMode;
       dom.manualColBox.style.display = AppState.layoutMode === 'manual' ? '' : 'none';
       dom.seriesListBox.style.display = AppState.layoutMode === 'manual' ? 'none' : '';
@@ -4314,8 +4318,181 @@
       return best ? { ...best, uniqueCs } : null;
     }
 
+    const MULTI_TARGET_PALETTE = ['#e11d48', '#0284c7', '#7c3aed', '#d97706', '#059669', '#0891b2', '#db2777', '#4f46e5'];
+
+    function parseConcNumber(text) {
+      const m = String(text || '').match(/([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/);
+      return m ? Number(m[1]) : NaN;
+    }
+
+    function inferGroupAndCondFromRow(row) {
+      if (!row) return { group: '', cond: '', concNum: NaN };
+      let group = String(row.group || '').trim();
+      let cond = String(row.condLabel || row.label || '').trim();
+      if (!group) {
+        const mLabel = String(row.label || '').match(/^(.*?)\s*[\(（]([^()（）]+)[\)）]\s*$/);
+        if (mLabel) {
+          cond = mLabel[1].trim() || cond;
+          group = mLabel[2].trim();
+        } else if (row.source) {
+          const mSrc = String(row.source).match(/^误差棒-.*[\(（]([^()（）]+)[\)）]\(n=\d+\)$/);
+          if (mSrc) group = mSrc[1].trim();
+        }
+      }
+      const concNum = Number.isFinite(Number(row.concNum)) ? Number(row.concNum)
+        : (Number.isFinite(Number(row.conc)) ? Number(row.conc) : parseConcNumber(cond));
+      return { group, cond: cond || String(row.label || ''), concNum };
+    }
+
+    function getDistinctCalcGroups(source = 'auto') {
+      const useLod = source === 'lod' || (source === 'auto' && (AppState.plotView === 'lod' || AppState.plotView === 'split' || AppState.rightTab === 'lod'));
+      const list = useLod ? (AppState.lodRows || []) : (AppState.errBarRows || []);
+      const seen = [], set = new Set();
+      for (const r of list) {
+        const { group } = inferGroupAndCondFromRow(r);
+        if (group && !set.has(group)) { set.add(group); seen.push(group); }
+      }
+      return seen;
+    }
+
+    function autoMatchSigmaForTarget(groupName) {
+      if (!groupName || groupName === 'ALL') return;
+      const cleanG = String(groupName).replace(/[²³⁺⁻+\-\s]/g, '').toLowerCase();
+      if (!cleanG) return;
+      const list = Array.isArray(AppState.savedSigmas) ? AppState.savedSigmas : [];
+      const hit = list.find(sv => {
+        const nm = String(sv.name || '').replace(/[²³⁺⁻+\-\s]/g, '').toLowerCase();
+        const an = String(sv.analyte || '').replace(/[²³⁺⁻+\-\s]/g, '').toLowerCase();
+        return nm.includes(cleanG) || (an && an === cleanG);
+      });
+      if (hit) {
+        AppState.lodSelectedSigmaId = hit.id;
+        AppState.lodManualSigma = Number(hit.sigma);
+        if (dom.selLodSigma) dom.selLodSigma.value = hit.id;
+        if (dom.numLodManualSigma) dom.numLodManualSigma.value = hit.sigma;
+      }
+      const analyteMap = { cd: 'Cd2+', pb: 'Pb2+', cu: 'Cu2+', hg: 'Hg2+', rhb: 'RhB' };
+      const mapped = analyteMap[cleanG];
+      if (mapped && dom.selLodAnalyte && AppState.lodAnalyte !== mapped) {
+        AppState.lodAnalyte = mapped;
+        dom.selLodAnalyte.value = mapped;
+      }
+    }
+
+    function renameCalcGroup(oldName, newName) {
+      const clean = String(newName || '').trim();
+      if (!oldName || !clean || clean === oldName) return;
+      for (const st of (AppState.peakStats || [])) {
+        if (st.groupName === oldName) st.groupName = clean;
+      }
+      for (const r of (AppState.errBarRows || [])) {
+        const info = inferGroupAndCondFromRow(r);
+        if (info.group === oldName) {
+          r.group = clean;
+          r.condLabel = info.cond;
+          r.label = `${info.cond} (${clean})`;
+        }
+      }
+      for (const r of (AppState.lodRows || [])) {
+        const info = inferGroupAndCondFromRow(r);
+        if (info.group === oldName) {
+          r.group = clean;
+          r.condLabel = info.cond;
+          if (r.source) r.source = r.source.replace(oldName, clean);
+        }
+      }
+      if (AppState.activeCalcGroup === oldName) AppState.activeCalcGroup = clean;
+      refreshAll();
+      setStatus(`已将目标物分组「${oldName}」重命名为「${clean}」（峰统计 / 误差棒 / LOD 已同步更新）。`);
+    }
+
+    function renderPlotGroupFilterBar() {
+      const bar = document.getElementById('plotGroupFilterBar');
+      if (!bar) return;
+      const inCalcPlot = AppState.plotView === 'errbar' || AppState.plotView === 'lod' || AppState.plotView === 'split';
+      const groups = getDistinctCalcGroups(AppState.plotView === 'errbar' ? 'errbar' : 'lod');
+      if (!inCalcPlot || groups.length < 2) {
+        bar.style.display = 'none';
+        if (groups.length < 2) AppState.activeCalcGroup = 'ALL';
+        return;
+      }
+      if (AppState.activeCalcGroup !== 'ALL' && !groups.includes(AppState.activeCalcGroup)) {
+        AppState.activeCalcGroup = 'ALL';
+      }
+      bar.style.display = 'flex';
+      bar.innerHTML = '<span style="color:#475569;font-weight:600;">目标物分组：</span>';
+      const mkBtn = (text, val, col) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn btn-xs';
+        const isAct = AppState.activeCalcGroup === val;
+        b.style.cssText = isAct
+          ? `padding:2px 8px;border-color:${col};background:${col};color:#fff;font-weight:600;`
+          : `padding:2px 8px;border-color:#cbd5e1;background:#fff;color:#334155;`;
+        b.textContent = text;
+        b.title = val === 'ALL'
+          ? '同框对比全部目标物误差棒 / 校准曲线'
+          : `单击切换至「${text}」单独精调并自动匹配对应 σ；双击可重命名该目标物`;
+        b.addEventListener('click', () => {
+          AppState.activeCalcGroup = val;
+          if (val !== 'ALL') autoMatchSigmaForTarget(val);
+          recomputeLodFit();
+          renderPlotGroupFilterBar();
+          renderPlot();
+          if (AppState.rightTab === 'lod' || AppState.rightTab === 'errbar') renderDataTable();
+          setStatus(val === 'ALL' ? `已切换至「全部 ${groups.length} 个目标物同框对比」视图。` : `已聚焦目标物「${val}」（已自动尝试匹配 σ 库中对应空白 σ）。`);
+        });
+        if (val !== 'ALL') {
+          b.addEventListener('dblclick', e => {
+            e.stopPropagation();
+            const nn = prompt(`重命名目标物分组「${val}」（例如 Cd²⁺ / Pb²⁺ / Cu²⁺ / Hg²⁺）：`, val);
+            if (nn && nn.trim()) renameCalcGroup(val, nn.trim());
+          });
+        }
+        return b;
+      };
+      bar.appendChild(mkBtn(`全部对比 (${groups.length})`, 'ALL', '#334155'));
+      groups.forEach((g, idx) => {
+        bar.appendChild(mkBtn(g, g, MULTI_TARGET_PALETTE[idx % MULTI_TARGET_PALETTE.length]));
+      });
+      const tip = document.createElement('span');
+      tip.style.cssText = 'margin-left:auto;font-size:11px;color:#94a3b8;';
+      tip.textContent = '双击分组标签可改名（如 峰1→Cd²⁺）';
+      bar.appendChild(tip);
+    }
+
     function recomputeLodFit() {
-      const enabledPts = AppState.lodRows.filter(r => r.enabled).map(r => ({ c: r.conc, y: r.yVal }));
+      const groups = getDistinctCalcGroups('lod');
+      const isMultiGroup = groups.length >= 2;
+      const activeG = (isMultiGroup && AppState.activeCalcGroup !== 'ALL' && groups.includes(AppState.activeCalcGroup)) ? AppState.activeCalcGroup : 'ALL';
+      AppState.lodMultiFitResults = [];
+      if (isMultiGroup) {
+        groups.forEach((g, gIdx) => {
+          const gRows = AppState.lodRows.filter(r => inferGroupAndCondFromRow(r).group === g);
+          const gPts = gRows.filter(r => r.enabled).map(r => ({ c: r.conc, y: r.yVal }));
+          const gReg = computeLinearRegression(gPts);
+          const cleanG = g.replace(/[²³⁺⁻+\-\s]/g, '').toLowerCase();
+          const hitSig = (AppState.savedSigmas || []).find(sv => {
+            const nm = String(sv.name || '').replace(/[²³⁺⁻+\-\s]/g, '').toLowerCase();
+            return cleanG && nm.includes(cleanG);
+          });
+          const sigVal = hitSig ? Number(hitSig.sigma) * (AppState.sigmaPreviewMul || 1.0) : NaN;
+          const lodVal = (gReg && Number.isFinite(sigVal) && sigVal > 0 && Math.abs(gReg.slope) > 1e-24)
+            ? (AppState.lodFactor * sigVal / Math.abs(gReg.slope)) : NaN;
+          AppState.lodMultiFitResults.push({
+            group: g,
+            color: MULTI_TARGET_PALETTE[gIdx % MULTI_TARGET_PALETTE.length],
+            rows: gRows,
+            fit: gReg,
+            sigmaUsed: sigVal,
+            lod: lodVal
+          });
+        });
+      }
+      const targetRows = (isMultiGroup && activeG !== 'ALL')
+        ? AppState.lodRows.filter(r => inferGroupAndCondFromRow(r).group === activeG)
+        : (isMultiGroup ? (AppState.lodMultiFitResults[0] ? AppState.lodMultiFitResults[0].rows : AppState.lodRows) : AppState.lodRows);
+      const enabledPts = targetRows.filter(r => r.enabled).map(r => ({ c: r.conc, y: r.yVal }));
       const uniqueCs = [...new Set(enabledPts.filter(p => Number.isFinite(p.c) && Number.isFinite(p.y)).map(p => p.c))].sort((a, b) => a - b);
       refreshLodSplitConcOptions(uniqueCs);
       const reg = computeLinearRegression(enabledPts);
@@ -6165,9 +6342,13 @@
       ctx.stroke();
     }
 
-    /** 绘制 LOD 校准曲线散点图与线性拟合直线 */
+    /** 绘制 LOD 校准曲线散点图与线性拟合直线（支持单目标精调 + 多目标同框多曲线对比） */
     function renderLodScatterPlot(ctx, pr) {
-      const validRows = AppState.lodRows.filter(r => !Number.isNaN(r.conc) && !Number.isNaN(r.yVal));
+      const groups = getDistinctCalcGroups('lod');
+      const isMultiAll = groups.length >= 2 && AppState.activeCalcGroup === 'ALL';
+      const activeG = (groups.length >= 2 && AppState.activeCalcGroup !== 'ALL' && groups.includes(AppState.activeCalcGroup)) ? AppState.activeCalcGroup : null;
+      const scopedRows = activeG ? AppState.lodRows.filter(r => inferGroupAndCondFromRow(r).group === activeG) : AppState.lodRows;
+      const validRows = scopedRows.filter(r => !Number.isNaN(r.conc) && !Number.isNaN(r.yVal));
       if (validRows.length === 0) {
         ctx.fillStyle = '#64748b'; ctx.font = '14px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center';
         ctx.fillText('请在左侧点击“从峰统计导入 Y”或“粘贴 C,Y”，并填好浓度 C 后自动绘制散点拟合图', pr.w / 2, pr.h / 2);
@@ -6182,10 +6363,8 @@
       const xp = (xMax - xMin) * 0.12 || 1, yp = (yMax - yMin) * 0.14 || 1;
       const v = { xMin: xMin - xp, xMax: xMax + xp, yMin: yMin - yp, yMax: yMax + yp };
 
-      // 记录当前 LOD 视口供鼠标直拖散点反算数据 Y
       AppState.lodLastView = { v, pr, canvas: ctx.canvas };
 
-      // 网格与坐标轴
       const xTicks = niceTicks(v.xMin, v.xMax, Math.max(4, Math.floor(pr.pw / 110)));
       const yTicks = niceTicks(v.yMin, v.yMax, Math.max(4, Math.floor(pr.ph / 75)));
       ctx.strokeStyle = '#edf1f7'; ctx.lineWidth = 1; ctx.beginPath();
@@ -6195,9 +6374,23 @@
 
       ctx.save(); ctx.beginPath(); ctx.rect(pr.x, pr.y, pr.pw, pr.ph); ctx.clip();
 
-      // 拟合直线（支持单段 / 双段线性）
+      const groupColorMap = new Map();
+      groups.forEach((g, idx) => groupColorMap.set(g, MULTI_TARGET_PALETTE[idx % MULTI_TARGET_PALETTE.length]));
+      const multiFits = Array.isArray(AppState.lodMultiFitResults) ? AppState.lodMultiFitResults : [];
+
       const fit = AppState.lodFitResult;
-      if (fit) {
+      if (isMultiAll && multiFits.length > 0) {
+        for (const mf of multiFits) {
+          if (!mf.fit) continue;
+          const enCs = mf.rows.filter(r => r.enabled && Number.isFinite(r.conc) && Number.isFinite(r.yVal)).map(r => r.conc);
+          if (enCs.length < 2) continue;
+          const cx0 = Math.min(...enCs), cx1 = Math.max(...enCs);
+          const p0 = dataToPx(cx0, mf.fit.slope * cx0 + mf.fit.intercept, pr, v);
+          const p1 = dataToPx(cx1, mf.fit.slope * cx1 + mf.fit.intercept, pr, v);
+          ctx.strokeStyle = mf.color; ctx.lineWidth = 2.4;
+          ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+        }
+      } else if (fit) {
         if (fit.piecewise && fit.seg1 && fit.seg2) {
           const pSplit = dataToPx(fit.splitConc, 0, pr, v);
           ctx.save();
@@ -6217,15 +6410,16 @@
           const cx0 = Math.min(...enabledCs), cx1 = Math.max(...enabledCs);
           const p0 = dataToPx(cx0, fit.slope * cx0 + fit.intercept, pr, v);
           const p1 = dataToPx(cx1, fit.slope * cx1 + fit.intercept, pr, v);
-          ctx.strokeStyle = '#e11d48'; ctx.lineWidth = 2.4;
+          ctx.strokeStyle = activeG ? (groupColorMap.get(activeG) || '#e11d48') : '#e11d48'; ctx.lineWidth = 2.4;
           ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
         }
       }
 
-      // 散点 + 误差棒（支持悬停提示、直拖调峰高、单击定位/剔除）
       AppState.lodScatterHitPoints = [];
       const dragUid = AppState.lodDragState ? AppState.lodDragState.row.uid : null;
       for (const r of validRows) {
+        const gName = inferGroupAndCondFromRow(r).group;
+        const ptColor = isMultiAll ? (groupColorMap.get(gName) || '#7c3aed') : (activeG ? (groupColorMap.get(activeG) || '#7c3aed') : '#7c3aed');
         const pt = dataToPx(r.conc, r.yVal, pr, v);
         const isHov = r.uid === AppState.lodHoverUid || r.uid === dragUid;
         AppState.lodScatterHitPoints.push({ uid: r.uid, x: pt.x, y: pt.y, row: r });
@@ -6239,7 +6433,7 @@
           const pyHi = dataToPx(r.conc, r.yVal + r.sd, pr, v).y;
           const pyLo = dataToPx(r.conc, r.yVal - r.sd, pr, v).y;
           ctx.save();
-          ctx.strokeStyle = r.enabled ? '#4c1d95' : '#94a3b8';
+          ctx.strokeStyle = r.enabled ? ptColor : '#94a3b8';
           ctx.lineWidth = r.enabled ? 1.5 : 1.1;
           if (!r.enabled) ctx.setLineDash([3, 2]);
           ctx.beginPath();
@@ -6250,7 +6444,7 @@
           ctx.restore();
         }
         ctx.beginPath(); ctx.arc(pt.x, pt.y, isHov ? 7.5 : (r.enabled ? 5.5 : 4.5), 0, Math.PI * 2);
-        ctx.fillStyle = r.uid === dragUid ? '#f59e0b' : (r.enabled ? '#7c3aed' : '#cbd5e1');
+        ctx.fillStyle = r.uid === dragUid ? '#f59e0b' : (r.enabled ? ptColor : '#cbd5e1');
         ctx.fill();
         ctx.lineWidth = isHov ? 2.5 : 1.8; ctx.strokeStyle = isHov ? '#f59e0b' : (r.enabled ? '#ffffff' : '#64748b'); ctx.stroke();
       }
@@ -6259,11 +6453,14 @@
         const hp = AppState.lodScatterHitPoints.find(p => p.uid === tipUid);
         if (hp) {
           const r = hp.row;
-          const yHat = evalLodYHat(fit, r.conc);
+          const gName = inferGroupAndCondFromRow(r).group;
+          const rowFit = isMultiAll ? (multiFits.find(m => m.group === gName)?.fit || null) : fit;
+          const yHat = evalLodYHat(rowFit, r.conc);
           const res = Number.isFinite(yHat) ? (r.yVal - yHat) : NaN;
           const sdTxt = (Number.isFinite(r.sd) && r.sd > 0) ? ` ± ${formatScientificNice(r.sd)}` : '';
           const actTxt = dragUid !== null ? '拖动中·松手定稿' : (AppState.plotView === 'split' ? '上下拖调峰 · 单击定位 · 双击剔除' : `上下拖调峰 · 单击${r.enabled ? '剔除' : '恢复'}`);
-          const tip = `C=${r.conc}, Y=${formatScientificNice(r.yVal)}${sdTxt}${Number.isFinite(res) ? `, 残差=${formatScientificNice(res)}` : ''} (${actTxt})`;
+          const prefix = gName ? `[${gName}] ` : '';
+          const tip = `${prefix}C=${r.conc}, Y=${formatScientificNice(r.yVal)}${sdTxt}${Number.isFinite(res) ? `, 残差=${formatScientificNice(res)}` : ''} (${actTxt})`;
           ctx.font = '11px Consolas, "Microsoft YaHei", sans-serif';
           const tw = ctx.measureText(tip).width + 14;
           const tx = Math.min(pr.x + pr.pw - tw - 6, Math.max(pr.x + 6, hp.x + 10));
@@ -6274,8 +6471,28 @@
         }
       }
 
-      // 左上角拟合方程与 LOD 信息框（含 R² 达标分色提示）
-      if (fit) {
+      if (isMultiAll && multiFits.length > 0) {
+        ctx.font = '600 11px Consolas, "Microsoft YaHei", sans-serif';
+        const lines = multiFits.map(mf => {
+          if (!mf.fit) return { color: mf.color, text: `${mf.group}: 有效点数不足` };
+          const sgn = mf.fit.intercept >= 0 ? '+' : '-';
+          const lodPart = Number.isFinite(mf.lod) ? `  LOD=${formatScientificNice(mf.lod)}${AppState.lodConcUnit}` : '';
+          return {
+            color: mf.color,
+            text: `${mf.group}: I = ${formatScientificNice(mf.fit.slope)}C ${sgn} ${formatScientificNice(Math.abs(mf.fit.intercept))}   R²=${mf.fit.r2.toFixed(4)}${lodPart}`
+          };
+        });
+        const maxW = Math.max(...lines.map(l => ctx.measureText(l.text).width), 160);
+        const bx = pr.x + 10, by = pr.y + 10, bw = Math.min(pr.pw - 20, maxW + 26), bh = lines.length * 19 + 14;
+        ctx.fillStyle = 'rgba(255,255,255,0.94)'; ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1.2;
+        ctx.fillRect(bx, by, bw, bh); ctx.strokeRect(bx, by, bw, bh);
+        ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+        lines.forEach((ln, idx) => {
+          ctx.fillStyle = ln.color;
+          ctx.fillRect(bx + 8, by + 11 + idx * 19, 10, 3);
+          ctx.fillText(ln.text, bx + 22, by + 7 + idx * 19);
+        });
+      } else if (fit) {
         ctx.font = '600 11.5px Consolas, "Microsoft YaHei", sans-serif';
         if (fit.piecewise && fit.seg1 && fit.seg2) {
           const s1 = fit.seg1.intercept >= 0 ? '+' : '-';
@@ -6377,6 +6594,37 @@
 
     function buildErrBarOriginMatrix() {
       const unit = AppState.errBarYUnit || 'A';
+      const groups = getDistinctCalcGroups('errbar');
+      if (groups.length >= 2) {
+        const header = [`浓度/条件 (${AppState.lodConcUnit || 'X'})`];
+        groups.forEach(g => { header.push(`${g}_Mean (${unit})`, `${g}_SD (${unit})`); });
+        const condOrder = [], condMap = new Map();
+        for (const row of AppState.errBarRows) {
+          const info = inferGroupAndCondFromRow(row);
+          const ck = Number.isFinite(info.concNum) ? String(info.concNum) : info.cond;
+          if (!condMap.has(ck)) {
+            condMap.set(ck, { xVal: Number.isFinite(info.concNum) ? info.concNum : NaN, label: info.cond, byGroup: new Map() });
+            condOrder.push(ck);
+          }
+          condMap.get(ck).byGroup.set(info.group, computeErrBarRowStats(row.values, AppState.errBarScale));
+        }
+        const sortedEntries = condOrder.map(k => condMap.get(k)).sort((a, b) => {
+          if (Number.isFinite(a.xVal) && Number.isFinite(b.xVal)) return a.xVal - b.xVal;
+          return 0;
+        });
+        const strMatrix = sortedEntries.map(ent => {
+          const line = [Number.isFinite(ent.xVal) ? String(ent.xVal) : ent.label];
+          for (const g of groups) {
+            const st = ent.byGroup.get(g);
+            line.push(
+              (st && Number.isFinite(st.mean)) ? formatScientificNice(st.mean) : '',
+              (st && Number.isFinite(st.sd)) ? formatScientificNice(st.sd) : ''
+            );
+          }
+          return line;
+        });
+        return { headerMatrix: [header], strMatrix };
+      }
       const header = ['条件/X', `Mean (${unit})`, `SD [yEr±] (${unit})`];
       const strMatrix = [];
       for (const row of AppState.errBarRows) {
@@ -6391,7 +6639,14 @@
     }
 
     function renderErrBarPlot(ctx, pr) {
-      const rows = AppState.errBarRows.map(r => ({ row: r, uid: r.uid, label: r.label, st: computeErrBarRowStats(r.values, AppState.errBarScale) })).filter(o => o.st.n >= 1);
+      const allGroups = getDistinctCalcGroups('errbar');
+      const isMulti = allGroups.length >= 2;
+      const activeG = (isMulti && AppState.activeCalcGroup !== 'ALL' && allGroups.includes(AppState.activeCalcGroup)) ? AppState.activeCalcGroup : null;
+      const rows = AppState.errBarRows.map(r => {
+        const info = inferGroupAndCondFromRow(r);
+        return { row: r, uid: r.uid, label: r.label, group: info.group || '默认', cond: info.cond, concNum: info.concNum, st: computeErrBarRowStats(r.values, AppState.errBarScale) };
+      }).filter(o => o.st.n >= 1 && (!activeG || o.group === activeG));
+
       AppState.errBarHitPoints = [];
       ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1; ctx.strokeRect(pr.x, pr.y, pr.pw, pr.ph);
       if (rows.length === 0) {
@@ -6400,10 +6655,29 @@
         ctx.fillText('误差棒预览：点击左侧「从峰统计导入」或「粘贴平行数据」自动计算并绘图', pr.w / 2, pr.h / 2);
         return;
       }
-      const allNumX = rows.every(r => r.label.trim() !== '' && Number.isFinite(Number(r.label)));
-      const xs = rows.map((r, i) => allNumX ? Number(r.label) : (i + 1));
-      let xMin = Math.min(...xs), xMax = Math.max(...xs);
-      let yMin = Math.min(...rows.map(r => r.st.mean - (r.st.sd || 0))), yMax = Math.max(...rows.map(r => r.st.mean + (r.st.sd || 0)));
+
+      const seriesOrder = [], seriesMap = new Map();
+      for (const o of rows) {
+        if (!seriesMap.has(o.group)) { seriesMap.set(o.group, []); seriesOrder.push(o.group); }
+        seriesMap.get(o.group).push(o);
+      }
+      const allNumX = rows.every(r => Number.isFinite(r.concNum));
+      const catLabels = [];
+      if (!allNumX) {
+        for (const o of rows) if (!catLabels.includes(o.cond)) catLabels.push(o.cond);
+      }
+      const seriesList = seriesOrder.map((g, idx) => {
+        const items = seriesMap.get(g).slice();
+        if (allNumX) items.sort((a, b) => a.concNum - b.concNum);
+        const pts = items.map(o => ({ ...o, xVal: allNumX ? o.concNum : (catLabels.indexOf(o.cond) + 1) }));
+        const gColorIdx = allGroups.indexOf(g);
+        const color = isMulti ? MULTI_TARGET_PALETTE[(gColorIdx >= 0 ? gColorIdx : idx) % MULTI_TARGET_PALETTE.length] : '#7c3aed';
+        return { group: g, color, items: pts };
+      });
+
+      const allPts = seriesList.flatMap(s => s.items);
+      let xMin = Math.min(...allPts.map(p => p.xVal)), xMax = Math.max(...allPts.map(p => p.xVal));
+      let yMin = Math.min(...allPts.map(p => p.st.mean - (p.st.sd || 0))), yMax = Math.max(...allPts.map(p => p.st.mean + (p.st.sd || 0)));
       const dx = Math.max((xMax - xMin) * 0.14, allNumX ? 0.5 : 0.6), dy = Math.max((yMax - yMin) * 0.16, Math.abs(yMax) * 0.1 || 1);
       xMin -= dx; xMax += dx; yMin -= dy; yMax += dy;
       if (AppState.errBarDragState && AppState.errBarDragState.viewSnap) {
@@ -6414,42 +6688,64 @@
       const toPx = (x, y) => ({ x: pr.x + ((x - xMin) / (xMax - xMin)) * pr.pw, y: pr.y + (1 - (y - yMin) / (yMax - yMin)) * pr.ph });
 
       const yTicks = niceTicks(yMin, yMax, 6);
+      const xTicks = allNumX ? niceTicks(xMin, xMax, Math.max(4, Math.floor(pr.pw / 95))) : [];
       ctx.strokeStyle = '#edf1f7'; ctx.lineWidth = 1; ctx.beginPath();
       for (const yt of yTicks) { const py = toPx(xMin, yt).y; ctx.moveTo(pr.x, py); ctx.lineTo(pr.x + pr.pw, py); }
+      for (const xt of xTicks) { const px = toPx(xt, yMin).x; ctx.moveTo(px, pr.y); ctx.lineTo(px, pr.y + pr.ph); }
       ctx.stroke();
 
       const dragUid = AppState.errBarDragState ? AppState.errBarDragState.row.uid : null;
       const hoverUid = AppState.errBarHoverUid;
 
       ctx.save(); ctx.beginPath(); ctx.rect(pr.x, pr.y, pr.pw, pr.ph); ctx.clip();
-      ctx.strokeStyle = '#7c3aed'; ctx.lineWidth = 2; ctx.beginPath();
-      rows.forEach((r, i) => { const pt = toPx(xs[i], r.st.mean); if (i === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y); });
-      ctx.stroke();
-
       let activeTip = null;
-      rows.forEach((r, i) => {
-        const pt = toPx(xs[i], r.st.mean);
-        const ptTop = toPx(xs[i], r.st.mean + (r.st.sd || 0));
-        const ptBot = toPx(xs[i], r.st.mean - (r.st.sd || 0));
-        const isActive = (r.uid === dragUid || r.uid === hoverUid);
-        ctx.strokeStyle = isActive ? '#6d28d9' : '#475569'; ctx.lineWidth = isActive ? 2.0 : 1.6;
-        ctx.beginPath();
-        ctx.moveTo(pt.x, ptTop.y); ctx.lineTo(pt.x, ptBot.y);
-        ctx.moveTo(pt.x - 5, ptTop.y); ctx.lineTo(pt.x + 5, ptTop.y);
-        ctx.moveTo(pt.x - 5, ptBot.y); ctx.lineTo(pt.x + 5, ptBot.y);
+      for (const ser of seriesList) {
+        ctx.strokeStyle = ser.color; ctx.lineWidth = 2; ctx.beginPath();
+        ser.items.forEach((r, i) => { const pt = toPx(r.xVal, r.st.mean); if (i === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y); });
         ctx.stroke();
-        if (isActive) {
-          ctx.beginPath(); ctx.arc(pt.x, pt.y, 10, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(124,58,237,0.16)'; ctx.fill();
-        }
-        ctx.beginPath(); ctx.arc(pt.x, pt.y, isActive ? 6.2 : 4.5, 0, Math.PI * 2);
-        ctx.fillStyle = isActive ? '#6d28d9' : '#7c3aed'; ctx.fill(); ctx.lineWidth = 1.8; ctx.strokeStyle = '#fff'; ctx.stroke();
-        AppState.errBarHitPoints.push({ uid: r.uid, row: r.row, x: pt.x, y: pt.y, mean: r.st.mean, sd: r.st.sd || 0, rsd: r.st.rsd });
-        if (isActive) activeTip = { r, pt };
-      });
+
+        ser.items.forEach(r => {
+          const pt = toPx(r.xVal, r.st.mean);
+          const ptTop = toPx(r.xVal, r.st.mean + (r.st.sd || 0));
+          const ptBot = toPx(r.xVal, r.st.mean - (r.st.sd || 0));
+          const isActive = (r.uid === dragUid || r.uid === hoverUid);
+          ctx.strokeStyle = isActive ? ser.color : '#475569'; ctx.lineWidth = isActive ? 2.0 : 1.5;
+          ctx.beginPath();
+          ctx.moveTo(pt.x, ptTop.y); ctx.lineTo(pt.x, ptBot.y);
+          ctx.moveTo(pt.x - 5, ptTop.y); ctx.lineTo(pt.x + 5, ptTop.y);
+          ctx.moveTo(pt.x - 5, ptBot.y); ctx.lineTo(pt.x + 5, ptBot.y);
+          ctx.stroke();
+          if (isActive) {
+            ctx.beginPath(); ctx.arc(pt.x, pt.y, 10, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(124,58,237,0.16)'; ctx.fill();
+          }
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, isActive ? 6.2 : 4.6, 0, Math.PI * 2);
+          ctx.fillStyle = ser.color; ctx.fill(); ctx.lineWidth = 1.8; ctx.strokeStyle = '#fff'; ctx.stroke();
+          AppState.errBarHitPoints.push({ uid: r.uid, row: r.row, x: pt.x, y: pt.y, mean: r.st.mean, sd: r.st.sd || 0, rsd: r.st.rsd });
+          if (isActive) activeTip = { r, pt, color: ser.color };
+        });
+      }
+
+      if (seriesList.length >= 2) {
+        ctx.font = '600 11.5px "Microsoft YaHei", sans-serif';
+        const maxLw = Math.max(...seriesList.map(s => ctx.measureText(s.group).width), 42);
+        const lx = pr.x + 12, ly = pr.y + 10, lw = maxLw + 36, lh = seriesList.length * 20 + 12;
+        ctx.fillStyle = 'rgba(255,255,255,0.94)'; ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1;
+        ctx.fillRect(lx, ly, lw, lh); ctx.strokeRect(lx, ly, lw, lh);
+        ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        seriesList.forEach((ser, idx) => {
+          const cy = ly + 16 + idx * 20;
+          ctx.strokeStyle = ser.color; ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.moveTo(lx + 8, cy); ctx.lineTo(lx + 24, cy); ctx.stroke();
+          ctx.fillStyle = ser.color; ctx.beginPath(); ctx.arc(lx + 16, cy, 3.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#1e293b'; ctx.fillText(ser.group, lx + 30, cy);
+        });
+      }
+
       if (activeTip) {
         const { r, pt } = activeTip;
-        const tipTxt = `${r.label}: ${formatScientificNice(r.st.mean)} ± ${formatScientificNice(r.st.sd || 0)} (上下拖动调峰高)`;
+        const prefix = isMulti ? `[${r.group}] ` : '';
+        const tipTxt = `${prefix}${r.cond}: ${formatScientificNice(r.st.mean)} ± ${formatScientificNice(r.st.sd || 0)} (上下拖动调峰高)`;
         ctx.font = '600 11px Consolas, "Microsoft YaHei", sans-serif';
         const tw = ctx.measureText(tipTxt).width + 14;
         const bx = Math.max(pr.x + 4, Math.min(pr.x + pr.pw - tw - 4, pt.x - tw / 2));
@@ -6465,13 +6761,21 @@
       ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
       for (const yt of yTicks) { const py = toPx(xMin, yt).y; ctx.fillText(formatTick(yt), pr.x - 7, py); }
       ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-      rows.forEach((r, i) => { const px = toPx(xs[i], yMin).x; ctx.fillText(r.label.slice(0, 12), px, pr.y + pr.ph + 7); });
+      if (allNumX) {
+        for (const xt of xTicks) {
+          const px = toPx(xt, yMin).x;
+          ctx.beginPath(); ctx.moveTo(px, pr.y + pr.ph); ctx.lineTo(px, pr.y + pr.ph + 4); ctx.stroke();
+          ctx.fillText(formatTick(xt), px, pr.y + pr.ph + 6);
+        }
+      } else {
+        catLabels.forEach((lbl, i) => { const px = toPx(i + 1, yMin).x; ctx.fillText(lbl.slice(0, 12), px, pr.y + pr.ph + 7); });
+      }
       ctx.fillStyle = '#334155'; ctx.font = '600 12px "Microsoft YaHei", sans-serif';
-      ctx.fillText('条件 / 浓度 (X)', pr.x + pr.pw / 2, pr.y + pr.ph + 26);
+      ctx.fillText(allNumX ? `Concentration C (${AppState.lodConcUnit || 'μM'})` : '条件 / 浓度 (X)', pr.x + pr.pw / 2, pr.y + pr.ph + 26);
       ctx.save(); ctx.translate(18, pr.y + pr.ph / 2); ctx.rotate(-Math.PI / 2); ctx.textAlign = 'center';
       ctx.fillText(`Peak Mean ± SD (${AppState.errBarYUnit || 'A'})`, 0, 0); ctx.restore();
       ctx.fillStyle = '#6d28d9'; ctx.font = '600 11.5px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
-      ctx.fillText('Error bars = Mean ± SD (STDEV.S, n-1) · 上下拖动紫点实时调曲线峰高', pr.x + pr.pw - 10, pr.y + 8);
+      ctx.fillText('Error bars = Mean ± SD (STDEV.S, n-1) · 上下拖动散点实时调曲线峰高', pr.x + pr.pw - 10, pr.y + 8);
     }
 
     function renderSplitLodPane() {
@@ -8108,7 +8412,19 @@
           const pr = getPlotRect(), xEndData = pxToData(ds.xPxEnd, pr.y, pr).x;
           if (Math.abs(ds.xPxEnd - ds.xPxStart) < 4) { renderPlot(); return; }
           const xMinSel = Math.min(ds.xDataStart, xEndData), xMaxSel = Math.max(ds.xDataStart, xEndData);
-          const gOrder = AppState.peakGroupCounter++, gName = dom.txtPeakGroupName.value.trim() || `峰${gOrder}`;
+          const xMidSel = (xMinSel + xMaxSel) / 2;
+          let autoTargetName = '';
+          if (!dom.txtPeakGroupName.value.trim() && Array.isArray(AppState.sigmaTargetEps)) {
+            let bestDist = 0.08;
+            for (const t of AppState.sigmaTargetEps) {
+              const ep = Number(t && t.ep);
+              if (Number.isFinite(ep) && Math.abs(ep - xMidSel) <= bestDist) {
+                bestDist = Math.abs(ep - xMidSel);
+                autoTargetName = String(t.label || '').trim();
+              }
+            }
+          }
+          const gOrder = AppState.peakGroupCounter++, gName = dom.txtPeakGroupName.value.trim() || autoTargetName || `峰${gOrder}`;
           let foundCnt = 0;
           AppState.series.forEach((ser, sIdx) => {
             if (AppState.statAllVisible ? !ser.visible : sIdx !== AppState.activeSeriesIdx) return;
@@ -9236,6 +9552,7 @@
       if (dom.canvasSubHint) dom.canvasSubHint.textContent = PLOT_VIEW_META[target].hint;
       if (dom.canvasNavTools) dom.canvasNavTools.style.display = (target === 'curve' || isSplit) ? '' : 'none';
       hideCoordTooltip();
+      renderPlotGroupFilterBar();
       if (isSplit && AppState.lodRows.length === 0) {
         if (AppState.errBarRows.length > 0 && dom.btnImportLodFromErrBar) dom.btnImportLodFromErrBar.click();
         else if (AppState.peakStats.length > 0 && dom.btnImportFromStats) dom.btnImportFromStats.click();
@@ -9953,6 +10270,7 @@
       renderErrBarLiveCard();
       if (window.renderSimSourceList) window.renderSimSourceList();
       recomputeLodFit();
+      renderPlotGroupFilterBar();
       renderPlot();
       renderDataTable();
     }
@@ -12007,29 +12325,43 @@
         r.readAsText(f, 'utf-8'); dom.sigmaJsonInput.value = '';
       });
 
-      // LOD 控件（v6.0：与误差棒双向联动）
+      // LOD 控件（v6.0：与误差棒双向联动；v6.12.0：支持多目标物分组独立校准曲线）
       function importLodFromErrBarRows(switchToLod = true) {
         if (!AppState.errBarRows || AppState.errBarRows.length === 0) {
           alert('误差棒表为空，请先在「误差棒计算」导入平行峰值，或直接点「从峰统计导入」。');
           return;
         }
         const k = Number(AppState.errBarScale) || 1;
-        AppState.lodRows = AppState.errBarRows.map(er => {
+        const rows = AppState.errBarRows.map(er => {
           const stObj = computeSampleStats(er.values.map(v => v * k));
-          const m = String(er.label || '').match(/([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/);
-          const guessC = m ? Number(m[1]) : NaN;
+          const info = inferGroupAndCondFromRow(er);
+          const guessC = Number.isFinite(info.concNum) ? info.concNum : parseConcNumber(er.label);
           const mean = stObj ? stObj.mean : NaN;
           const sd = (stObj && stObj.n >= 2) ? stObj.sigma : NaN;
           return {
             uid: AppState.lodUidCounter++, enabled: true, conc: guessC,
+            group: info.group || '', condLabel: info.cond || er.label,
             yVal: mean, yStr: Number.isFinite(mean) ? formatScientificNice(mean) : '',
             sd, n: stObj ? stObj.n : 0, errBarUid: er.uid,
             source: `误差棒-${er.label}(n=${stObj ? stObj.n : 0})`
           };
         });
+        const gOrder = [];
+        for (const r of rows) if (!gOrder.includes(r.group)) gOrder.push(r.group);
+        rows.sort((a, b) => {
+          const ga = gOrder.indexOf(a.group), gb = gOrder.indexOf(b.group);
+          if (ga !== gb) return ga - gb;
+          if (Number.isFinite(a.conc) && Number.isFinite(b.conc)) return a.conc - b.conc;
+          return 0;
+        });
+        AppState.lodRows = rows;
+        AppState.activeCalcGroup = 'ALL';
         if (switchToLod) { setWorkGroup('calc'); setMode('calc_lod'); switchRightTab('lod'); }
         recomputeLodFit();
-        setStatus(`已从误差棒表导入 ${AppState.lodRows.length} 组 Mean ± SD 并建立自动联动，画布已绘制带误差棒线性拟合图。`);
+        const gCnt = getDistinctCalcGroups('lod').length;
+        setStatus(gCnt >= 2
+          ? `已从误差棒表按 ${gCnt} 个目标物分组导入 ${AppState.lodRows.length} 组 Mean ± SD，画布已同框绘制各自独立的线性校准曲线。`
+          : `已从误差棒表导入 ${AppState.lodRows.length} 组 Mean ± SD 并建立自动联动，画布已绘制带误差棒线性拟合图。`);
         refreshAll();
       }
       dom.btnImportLodFromErrBar.addEventListener('click', () => importLodFromErrBarRows(false));
@@ -12037,31 +12369,49 @@
       dom.btnImportFromStats.addEventListener('click', () => {
         const sorted = getSortedPeakStats();
         if (sorted.length === 0) { alert('峰统计表为空，请先在「统计模式」中框选统计各条曲线的峰。'); return; }
-        // 按条件自动归并：若存在同名平行曲线，自动算 Mean ± SD 并同步写入误差棒表建立联动
+        const distinctPeakGroups = new Set(sorted.map(st => st.groupName || `峰${st.groupOrder}`));
+        const multiPeakGroup = distinctPeakGroups.size > 1;
         const groups = new Map();
         for (const st of sorted) {
           const s = AppState.series[st.seriesIdx], sName = s ? s.name : '';
-          const cond = s ? extractConditionNameFromSeries(sName) : st.groupName;
-          if (!groups.has(cond)) groups.set(cond, { vals: [], uids: [], firstSt: st, firstName: sName });
-          groups.get(cond).vals.push(st.yVal);
-          groups.get(cond).uids.push(st.uid);
+          const cond = s ? extractConditionNameFromSeries(sName) : (st.groupName || `峰${st.groupOrder}`);
+          const pGroup = st.groupName || `峰${st.groupOrder}`;
+          const key = multiPeakGroup ? `${pGroup}__${cond}` : cond;
+          if (!groups.has(key)) groups.set(key, { vals: [], uids: [], group: pGroup, cond, concNum: parseConcNumber(cond), label: multiPeakGroup ? `${cond} (${pGroup})` : cond });
+          groups.get(key).vals.push(st.yVal);
+          groups.get(key).uids.push(st.uid);
         }
         const hasReplicates = Array.from(groups.values()).some(g => g.vals.length >= 2);
         if (hasReplicates) {
-          AppState.errBarRows = [];
-          for (const [label, g] of groups.entries()) {
-            AppState.errBarRows.push({ uid: AppState.errBarUidCounter++, label, values: g.vals, statUids: g.uids, source: '峰统计自动归类' });
-          }
+          const gOrder = Array.from(distinctPeakGroups);
+          const entries = Array.from(groups.values()).sort((a, b) => {
+            const ga = gOrder.indexOf(a.group), gb = gOrder.indexOf(b.group);
+            if (ga !== gb) return ga - gb;
+            if (Number.isFinite(a.concNum) && Number.isFinite(b.concNum)) return a.concNum - b.concNum;
+            return 0;
+          });
+          AppState.errBarRows = entries.map(g => ({
+            uid: AppState.errBarUidCounter++, label: g.label, group: g.group, condLabel: g.cond, concNum: g.concNum,
+            values: g.vals, statUids: g.uids, source: '峰统计自动归类'
+          }));
           importLodFromErrBarRows(false);
           switchRightTab('lod');
-          setStatus(`检测到平行样本，已自动归并为 ${AppState.lodRows.length} 组 Mean ± SD（误差棒表与 LOD 拟合图已联动更新）。`);
         } else {
-          AppState.lodRows = sorted.map(st => {
+          const gOrder = Array.from(distinctPeakGroups);
+          const rows = sorted.map(st => {
             const s = AppState.series[st.seriesIdx], sName = s ? s.name : '';
-            const m = sName.match(/([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/);
-            const guessC = m ? Number(m[1]) : NaN;
-            return { uid: AppState.lodUidCounter++, enabled: true, conc: guessC, yVal: st.yVal, yStr: st.yStr, sd: NaN, statUid: st.uid, source: `${st.groupName}-${sName}` };
+            const cond = s ? extractConditionNameFromSeries(sName) : sName;
+            const guessC = parseConcNumber(cond);
+            return { uid: AppState.lodUidCounter++, enabled: true, conc: guessC, group: st.groupName || `峰${st.groupOrder}`, condLabel: cond, yVal: st.yVal, yStr: st.yStr, sd: NaN, statUid: st.uid, source: `${st.groupName}-${sName}` };
           });
+          rows.sort((a, b) => {
+            const ga = gOrder.indexOf(a.group), gb = gOrder.indexOf(b.group);
+            if (ga !== gb) return ga - gb;
+            if (Number.isFinite(a.conc) && Number.isFinite(b.conc)) return a.conc - b.conc;
+            return 0;
+          });
+          AppState.lodRows = rows;
+          AppState.activeCalcGroup = 'ALL';
           switchRightTab('lod'); setStatus(`已从峰统计表导入 ${AppState.lodRows.length} 条峰值数据，请核对/填写浓度 C。`); refreshAll();
         }
       });
@@ -12487,17 +12837,29 @@
         for (const st of sorted) {
           const ser = AppState.series[st.seriesIdx];
           const cond = ser ? extractConditionNameFromSeries(ser.name) : (st.groupName || `峰${st.groupOrder}`);
-          const key = multiPeakGroup ? `${cond} (${st.groupName || `峰${st.groupOrder}`})` : cond;
-          if (!groups.has(key)) groups.set(key, { vals: [], uids: [] });
+          const pGroup = st.groupName || `峰${st.groupOrder}`;
+          const label = multiPeakGroup ? `${cond} (${pGroup})` : cond;
+          const key = multiPeakGroup ? `${pGroup}__${cond}` : cond;
+          if (!groups.has(key)) groups.set(key, { label, group: pGroup, cond, concNum: parseConcNumber(cond), vals: [], uids: [] });
           groups.get(key).vals.push(st.yVal);
           groups.get(key).uids.push(st.uid);
         }
-        AppState.errBarRows = [];
-        for (const [label, g] of groups.entries()) {
-          AppState.errBarRows.push({ uid: AppState.errBarUidCounter++, label, values: g.vals, statUids: g.uids, source: '峰统计自动归类' });
-        }
+        const gOrder = Array.from(distinctPeakGroups);
+        const orderedEntries = Array.from(groups.values()).sort((a, b) => {
+          const ga = gOrder.indexOf(a.group), gb = gOrder.indexOf(b.group);
+          if (ga !== gb) return ga - gb;
+          if (Number.isFinite(a.concNum) && Number.isFinite(b.concNum)) return a.concNum - b.concNum;
+          return 0;
+        });
+        AppState.errBarRows = orderedEntries.map(g => ({
+          uid: AppState.errBarUidCounter++, label: g.label, group: g.group, condLabel: g.cond, concNum: g.concNum,
+          values: g.vals, statUids: g.uids, source: '峰统计自动归类'
+        }));
+        AppState.activeCalcGroup = 'ALL';
         switchRightTab('errbar');
-        setStatus(`已自动归类导入 ${AppState.errBarRows.length} 组条件至误差棒表（共 ${sorted.length} 个峰值），曲线变动时将自动联动更新。`);
+        setStatus(multiPeakGroup
+          ? `已按 ${gOrder.length} 个目标物分组导入 ${AppState.errBarRows.length} 组条件（组内已按浓度升序排列，各目标物独立分色绘制误差棒）。`
+          : `已自动归类导入 ${AppState.errBarRows.length} 组条件至误差棒表（共 ${sorted.length} 个峰值），曲线变动时将自动联动更新。`);
         refreshAll();
       });
       dom.btnErrAppendAsRow.addEventListener('click', () => {
