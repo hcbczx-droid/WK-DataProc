@@ -459,7 +459,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.13.1</span>
+        <span class="ver">v6.13.2</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -12489,7 +12489,40 @@
       if (dom.chkSimZoneOnlyResim) {
         dom.chkSimZoneOnlyResim.addEventListener('change', () => {
           AppState.simZoneOnlyResim = dom.chkSimZoneOnlyResim.checked;
+          if (typeof saveUserPreferences === 'function') saveUserPreferences(true);
         });
+      }
+
+      /** 防误覆盖保护 (v6.13.2)：只选部分目标峰区却未勾「锁死其他峰」时自动提示一键切入局部重算 */
+      function resolveZoneOnlyForResim(hasExistingSim) {
+        let zoneOnly = Boolean(dom.chkSimZoneOnlyResim && dom.chkSimZoneOnlyResim.checked);
+        if (zoneOnly) {
+          if (AppState.simZones.length === 0) {
+            alert('已勾选「仅重算所选微扰峰区」，请先点选至少 1 个目标物标签或手动框选要重算的峰区。');
+            return null;
+          }
+          return true;
+        }
+        if (hasExistingSim && AppState.simZones.length > 0) {
+          const peakGroupCnt = new Set((AppState.peakStats || []).map(st => st.groupName || st.groupOrder).filter(Boolean)).size;
+          const enabledEpCnt = (AppState.sigmaTargetEps || []).filter(t => t && t.enabled).length;
+          const expectedTotal = Math.max(peakGroupCnt, enabledEpCnt, 2);
+          if (AppState.simZones.length < expectedTotal) {
+            const zNames = AppState.simZones.map(z => z.label || `${z.xMin.toFixed(2)}~${z.xMax.toFixed(2)}V`).join('、');
+            const ok = confirm(
+              `防误覆盖提醒：当前仅选中了 ${zNames}（${AppState.simZones.length} 个峰区），但未勾选「仅重算所选微扰峰区（锁死其他峰）」。\n\n` +
+              `• 点击「确定」：自动勾选并仅重算所选峰区，其他目标物的峰与误差棒 100% 锁死不动（推荐）；\n` +
+              `• 点击「取消」：仍按整条曲线覆盖重算（未选中的峰误差棒会被重置）。`
+            );
+            if (ok) {
+              zoneOnly = true;
+              AppState.simZoneOnlyResim = true;
+              if (dom.chkSimZoneOnlyResim) dom.chkSimZoneOnlyResim.checked = true;
+              if (typeof saveUserPreferences === 'function') saveUserPreferences(true);
+            }
+          }
+        }
+        return zoneOnly;
       }
 
       function resimulateSingleSeries(seriesIdx) {
@@ -12497,11 +12530,8 @@
         if (!simS || !simS.isSimulated) return;
         const baseS = findBaseSeriesForSim(simS);
         if (!baseS) { alert(`未找到「${simS.name}」对应的原始基准曲线。`); return; }
-        const zoneOnly = Boolean(dom.chkSimZoneOnlyResim && dom.chkSimZoneOnlyResim.checked);
-        if (zoneOnly && AppState.simZones.length === 0) {
-          alert('已勾选「仅重算所选微扰峰区」，请先点选至少 1 个目标物标签或手动框选要重算的峰区。');
-          return;
-        }
+        const zoneOnly = resolveZoneOnlyForResim(true);
+        if (zoneOnly === null) return;
         const peakRsd = parseSimPeakRsd();
         const shiftX = Math.max(0, Number(dom.numSimShiftX.value) || 0);
         const fwhmSpread = parseSimFwhmSpread();
@@ -12529,11 +12559,9 @@
       dom.btnResimSelected.addEventListener('click', () => {
         const targets = AppState.series.filter(ser => !ser.isSimulated && AppState.simSelectedIds.has(ser.id));
         if (targets.length === 0) { alert('请至少勾选 1 条需要重算的基准曲线。'); return; }
-        const zoneOnly = Boolean(dom.chkSimZoneOnlyResim && dom.chkSimZoneOnlyResim.checked);
-        if (zoneOnly && AppState.simZones.length === 0) {
-          alert('已勾选「仅重算所选微扰峰区」，请先点选至少 1 个目标物标签或手动框选要重算的峰区。');
-          return;
-        }
+        const hasExistingSim = targets.some(baseS => AppState.series.some(ser => ser.isSimulated && (ser.simBaseId === baseS.id || ser.name.startsWith(`${baseS.name}[平行_`) || ser.name.startsWith(`${baseS.name}[模拟_`))));
+        const zoneOnly = resolveZoneOnlyForResim(hasExistingSim);
+        if (zoneOnly === null) return;
         const cnt = Math.max(1, Math.min(20, Math.round(Number(dom.numSimCount.value) || 3)));
         const peakRsd = parseSimPeakRsd();
         const shiftX = Math.max(0, Number(dom.numSimShiftX.value) || 0);
