@@ -459,7 +459,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.12.2</span>
+        <span class="ver">v6.12.3</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -2889,6 +2889,57 @@
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     }
 
+    function serializeHistoryStackForProject(stack, maxSteps = 20, maxTotalPts = 60000) {
+      const list = Array.isArray(stack) ? stack : [];
+      const kept = [];
+      let ptsUsed = 0;
+      for (let i = list.length - 1; i >= 0 && kept.length < maxSteps; i--) {
+        const e = list[i];
+        if (!e || e.kind === 'structure') continue;
+        if (Array.isArray(e.multi) && e.multi.length > 0) {
+          const stepPts = e.multi.reduce((a, it) => a + (it.xSnap ? it.xSnap.length : 0), 0);
+          if (kept.length > 0 && ptsUsed + stepPts > maxTotalPts) break;
+          ptsUsed += stepPts;
+          kept.push({
+            label: e.label || '',
+            multi: e.multi.map(it => ({
+              seriesIdx: it.seriesIdx,
+              xSnap: Array.from(it.xSnap || []),
+              ySnap: Array.from(it.ySnap || [])
+            }))
+          });
+        } else if (Number.isInteger(e.seriesIdx) && e.xSnap && e.ySnap) {
+          const stepPts = e.xSnap.length;
+          if (kept.length > 0 && ptsUsed + stepPts > maxTotalPts) break;
+          ptsUsed += stepPts;
+          kept.push({
+            seriesIdx: e.seriesIdx,
+            xSnap: Array.from(e.xSnap),
+            ySnap: Array.from(e.ySnap),
+            label: e.label || ''
+          });
+        }
+      }
+      return kept.reverse();
+    }
+
+    function deserializeHistoryStackFromProject(raw, seriesCount) {
+      if (!Array.isArray(raw)) return [];
+      const out = [];
+      for (const e of raw) {
+        if (!e) continue;
+        if (Array.isArray(e.multi)) {
+          const multi = e.multi
+            .filter(it => it && Number.isInteger(it.seriesIdx) && it.seriesIdx >= 0 && it.seriesIdx < seriesCount && Array.isArray(it.xSnap) && Array.isArray(it.ySnap))
+            .map(it => ({ seriesIdx: it.seriesIdx, xSnap: Float64Array.from(it.xSnap), ySnap: Float64Array.from(it.ySnap) }));
+          if (multi.length > 0) out.push({ multi, label: e.label || '' });
+        } else if (Number.isInteger(e.seriesIdx) && e.seriesIdx >= 0 && e.seriesIdx < seriesCount && Array.isArray(e.xSnap) && Array.isArray(e.ySnap)) {
+          out.push({ seriesIdx: e.seriesIdx, xSnap: Float64Array.from(e.xSnap), ySnap: Float64Array.from(e.ySnap), label: e.label || '' });
+        }
+      }
+      return out;
+    }
+
     function serializeProjectObject() {
       saveCurrentDatasetState();
       const serializeSeries = list => (list || []).map(s => ({
@@ -2926,6 +2977,8 @@
           lodManualSigma: Number.isFinite(ds.state.lodManualSigma) ? ds.state.lodManualSigma : null,
           errBarRows: ds.state.errBarRows || [],
           errBarUidCounter: ds.state.errBarUidCounter || 1,
+          history: serializeHistoryStackForProject(ds.state.history, 20, 60000),
+          redoStack: serializeHistoryStackForProject(ds.state.redoStack, 20, 60000),
           view: ds.state.view || { xMin: 0, xMax: 1, yMin: 0, yMax: 1 }
         }
       }));
@@ -2998,7 +3051,9 @@
             errBarRows: Array.isArray(st.errBarRows) ? st.errBarRows.map(r => ({ ...r })) : [],
             errBarUidCounter: st.errBarUidCounter || ((st.errBarRows && st.errBarRows.length) ? st.errBarRows.length + 1 : 1),
             view: st.view || { xMin: 0, xMax: 1, yMin: 0, yMax: 1 },
-            history: [], redoStack: [], peakSelection: null, peakSelections: [], moveSelection: null, editingStatUid: null,
+            history: deserializeHistoryStackFromProject(st.history, (st.series || []).length),
+            redoStack: deserializeHistoryStackFromProject(st.redoStack, (st.series || []).length),
+            peakSelection: null, peakSelections: [], moveSelection: null, editingStatUid: null,
             archivedSeries: (st.archivedSeries || []).map(s => ({
               ...s,
               origX: Float64Array.from(s.origX || []),
