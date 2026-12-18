@@ -459,7 +459,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.12.0</span>
+        <span class="ver">v6.12.1</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -4406,6 +4406,78 @@
       setStatus(`已将目标物分组「${oldName}」重命名为「${clean}」（峰统计 / 误差棒 / LOD 已同步更新）。`);
     }
 
+    function autoIdentifyAllPeakGroupTargets() {
+      const eps = Array.isArray(AppState.sigmaTargetEps) ? AppState.sigmaTargetEps : [];
+      if (eps.length === 0) { alert('「计算 σ → 多目标电位批量」中暂无目标电位清单，请先添加目标电位。'); return; }
+      const groups = getDistinctCalcGroups(AppState.plotView === 'errbar' ? 'errbar' : 'lod');
+      if (groups.length === 0) return;
+      let renamedCnt = 0;
+      const usedNames = new Set();
+      for (const g of groups) {
+        const statsOfG = (AppState.peakStats || []).filter(st => (st.groupName || `峰${st.groupOrder}`) === g && Number.isFinite(st.xVal));
+        if (statsOfG.length === 0) continue;
+        const meanEp = statsOfG.reduce((a, b) => a + b.xVal, 0) / statsOfG.length;
+        let bestLbl = '', bestDist = 0.12;
+        for (const t of eps) {
+          const ep = Number(t && t.ep);
+          const lbl = String(t && t.label || '').trim();
+          if (lbl && Number.isFinite(ep) && Math.abs(ep - meanEp) <= bestDist && !usedNames.has(lbl)) {
+            bestDist = Math.abs(ep - meanEp);
+            bestLbl = lbl;
+          }
+        }
+        if (bestLbl && bestLbl !== g) {
+          usedNames.add(bestLbl);
+          for (const st of (AppState.peakStats || [])) {
+            if ((st.groupName || `峰${st.groupOrder}`) === g) st.groupName = bestLbl;
+          }
+          for (const r of (AppState.errBarRows || [])) {
+            const info = inferGroupAndCondFromRow(r);
+            if (info.group === g) { r.group = bestLbl; r.condLabel = info.cond; r.label = `${info.cond} (${bestLbl})`; }
+          }
+          for (const r of (AppState.lodRows || [])) {
+            const info = inferGroupAndCondFromRow(r);
+            if (info.group === g) { r.group = bestLbl; r.condLabel = info.cond; if (r.source) r.source = r.source.replace(g, bestLbl); }
+          }
+          if (AppState.activeCalcGroup === g) AppState.activeCalcGroup = bestLbl;
+          renamedCnt++;
+        }
+      }
+      refreshAll();
+      setStatus(renamedCnt > 0
+        ? `已按峰位电位自动识别并重命名 ${renamedCnt} 个目标物（并同步匹配 σ 库计算各目标 LOD）。`
+        : '当前所有分组已匹配目标物名（或峰位超出目标电位 ±0.12 V 范围，可双击分组标签手动改名）。');
+    }
+
+    function drawNonOverlappingCurveLabels(ctx, labels, pr) {
+      if (!labels || labels.length === 0) return;
+      const sorted = labels.slice().sort((a, b) => a.y - b.y);
+      const minGap = 15;
+      for (let i = 1; i < sorted.length; i++) {
+        if (sorted[i].y - sorted[i - 1].y < minGap) sorted[i].y = sorted[i - 1].y + minGap;
+      }
+      for (let i = sorted.length - 1; i >= 0; i--) {
+        if (sorted[i].y > pr.y + pr.ph - 8) sorted[i].y = pr.y + pr.ph - 8;
+        if (i > 0 && sorted[i].y - sorted[i - 1].y < minGap) sorted[i - 1].y = sorted[i].y - minGap;
+      }
+      ctx.save();
+      ctx.font = '700 11.5px "Microsoft YaHei", sans-serif';
+      ctx.textBaseline = 'middle';
+      for (const item of sorted) {
+        const tw = ctx.measureText(item.text).width;
+        const fitsRight = item.x + 8 + tw <= pr.x + pr.pw - 4;
+        const tx = fitsRight ? (item.x + 8) : Math.max(pr.x + 6, item.x - tw - 10);
+        ctx.fillStyle = 'rgba(255,255,255,0.88)';
+        ctx.fillRect(tx - 3, item.y - 7.5, tw + 6, 15);
+        ctx.strokeStyle = item.color; ctx.lineWidth = 1;
+        ctx.strokeRect(tx - 3, item.y - 7.5, tw + 6, 15);
+        ctx.fillStyle = item.color;
+        ctx.textAlign = 'left';
+        ctx.fillText(item.text, tx, item.y);
+      }
+      ctx.restore();
+    }
+
     function renderPlotGroupFilterBar() {
       const bar = document.getElementById('plotGroupFilterBar');
       if (!bar) return;
@@ -4455,9 +4527,17 @@
       groups.forEach((g, idx) => {
         bar.appendChild(mkBtn(g, g, MULTI_TARGET_PALETTE[idx % MULTI_TARGET_PALETTE.length]));
       });
+      const btnAutoId = document.createElement('button');
+      btnAutoId.type = 'button';
+      btnAutoId.className = 'btn btn-xs';
+      btnAutoId.style.cssText = 'padding:2px 7px;margin-left:4px;border-color:#0d9488;color:#0f766e;background:#f0fdfa;font-weight:600;';
+      btnAutoId.textContent = '一键识别目标物';
+      btnAutoId.title = '根据各峰组的实测峰位电位自动匹配目标物名称（如 峰1→Cd²⁺、峰2→Pb²⁺、峰3→Cu²⁺、峰4→Hg²⁺）';
+      btnAutoId.addEventListener('click', autoIdentifyAllPeakGroupTargets);
+      bar.appendChild(btnAutoId);
       const tip = document.createElement('span');
       tip.style.cssText = 'margin-left:auto;font-size:11px;color:#94a3b8;';
-      tip.textContent = '双击分组标签可改名（如 峰1→Cd²⁺）';
+      tip.textContent = '双击分组标签可手动改名';
       bar.appendChild(tip);
     }
 
@@ -4655,8 +4735,9 @@
         const out = new Float64Array(snap.baseYArr);
         const h0 = snap.peakY - snap.baseY;
         const len = Math.max(1, snap.idxEnd - snap.idxStart);
-        const useScale = Math.abs(h0) > 1e-15 && (h0 + rawDelta) * h0 > 0;
-        const scale = useScale ? Math.max(0.05, (h0 + rawDelta) / h0) : 1;
+        // 防拉穿基线保护 (v6.12.1)：有明显峰高时始终走保形缩放并夹紧 scale >= 0.05，绝不允许把正峰拉穿基线倒扣成负峰
+        const hasPeak = Math.abs(h0) > 1e-15;
+        const scale = hasPeak ? Math.max(0.05, (h0 + rawDelta) / h0) : 1;
         for (let i = snap.idxStart; i <= snap.idxEnd; i++) {
           const orig = snap.baseYArr[i];
           if (Number.isNaN(orig)) continue;
@@ -4664,7 +4745,7 @@
           // 边界为 0、峰区内部平滑为 1 的 C1 窗函数，确保基线端点零台阶
           const w = Math.sin(Math.PI * u);
           const wSmooth = w * w;
-          if (useScale) {
+          if (hasPeak) {
             out[i] = snap.baseY + (orig - snap.baseY) * ((1 - wSmooth) + wSmooth * scale);
           } else {
             out[i] = orig + rawDelta * wSmooth;
@@ -6379,6 +6460,7 @@
       const multiFits = Array.isArray(AppState.lodMultiFitResults) ? AppState.lodMultiFitResults : [];
 
       const fit = AppState.lodFitResult;
+      const endLabels = [];
       if (isMultiAll && multiFits.length > 0) {
         for (const mf of multiFits) {
           if (!mf.fit) continue;
@@ -6389,6 +6471,7 @@
           const p1 = dataToPx(cx1, mf.fit.slope * cx1 + mf.fit.intercept, pr, v);
           ctx.strokeStyle = mf.color; ctx.lineWidth = 2.4;
           ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+          endLabels.push({ x: p1.x, y: p1.y, text: mf.group, color: mf.color });
         }
       } else if (fit) {
         if (fit.piecewise && fit.seg1 && fit.seg2) {
@@ -6471,6 +6554,9 @@
         }
       }
 
+      if (isMultiAll && endLabels.length > 0) {
+        drawNonOverlappingCurveLabels(ctx, endLabels, pr);
+      }
       if (isMultiAll && multiFits.length > 0) {
         ctx.font = '600 11px Consolas, "Microsoft YaHei", sans-serif';
         const lines = multiFits.map(mf => {
@@ -6699,10 +6785,16 @@
 
       ctx.save(); ctx.beginPath(); ctx.rect(pr.x, pr.y, pr.pw, pr.ph); ctx.clip();
       let activeTip = null;
+      const errEndLabels = [];
       for (const ser of seriesList) {
         ctx.strokeStyle = ser.color; ctx.lineWidth = 2; ctx.beginPath();
         ser.items.forEach((r, i) => { const pt = toPx(r.xVal, r.st.mean); if (i === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y); });
         ctx.stroke();
+        if (seriesList.length >= 2 && ser.items.length > 0) {
+          const lastItem = ser.items[ser.items.length - 1];
+          const lastPt = toPx(lastItem.xVal, lastItem.st.mean);
+          errEndLabels.push({ x: lastPt.x, y: lastPt.y, text: ser.group, color: ser.color });
+        }
 
         ser.items.forEach(r => {
           const pt = toPx(r.xVal, r.st.mean);
@@ -6727,6 +6819,7 @@
       }
 
       if (seriesList.length >= 2) {
+        drawNonOverlappingCurveLabels(ctx, errEndLabels, pr);
         ctx.font = '600 11.5px "Microsoft YaHei", sans-serif';
         const maxLw = Math.max(...seriesList.map(s => ctx.measureText(s.group).width), 42);
         const lx = pr.x + 12, ly = pr.y + 10, lw = maxLw + 36, lh = seriesList.length * 20 + 12;
@@ -9785,20 +9878,30 @@
         }
         residAbsList.sort((a, b) => b.abs - a.abs);
       }
+      const lodGroups = getDistinctCalcGroups('lod');
+      const isMultiLod = lodGroups.length >= 2;
+      const lodGroupColMap = new Map();
+      lodGroups.forEach((g, gi) => lodGroupColMap.set(g, MULTI_TARGET_PALETTE[gi % MULTI_TARGET_PALETTE.length]));
+      const multiFitMap = new Map((AppState.lodMultiFitResults || []).map(m => [m.group, m.fit]));
       const topOutlierUids = new Set(residAbsList.slice(0, 2).filter(x => x.abs > 1e-18).map(x => x.uid));
       AppState.lodRows.forEach((row, idx) => {
-        const yHatNum = (fit && !Number.isNaN(row.conc)) ? evalLodYHat(fit, row.conc) : NaN;
+        const gName = inferGroupAndCondFromRow(row).group;
+        const rowFit = (isMultiLod && multiFitMap.has(gName)) ? multiFitMap.get(gName) : fit;
+        const yHatNum = (rowFit && !Number.isNaN(row.conc)) ? evalLodYHat(rowFit, row.conc) : NaN;
         const yHat = Number.isFinite(yHatNum) ? formatScientificNice(yHatNum) : '--';
         const residNum = (Number.isFinite(yHatNum) && Number.isFinite(row.yVal)) ? (row.yVal - yHatNum) : NaN;
         const residStr = Number.isFinite(residNum) ? `${residNum >= 0 ? '+' : ''}${formatScientificNice(residNum)}` : '--';
-        const isOutlier = row.enabled && topOutlierUids.has(row.uid) && fit && fit.r2 < 0.995;
+        const isOutlier = row.enabled && topOutlierUids.has(row.uid) && rowFit && rowFit.r2 < 0.995;
         const residStyle = isOutlier ? 'background:#fef2f2;color:#dc2626;font-weight:700;' : (Number.isFinite(residNum) ? (residNum >= 0 ? 'color:#b45309;' : 'color:#2563eb;') : 'color:#94a3b8;');
         const sdValStr = (Number.isFinite(row.sd) && row.sd >= 0) ? formatScientificNice(row.sd) : '';
+        const gBadge = (isMultiLod && gName)
+          ? `<span style="display:inline-block;padding:0 4px;margin-right:3px;border-radius:3px;font-size:10px;font-weight:700;color:#fff;background:${lodGroupColMap.get(gName) || '#64748b'};">${escapeHtml(gName)}</span>`
+          : '';
         const tr = document.createElement('tr');
         tr.innerHTML = `
           <td class="td-idx">${idx + 1}</td>
           <td style="text-align:center;"><input type="checkbox" data-lod-en="${row.uid}" ${row.enabled ? 'checked' : ''} /></td>
-          <td class="${AppState.selectedTableCols.has(0) ? 'col-selected' : ''}"><input class="cell-input" type="number" step="any" data-lod-c="${row.uid}" value="${Number.isNaN(row.conc) ? '' : row.conc}" placeholder="输浓度" /></td>
+          <td class="${AppState.selectedTableCols.has(0) ? 'col-selected' : ''}"><div style="display:flex;align-items:center;justify-content:flex-end;">${gBadge}<input class="cell-input" style="${isMultiLod ? 'width:62px;' : ''}" type="number" step="any" data-lod-c="${row.uid}" value="${Number.isNaN(row.conc) ? '' : row.conc}" placeholder="输浓度" /></div></td>
           <td class="${AppState.selectedTableCols.has(1) ? 'col-selected' : ''}"><input class="cell-input" type="text" data-lod-y="${row.uid}" value="${row.yStr || (Number.isNaN(row.yVal) ? '' : row.yVal)}" /></td>
           <td class="${AppState.selectedTableCols.has(2) ? 'col-selected' : ''}"><input class="cell-input" type="text" data-lod-sd="${row.uid}" value="${sdValStr}" placeholder="--" /></td>
           <td class="${AppState.selectedTableCols.has(3) ? 'col-selected' : ''}">${yHat}</td>
