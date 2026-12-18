@@ -459,7 +459,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.13.0</span>
+        <span class="ver">v6.13.1</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -1403,6 +1403,13 @@
           </div>
         </div>
         <div id="plotGroupFilterBar" style="display:none;align-items:center;gap:5px;padding:4px 12px;background:#f8fafc;border-bottom:1px solid var(--border);flex-wrap:wrap;font-size:11.5px;"></div>
+        <div id="pointBloatBanner" style="display:none;align-items:center;justify-content:space-between;gap:8px;padding:5px 12px;background:#fff7ed;border-bottom:1px solid #fdba74;color:#9a3412;font-size:11.5px;flex-wrap:wrap;">
+          <span id="pointBloatText"></span>
+          <span style="display:flex;gap:5px;align-items:center;">
+            <button type="button" class="btn btn-xs" id="btnDecimateBloated" style="border-color:#ea580c;background:#ea580c;color:#fff;font-weight:600;">一键保峰抽稀提速</button>
+            <button type="button" class="btn btn-xs" id="btnDismissBloat">暂不提醒</button>
+          </span>
+        </div>
         <div class="canvas-wrap" id="canvasWrap">
           <div class="canvas-pane-main" id="canvasPaneMain">
             <canvas id="plotCanvas"></canvas>
@@ -1533,6 +1540,7 @@
     <div class="dropdown-sep"></div>
     <button class="dropdown-item" id="ctxSeriesUndo" disabled>单独撤销此曲线<span class="shortcut">Alt+Z</span></button>
     <button class="dropdown-item" id="ctxSeriesRedo" disabled>单独恢复此曲线<span class="shortcut">Alt+Y</span></button>
+    <button class="dropdown-item" id="ctxSeriesDecimate">保峰抽稀减负（提速）</button>
     <div class="dropdown-sep"></div>
     <button class="dropdown-item" id="ctxSeriesArchive">折叠删除选中曲线（可恢复）</button>
     <button class="dropdown-item" id="ctxSeriesDelete" style="color:var(--danger);">彻底删除选中曲线及数据</button>
@@ -2112,6 +2120,7 @@
       AppState.selectedTableRow = -1;
       AppState.focusHighlightActive = false;
       AppState.activeCalcGroup = 'ALL';
+      AppState.bloatAlertDismissed = false;
       dom.selLayoutMode.value = AppState.layoutMode;
       dom.manualColBox.style.display = AppState.layoutMode === 'manual' ? '' : 'none';
       dom.seriesListBox.style.display = AppState.layoutMode === 'manual' ? 'none' : '';
@@ -4931,13 +4940,54 @@
       return out;
     }
 
+    /** 防加密指数暴增护栏 (v6.13.1)：曲线已超 1500 点或局部步长已极密 (<0.0015 V) 时自动跳过重复加密 */
+    function shouldSkipDensify(xArr, s0, s1) {
+      const n = xArr.length;
+      if (n >= 1500) return true;
+      const segLen = s1 - s0;
+      if (segLen >= 20) {
+        const avgStep = Math.abs(xArr[s1] - xArr[s0]) / segLen;
+        if (avgStep > 0 && avgStep <= 0.0015) return true;
+      }
+      return false;
+    }
+
+    /** 保峰抽稀减负 (v6.13.1)：按物理 X 分桶同时保留每桶最大/最小 Y 真实点，严守峰顶零削峰并大幅降点数提速 */
+    function decimateCurvePeakPreserving(xArr, yArr, targetPts = 360) {
+      const n = xArr.length;
+      if (n <= targetPts || n < 10) return { curX: new Float64Array(xArr), curY: new Float64Array(yArr) };
+      const buckets = Math.max(40, Math.floor((targetPts - 2) / 2));
+      let xMin = Infinity, xMax = -Infinity;
+      for (let i = 0; i < n; i++) {
+        if (Number.isFinite(xArr[i])) { if (xArr[i] < xMin) xMin = xArr[i]; if (xArr[i] > xMax) xMax = xArr[i]; }
+      }
+      const span = Math.max(xMax - xMin, 1e-12);
+      const keep = new Uint8Array(n);
+      keep[0] = 1; keep[n - 1] = 1;
+      const bMinIdx = new Int32Array(buckets).fill(-1);
+      const bMaxIdx = new Int32Array(buckets).fill(-1);
+      for (let i = 1; i < n - 1; i++) {
+        if (!Number.isFinite(xArr[i]) || !Number.isFinite(yArr[i])) continue;
+        const b = Math.min(buckets - 1, Math.max(0, Math.floor(((xArr[i] - xMin) / span) * buckets)));
+        if (bMinIdx[b] < 0 || yArr[i] < yArr[bMinIdx[b]]) bMinIdx[b] = i;
+        if (bMaxIdx[b] < 0 || yArr[i] > yArr[bMaxIdx[b]]) bMaxIdx[b] = i;
+      }
+      for (let b = 0; b < buckets; b++) {
+        if (bMinIdx[b] >= 0) keep[bMinIdx[b]] = 1;
+        if (bMaxIdx[b] >= 0) keep[bMaxIdx[b]] = 1;
+      }
+      const outX = [], outY = [];
+      for (let i = 0; i < n; i++) if (keep[i]) { outX.push(xArr[i]); outY.push(yArr[i]); }
+      return { curX: Float64Array.from(outX), curY: Float64Array.from(outY) };
+    }
+
     /** 保形分段三次 Hermite 插值 (PCHIP) 局部加密，兼容升序/降序 X，无过冲震荡 */
     function densifySegmentPCHIP(xArr, yArr, idxStart, idxEnd, factor) {
       const n = xArr.length;
       const f = Math.max(1, Math.min(8, Math.round(factor || 1)));
       const s0 = Math.max(0, Math.min(n - 1, idxStart));
       const s1 = Math.max(s0, Math.min(n - 1, idxEnd));
-      if (f <= 1 || s1 <= s0) {
+      if (f <= 1 || s1 <= s0 || shouldSkipDensify(xArr, s0, s1)) {
         return { curX: new Float64Array(xArr), curY: new Float64Array(yArr), added: 0, newStart: s0, newEnd: s1 };
       }
 
@@ -5000,7 +5050,7 @@
       const n = xArr.length;
       const f = Math.max(2, Math.min(8, Math.round(factor || 4)));
       const s0 = Math.max(0, Math.min(n - 1, idxStart)), s1 = Math.max(s0, Math.min(n - 1, idxEnd));
-      if (s1 <= s0) return { curX: new Float64Array(xArr), curY: new Float64Array(yArr), added: 0, newStart: s0, newEnd: s1 };
+      if (s1 <= s0 || shouldSkipDensify(xArr, s0, s1)) return { curX: new Float64Array(xArr), curY: new Float64Array(yArr), added: 0, newStart: s0, newEnd: s1 };
 
       const ctxL = Math.max(0, s0 - 2), ctxR = Math.min(n - 1, s1 + 2), m = ctxR - ctxL + 1;
       if (m < 3) return densifySegmentPCHIP(xArr, yArr, s0, s1, f);
@@ -5987,8 +6037,13 @@
         }
 
         const waveFrac = clamp((Number.isFinite(opts?.baseWavePct) ? opts.baseWavePct : 45) / 100, 0, 1);
+        let xMinPhys = Infinity, xMaxPhys = -Infinity;
+        for (let i = 0; i < n; i++) {
+          if (Number.isFinite(outX[i])) { if (outX[i] < xMinPhys) xMinPhys = outX[i]; if (outX[i] > xMaxPhys) xMaxPhys = outX[i]; }
+        }
+        const xSpanPhys = Math.max(xMaxPhys - xMinPhys, 1e-12);
         if (isWideOrBlank) {
-          // 独立解耦「基线分离度(总带宽)」与「基线起伏度(0~100% 弯曲交错度)」
+          // 物理电位网格解耦采样 (v6.13.1)：无论曲线是 200 点还是加密到 5000+ 点，波浪与微噪均按物理电位 V 均匀平滑采样，彻底杜绝高频毛边
           const freqScale = Math.max(1, Math.min(1.8, Math.sqrt(Math.max(1, xSpanAbs / 0.8))));
           const f1 = 1.15 * freqScale * (0.88 + Math.random() * 0.24);
           const f2 = 2.35 * freqScale * (0.88 + Math.random() * 0.24);
@@ -5996,18 +6051,28 @@
           const ph1 = Math.random() * Math.PI * 2;
           const ph2 = Math.random() * Math.PI * 2;
           const ph3 = Math.random() * Math.PI * 2;
-          const rawNoise = new Float64Array(n);
-          for (let i = 0; i < n; i++) rawNoise[i] = clamp(randn(), -1.6, 1.6);
+          const gridNodes = Math.max(24, Math.min(260, Math.round(xSpanPhys / 0.012) + 1));
+          const gridNoise = new Float64Array(gridNodes);
+          for (let g = 0; g < gridNodes; g++) gridNoise[g] = clamp(randn(), -1.5, 1.5);
+          const smoothGrid = new Float64Array(gridNodes);
+          for (let g = 0; g < gridNodes; g++) {
+            smoothGrid[g] = (g > 0 && g < gridNodes - 1) ? (0.25 * gridNoise[g - 1] + 0.5 * gridNoise[g] + 0.25 * gridNoise[g + 1]) : gridNoise[g];
+          }
           const dcW = 0.85 - 0.55 * waveFrac;
           const waveW = 1.25 * waveFrac;
-          const noiseW = 0.06 * (0.4 + 0.6 * waveFrac);
+          const noiseW = 0.055 * (0.4 + 0.6 * waveFrac);
           for (let i = 0; i < n; i++) {
             if (Number.isNaN(outY[i])) continue;
-            const u = i / Math.max(1, n - 1);
+            const u = Number.isFinite(outX[i]) ? clamp((outX[i] - xMinPhys) / xSpanPhys, 0, 1) : (i / Math.max(1, n - 1));
             const naturalWave = 0.48 * Math.cos(Math.PI * f1 * u + ph1)
               + 0.34 * Math.sin(Math.PI * f2 * u + ph2)
               + 0.18 * Math.cos(Math.PI * f3 * u + ph3);
-            const fineNoise = i > 0 && i < n - 1 ? (0.25 * rawNoise[i - 1] + 0.5 * rawNoise[i] + 0.25 * rawNoise[i + 1]) : rawNoise[i];
+            const gp = u * (gridNodes - 1);
+            const g0 = Math.min(gridNodes - 1, Math.floor(gp));
+            const g1 = Math.min(gridNodes - 1, g0 + 1);
+            const frac = gp - g0;
+            const cosT = 0.5 * (1 - Math.cos(Math.PI * frac));
+            const fineNoise = smoothGrid[g0] * (1 - cosT) + smoothGrid[g1] * cosT;
             const rawOff = dcW * dcOff + waveW * naturalWave + noiseW * fineNoise;
             outY[i] += maxBand * Math.tanh(rawOff);
           }
@@ -6019,7 +6084,7 @@
           const ph1 = Math.random() * Math.PI * 2, ph2 = Math.random() * Math.PI * 2;
           for (let i = 0; i < n; i++) {
             if (Number.isNaN(outY[i])) continue;
-            const u = i / Math.max(1, n - 1);
+            const u = Number.isFinite(outX[i]) ? clamp((outX[i] - xMinPhys) / xSpanPhys, 0, 1) : (i / Math.max(1, n - 1));
             const rawOff = dcOff + slope * (u - 0.5)
               + bend1 * Math.sin(Math.PI * f1 * u + ph1)
               + bend2 * Math.cos(Math.PI * f2 * u + ph2);
@@ -10538,6 +10603,50 @@
       updateMoveControls();
     }
 
+    function checkPointBloatAlert() {
+      const banner = document.getElementById('pointBloatBanner');
+      const txtEl = document.getElementById('pointBloatText');
+      if (!banner || !txtEl) return;
+      const bloated = [];
+      (AppState.series || []).forEach((s, idx) => {
+        const curN = s && s.curX ? s.curX.length : 0;
+        const origN = s && s.origX ? s.origX.length : 0;
+        if (curN >= 1500 || (origN >= 20 && curN >= origN * 5 && curN >= 800)) {
+          bloated.push({ idx, name: s.name, curN, origN });
+        }
+      });
+      if (bloated.length === 0) {
+        banner.style.display = 'none';
+        AppState.bloatAlertDismissed = false;
+        return;
+      }
+      if (AppState.bloatAlertDismissed) {
+        banner.style.display = 'none';
+        return;
+      }
+      bloated.sort((a, b) => b.curN - a.curN);
+      const top = bloated[0];
+      txtEl.textContent = `点数暴增提醒：当前有 ${bloated.length} 条曲线点数异常偏高（最高「${top.name}」达 ${top.curN} 点，原 ${top.origN} 点），可能导致界面卡顿。`;
+      banner.style.display = 'flex';
+    }
+
+    function decimateSeriesByIndices(indices, targetPts = 360) {
+      const valid = indices.filter(i => AppState.series[i] && AppState.series[i].curX && AppState.series[i].curX.length > targetPts);
+      if (valid.length === 0) { setStatus('所选曲线点数已较精简，无需抽稀。'); return; }
+      pushHistoryBatch(`保峰抽稀减负 (${valid.length} 条曲线)`, valid);
+      let beforeMax = 0, afterMax = 0;
+      for (const i of valid) {
+        const s = AppState.series[i];
+        beforeMax = Math.max(beforeMax, s.curX.length);
+        const res = decimateCurvePeakPreserving(s.curX, s.curY, targetPts);
+        s.curX = res.curX; s.curY = res.curY;
+        afterMax = Math.max(afterMax, s.curX.length);
+      }
+      AppState.bloatAlertDismissed = false;
+      refreshAll();
+      setStatus(`已完成 ${valid.length} 条曲线保峰抽稀减负（最高 ${beforeMax} 点 → ${afterMax} 点，峰顶零衰减，支持 Ctrl+Z 撤销）。`);
+    }
+
     function refreshAll() {
       syncStatsWithCurves();
       saveCurrentDatasetState();
@@ -10550,6 +10659,7 @@
       if (window.renderSimSourceList) window.renderSimSourceList();
       recomputeLodFit();
       renderPlotGroupFilterBar();
+      checkPointBloatAlert();
       renderPlot();
       renderDataTable();
     }
@@ -11005,6 +11115,22 @@
       if (dom.ctxSeriesPaste) dom.ctxSeriesPaste.addEventListener('click', () => { closeAllPopups(); pasteCopiedSeriesToCurrent(); });
       if (dom.ctxSeriesUndo) dom.ctxSeriesUndo.addEventListener('click', () => { const idx = AppState.ctxTargetSeriesIdx; closeAllPopups(); undoActiveSeries(idx >= 0 ? idx : AppState.activeSeriesIdx); });
       if (dom.ctxSeriesRedo) dom.ctxSeriesRedo.addEventListener('click', () => { const idx = AppState.ctxTargetSeriesIdx; closeAllPopups(); redoActiveSeries(idx >= 0 ? idx : AppState.activeSeriesIdx); });
+      const ctxSeriesDecimate = document.getElementById('ctxSeriesDecimate');
+      if (ctxSeriesDecimate) ctxSeriesDecimate.addEventListener('click', () => { closeAllPopups(); decimateSeriesByIndices(getSelectedSeriesIndices('active'), 360); });
+      const btnDecimateBloated = document.getElementById('btnDecimateBloated');
+      if (btnDecimateBloated) {
+        btnDecimateBloated.addEventListener('click', () => {
+          const bloatedIdxs = [];
+          (AppState.series || []).forEach((s, i) => {
+            const curN = s && s.curX ? s.curX.length : 0;
+            const origN = s && s.origX ? s.origX.length : 0;
+            if (curN >= 1500 || (origN >= 20 && curN >= origN * 5 && curN >= 800)) bloatedIdxs.push(i);
+          });
+          decimateSeriesByIndices(bloatedIdxs, 360);
+        });
+      }
+      const btnDismissBloat = document.getElementById('btnDismissBloat');
+      if (btnDismissBloat) btnDismissBloat.addEventListener('click', () => { AppState.bloatAlertDismissed = true; checkPointBloatAlert(); });
       if (dom.ctxSeriesRename) {
         dom.ctxSeriesRename.addEventListener('click', () => {
           const idx = AppState.ctxTargetSeriesIdx; closeAllPopups();
