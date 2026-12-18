@@ -459,7 +459,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.12.3</span>
+        <span class="ver">v6.13.0</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -1144,7 +1144,11 @@
             <div id="simAutoTargetChips" style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:5px;"></div>
             <div id="simZoneList" style="max-height:150px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;"></div>
           </div>
-          <div class="field-row" style="margin-top:8px;gap:4px;">
+          <label class="checkbox-row" style="margin-top:6px;font-size:11.5px;color:#0f766e;font-weight:600;" title="开启后，点击「覆盖重算所选」或单条「重算」时，仅重算上方选中的微扰峰区并 C1 平滑衔接，区外其他目标物的峰与误差棒 100% 锁死不动">
+            <input type="checkbox" id="chkSimZoneOnlyResim" />
+            <span>仅重算所选微扰峰区（锁死其他峰）</span>
+          </label>
+          <div class="field-row" style="margin-top:6px;gap:4px;">
             <button class="btn btn-sm btn-stat" id="btnRunSim" style="flex:1;justify-content:center;" title="为勾选的基准曲线追加生成新的[平行]曲线">新增生成</button>
             <button class="btn btn-sm btn-primary" id="btnResimSelected" style="flex:1;justify-content:center;" title="仅覆盖重算所选基准曲线的[平行]曲线，其他曲线不变并自动级联更新峰统计/σ/LOD/误差棒">覆盖重算所选</button>
             <button class="btn btn-sm btn-danger" id="btnClearSimSeries" title="删除当前数据集全部带[平行]标识的曲线">清空</button>
@@ -1838,7 +1842,7 @@
       'brushMode', 'brushScaleScope', 'brushRadiusPct', 'brushKernel', 'globalBrushScope', 'globalBrushSteep', 'globalBrushOuter', 'globalBrushDensify',
       'blMode', 'blRegionSub', 'blScope', 'blModel', 'blStrength', 'blProtect', 'blFeather', 'blRegionRipple', 'blRegionFeather', 'blRegionDensify',
       'statAllVisible', 'showPeakMarkers',
-      'simCount', 'simPeakRsd', 'simShiftX', 'simFwhmSpread', 'simSkewSpread', 'simBaseNoise', 'simBaseUnit', 'simBaseWave', 'simAutoEpHalfWidth', 'simAutoTargetLabels', 'simZoneOverrides',
+      'simCount', 'simPeakRsd', 'simShiftX', 'simFwhmSpread', 'simSkewSpread', 'simBaseNoise', 'simBaseUnit', 'simBaseWave', 'simAutoEpHalfWidth', 'simAutoTargetLabels', 'simZoneOverrides', 'simZoneOnlyResim',
       'sigmaPickMode', 'sigmaUnit', 'sigmaTargetEps', 'lodFactor', 'lodConcUnit', 'lodAnalyte', 'lodPiecewise', 'lodDragMode', 'lodTargetGrade',
       'errBarScale', 'errBarYUnit',
       'showOrig', 'showPoints', 'highlightMod', 'zoomXOnly', 'hideAnnotations', 'compareFadeOpacity',
@@ -1929,7 +1933,7 @@
       blMode: 'whole', blRegionSub: 'auto', blScope: 'active', blTargetY: NaN, blModel: 'smooth', blStrength: 85,
       blProtect: 'shift', blFeather: 10, blRegionRipple: 0.30, blRegionFeather: 5, blRegionDensify: 1, blZones: [], blZoneUidCounter: 1, blPickingY: false,
       // 误差仿真测试参数 (v4.5 / v5.1 支持多曲线选择)
-      simCount: 3, simPeakRsd: 2.0, simShiftX: 0, simFwhmSpread: 8, simSkewSpread: 15, simBaseNoise: 0.8, simBaseUnit: 'pct', simBaseWave: 45, simAutoEpHalfWidth: 0.02, simAutoTargetLabels: [], simZoneOverrides: {}, hoverSimZoneUid: null, simZones: [], simZoneUidCounter: 1, simSelectedIds: new Set(),
+      simCount: 3, simPeakRsd: 2.0, simShiftX: 0, simFwhmSpread: 8, simSkewSpread: 15, simBaseNoise: 0.8, simBaseUnit: 'pct', simBaseWave: 45, simAutoEpHalfWidth: 0.02, simAutoTargetLabels: [], simZoneOverrides: {}, simZoneOnlyResim: false, hoverSimZoneUid: null, simZones: [], simZoneUidCounter: 1, simSelectedIds: new Set(),
       // 误差棒计算状态 (v5.1)
       errBarRows: [],           // Array<{ uid, label, values: number[], source }>
       errBarUidCounter: 1,
@@ -9182,7 +9186,7 @@
       panelBrushOpts: document.getElementById('panelBrushOpts'), brushModeBtns: Array.from(document.querySelectorAll('[data-brush-mode]')), brushScaleWrap: document.getElementById('brushScaleWrap'), brushFitWrap: document.getElementById('brushFitWrap'), brushFreeWrap: document.getElementById('brushFreeWrap'), selBrushScaleScope: document.getElementById('selBrushScaleScope'), rngBrushScalePct: document.getElementById('rngBrushScalePct'), lblBrushScalePct: document.getElementById('lblBrushScalePct'), numBrushTargetPeakY: document.getElementById('numBrushTargetPeakY'), btnApplyBrushTargetY: document.getElementById('btnApplyBrushTargetY'), btnClearBrushSel: document.getElementById('btnClearBrushSel'), selBrushFitRef: document.getElementById('selBrushFitRef'), rngBrushFitStrength: document.getElementById('rngBrushFitStrength'), lblBrushFitStrength: document.getElementById('lblBrushFitStrength'), btnApplyBrushFit100: document.getElementById('btnApplyBrushFit100'), btnClearBrushFitSel: document.getElementById('btnClearBrushFitSel'), rngBrushRadius: document.getElementById('rngBrushRadius'), lblBrushRadius: document.getElementById('lblBrushRadius'), brushKernelBtns: Array.from(document.querySelectorAll('[data-brush-kernel]')), selGlobalBrushScope: document.getElementById('selGlobalBrushScope'), numGlobalBrushPeakX: document.getElementById('numGlobalBrushPeakX'), btnGlobalBrushPickX: document.getElementById('btnGlobalBrushPickX'), btnGlobalBrushClearX: document.getElementById('btnGlobalBrushClearX'), numGlobalBrushBaseY: document.getElementById('numGlobalBrushBaseY'), btnGlobalBrushPickY: document.getElementById('btnGlobalBrushPickY'), btnGlobalBrushAutoY: document.getElementById('btnGlobalBrushAutoY'), rngGlobalBrushSteep: document.getElementById('rngGlobalBrushSteep'), lblGlobalBrushSteep: document.getElementById('lblGlobalBrushSteep'), rngGlobalBrushOuter: document.getElementById('rngGlobalBrushOuter'), lblGlobalBrushOuter: document.getElementById('lblGlobalBrushOuter'), selGlobalBrushDensify: document.getElementById('selGlobalBrushDensify'),
       panelBaselineOpts: document.getElementById('panelBaselineOpts'), blModeBtns: Array.from(document.querySelectorAll('[data-bl-mode]')), blWholeWrap: document.getElementById('blWholeWrap'), blRegionWrap: document.getElementById('blRegionWrap'), blRegionSubBtns: Array.from(document.querySelectorAll('[data-bl-region-sub]')), blRegionAutoWrap: document.getElementById('blRegionAutoWrap'), blRegionAlignWrap: document.getElementById('blRegionAlignWrap'), blRegionHintText: document.getElementById('blRegionHintText'), selBlScope: document.getElementById('selBlScope'), numBlTargetY: document.getElementById('numBlTargetY'), btnBlPickY: document.getElementById('btnBlPickY'), btnBlAutoMean: document.getElementById('btnBlAutoMean'), btnBlSetZero: document.getElementById('btnBlSetZero'), blModelBtns: Array.from(document.querySelectorAll('[data-bl-model]')), rngBlStrength: document.getElementById('rngBlStrength'), lblBlStrength: document.getElementById('lblBlStrength'), blProtectBtns: Array.from(document.querySelectorAll('[data-bl-protect]')), blFeatherWrap: document.getElementById('blFeatherWrap'), rngBlFeather: document.getElementById('rngBlFeather'), lblBlFeather: document.getElementById('lblBlFeather'), rngBlRegionRipple: document.getElementById('rngBlRegionRipple'), lblBlRegionRipple: document.getElementById('lblBlRegionRipple'), rngBlRegionFeather: document.getElementById('rngBlRegionFeather'), lblBlRegionFeather: document.getElementById('lblBlRegionFeather'), selBlRegionDensify: document.getElementById('selBlRegionDensify'), btnBlClearZones: document.getElementById('btnBlClearZones'), blZoneList: document.getElementById('blZoneList'), btnApplyBaseline: document.getElementById('btnApplyBaseline'),
       panelStatOpts: document.getElementById('panelStatOpts'), txtPeakGroupName: document.getElementById('txtPeakGroupName'), chkStatAllVisible: document.getElementById('chkStatAllVisible'), chkShowPeakMarkers: document.getElementById('chkShowPeakMarkers'), btnClearAllStats: document.getElementById('btnClearAllStats'),
-      panelStatSimOpts: document.getElementById('panelStatSimOpts'), btnSimSelectAll: document.getElementById('btnSimSelectAll'), btnSimSelectActive: document.getElementById('btnSimSelectActive'), simSourceList: document.getElementById('simSourceList'), numSimCount: document.getElementById('numSimCount'), numSimPeakRsd: document.getElementById('numSimPeakRsd'), numSimShiftX: document.getElementById('numSimShiftX'), numSimFwhmSpread: document.getElementById('numSimFwhmSpread'), numSimSkewSpread: document.getElementById('numSimSkewSpread'), numSimBaseNoise: document.getElementById('numSimBaseNoise'), selSimBaseUnit: document.getElementById('selSimBaseUnit'), numSimBaseWave: document.getElementById('numSimBaseWave'), numSimEpHalfWidth: document.getElementById('numSimEpHalfWidth'), btnSimAutoAllEps: document.getElementById('btnSimAutoAllEps'), simAutoTargetChips: document.getElementById('simAutoTargetChips'), btnSimClearZones: document.getElementById('btnSimClearZones'), simZoneList: document.getElementById('simZoneList'), btnRunSim: document.getElementById('btnRunSim'), btnResimSelected: document.getElementById('btnResimSelected'), btnClearSimSeries: document.getElementById('btnClearSimSeries'),
+      panelStatSimOpts: document.getElementById('panelStatSimOpts'), btnSimSelectAll: document.getElementById('btnSimSelectAll'), btnSimSelectActive: document.getElementById('btnSimSelectActive'), simSourceList: document.getElementById('simSourceList'), numSimCount: document.getElementById('numSimCount'), numSimPeakRsd: document.getElementById('numSimPeakRsd'), numSimShiftX: document.getElementById('numSimShiftX'), numSimFwhmSpread: document.getElementById('numSimFwhmSpread'), numSimSkewSpread: document.getElementById('numSimSkewSpread'), numSimBaseNoise: document.getElementById('numSimBaseNoise'), selSimBaseUnit: document.getElementById('selSimBaseUnit'), numSimBaseWave: document.getElementById('numSimBaseWave'), numSimEpHalfWidth: document.getElementById('numSimEpHalfWidth'), btnSimAutoAllEps: document.getElementById('btnSimAutoAllEps'), simAutoTargetChips: document.getElementById('simAutoTargetChips'), btnSimClearZones: document.getElementById('btnSimClearZones'), simZoneList: document.getElementById('simZoneList'), chkSimZoneOnlyResim: document.getElementById('chkSimZoneOnlyResim'), btnRunSim: document.getElementById('btnRunSim'), btnResimSelected: document.getElementById('btnResimSelected'), btnClearSimSeries: document.getElementById('btnClearSimSeries'),
 
       panelCalcSigma: document.getElementById('panelCalcSigma'), selSigmaPickMode: document.getElementById('selSigmaPickMode'), txtSigmaUnit: document.getElementById('txtSigmaUnit'),
       sigmaMultiEpWrap: document.getElementById('sigmaMultiEpWrap'), sigmaTargetEpList: document.getElementById('sigmaTargetEpList'), btnSyncEpFromProject: document.getElementById('btnSyncEpFromProject'), btnAddSigmaTargetEp: document.getElementById('btnAddSigmaTargetEp'), btnExtractMultiSigma: document.getElementById('btnExtractMultiSigma'), btnSaveAllMultiSigma: document.getElementById('btnSaveAllMultiSigma'),
@@ -12302,11 +12306,76 @@
         const baseName = extractConditionNameFromSeries(simS.name);
         return AppState.series.find(ser => !ser.isSimulated && ser.name === baseName) || null;
       }
+      /** 局部单峰无损替换引擎 (v6.13.0)：仅替换微扰区内的平行峰并做边界基线对齐 + C1 羽化衔接，区外其他峰 100% 锁死不动 */
+      function blendSimulatedZonesIntoExisting(oldX, oldY, genX, genY, zones) {
+        const outX = new Float64Array(oldX);
+        const outY = new Float64Array(oldY);
+        const n = oldX.length;
+        if (n < 3 || !Array.isArray(zones) || zones.length === 0) return { curX: outX, curY: outY };
+        const sampleGenY = (xv) => {
+          const m = genX.length;
+          if (m === 0) return NaN;
+          const asc = genX[m - 1] >= genX[0];
+          if (asc) {
+            if (xv <= genX[0]) return genY[0];
+            if (xv >= genX[m - 1]) return genY[m - 1];
+            let lo = 0, hi = m - 1;
+            while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (genX[mid] <= xv) lo = mid; else hi = mid; }
+            const dx = genX[hi] - genX[lo];
+            return Math.abs(dx) < 1e-18 ? genY[lo] : (genY[lo] + (genY[hi] - genY[lo]) * ((xv - genX[lo]) / dx));
+          } else {
+            if (xv >= genX[0]) return genY[0];
+            if (xv <= genX[m - 1]) return genY[m - 1];
+            let lo = 0, hi = m - 1;
+            while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (genX[mid] >= xv) lo = mid; else hi = mid; }
+            const dx = genX[hi] - genX[lo];
+            return Math.abs(dx) < 1e-18 ? genY[lo] : (genY[lo] + (genY[hi] - genY[lo]) * ((xv - genX[lo]) / dx));
+          }
+        };
+        for (const z of zones) {
+          const zMin = Math.min(z.xMin, z.xMax), zMax = Math.max(z.xMin, z.xMax);
+          let i0 = -1, i1 = -1;
+          for (let i = 0; i < n; i++) {
+            const x = oldX[i];
+            if (x >= zMin && x <= zMax) { if (i0 < 0) i0 = i; i1 = i; }
+          }
+          if (i0 < 0 || i1 <= i0 + 1) continue;
+          const gY0 = sampleGenY(oldX[i0]), gY1 = sampleGenY(oldX[i1]);
+          if (!Number.isFinite(gY0) || !Number.isFinite(gY1)) continue;
+          const dL = oldY[i0] - gY0, dR = oldY[i1] - gY1;
+          const spanX = oldX[i1] - oldX[i0];
+          const feather = 0.16;
+          for (let i = i0; i <= i1; i++) {
+            const t = Math.abs(spanX) > 1e-18 ? ((oldX[i] - oldX[i0]) / spanX) : ((i - i0) / (i1 - i0));
+            const tc = Math.max(0, Math.min(1, t));
+            let w = 1;
+            if (tc < feather) { const s = tc / feather; w = s * s * (3 - 2 * s); }
+            else if (tc > 1 - feather) { const s = (1 - tc) / feather; w = s * s * (3 - 2 * s); }
+            const gy = sampleGenY(oldX[i]);
+            if (!Number.isFinite(gy)) continue;
+            const alignedY = gy + dL + (dR - dL) * tc;
+            outY[i] = oldY[i] * (1 - w) + alignedY * w;
+          }
+        }
+        return { curX: outX, curY: outY };
+      }
+
+      if (dom.chkSimZoneOnlyResim) {
+        dom.chkSimZoneOnlyResim.addEventListener('change', () => {
+          AppState.simZoneOnlyResim = dom.chkSimZoneOnlyResim.checked;
+        });
+      }
+
       function resimulateSingleSeries(seriesIdx) {
         const simS = AppState.series[seriesIdx];
         if (!simS || !simS.isSimulated) return;
         const baseS = findBaseSeriesForSim(simS);
         if (!baseS) { alert(`未找到「${simS.name}」对应的原始基准曲线。`); return; }
+        const zoneOnly = Boolean(dom.chkSimZoneOnlyResim && dom.chkSimZoneOnlyResim.checked);
+        if (zoneOnly && AppState.simZones.length === 0) {
+          alert('已勾选「仅重算所选微扰峰区」，请先点选至少 1 个目标物标签或手动框选要重算的峰区。');
+          return;
+        }
         const peakRsd = parseSimPeakRsd();
         const shiftX = Math.max(0, Number(dom.numSimShiftX.value) || 0);
         const fwhmSpread = parseSimFwhmSpread();
@@ -12315,18 +12384,30 @@
         const baseUnit = dom.selSimBaseUnit ? dom.selSimBaseUnit.value : (AppState.simBaseUnit || 'pct');
         const baseWave = parseSimBaseWave();
         const refSpan = computeMedianRefSpan(AppState.series.filter(ser => !ser.isSimulated));
-        pushHistory(`原地重算 ${simS.name}`, seriesIdx);
+        pushHistory(`${zoneOnly ? '局部单峰重算' : '原地重算'} ${simS.name}`, seriesIdx);
         const fwhmD = makeStratifiedValues(1, fwhmSpread)[0];
         const skewD = makeStratifiedValues(1, skewSpread)[0];
         const gen = generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseSep, { baseUnit, baseWavePct: baseWave, fwhmDeltaPct: fwhmD, skewDeltaPct: skewD, refSpan });
-        simS.curX = gen.curX; simS.curY = gen.curY;
-        setStatus(`已原地重算「${simS.name}」，并自动级联更新峰统计、σ、LOD 与误差棒。`);
+        if (zoneOnly) {
+          const blended = blendSimulatedZonesIntoExisting(simS.curX, simS.curY, gen.curX, gen.curY, AppState.simZones);
+          simS.curX = blended.curX; simS.curY = blended.curY;
+        } else {
+          simS.curX = gen.curX; simS.curY = gen.curY;
+        }
+        setStatus(zoneOnly
+          ? `已局部重算「${simS.name}」所选 ${AppState.simZones.length} 个微扰峰区（区外其他峰 100% 锁死未动），相关统计与误差棒已同步更新。`
+          : `已原地重算「${simS.name}」，并自动级联更新峰统计、σ、LOD 与误差棒。`);
         refreshAll();
       }
       window.resimulateSingleSeries = resimulateSingleSeries;
       dom.btnResimSelected.addEventListener('click', () => {
         const targets = AppState.series.filter(ser => !ser.isSimulated && AppState.simSelectedIds.has(ser.id));
         if (targets.length === 0) { alert('请至少勾选 1 条需要重算的基准曲线。'); return; }
+        const zoneOnly = Boolean(dom.chkSimZoneOnlyResim && dom.chkSimZoneOnlyResim.checked);
+        if (zoneOnly && AppState.simZones.length === 0) {
+          alert('已勾选「仅重算所选微扰峰区」，请先点选至少 1 个目标物标签或手动框选要重算的峰区。');
+          return;
+        }
         const cnt = Math.max(1, Math.min(20, Math.round(Number(dom.numSimCount.value) || 3)));
         const peakRsd = parseSimPeakRsd();
         const shiftX = Math.max(0, Number(dom.numSimShiftX.value) || 0);
@@ -12364,7 +12445,13 @@
               gens = matched.map((_, j) => generateSyntheticCurveData(baseS.curX, baseS.curY, AppState.simZones, peakRsd, shiftX, baseSep, { baseUnit, baseWavePct: baseWave, fwhmDeltaPct: fwhmDeltas[j], skewDeltaPct: skewDeltas[j], shiftUnit: sa.shifts[j], ampUnit: sa.amps[j], slotIndex: slots[j], slotCount: matched.length, refSpan }));
             }
             matched.forEach((idx, j) => {
-              AppState.series[idx].curX = gens[j].curX; AppState.series[idx].curY = gens[j].curY; AppState.series[idx].simBaseId = baseS.id;
+              if (zoneOnly) {
+                const blended = blendSimulatedZonesIntoExisting(AppState.series[idx].curX, AppState.series[idx].curY, gens[j].curX, gens[j].curY, AppState.simZones);
+                AppState.series[idx].curX = blended.curX; AppState.series[idx].curY = blended.curY;
+              } else {
+                AppState.series[idx].curX = gens[j].curX; AppState.series[idx].curY = gens[j].curY;
+              }
+              AppState.series[idx].simBaseId = baseS.id;
               updatedCnt++;
             });
           } else {
@@ -12393,7 +12480,9 @@
             }
           }
         }
-        setStatus(`已定向重算 ${updatedCnt} 条${createdCnt > 0 ? `、新增 ${createdCnt} 条` : ''} [平行] 曲线（其他曲线保持不变），下游峰统计/σ/LOD/误差棒已自动级联更新。`);
+        setStatus(zoneOnly
+          ? `已局部重算 ${updatedCnt} 条 [平行] 曲线的 ${AppState.simZones.length} 个所选微扰峰区（区外其他目标峰 100% 锁死未动），相关统计/误差棒/LOD 已同步更新。`
+          : `已定向重算 ${updatedCnt} 条${createdCnt > 0 ? `、新增 ${createdCnt} 条` : ''} [平行] 曲线（其他曲线保持不变），下游峰统计/σ/LOD/误差棒已自动级联更新。`);
         refreshAll();
       });
       dom.btnClearSimSeries.addEventListener('click', () => {
@@ -13654,6 +13743,7 @@
       dom.numSimBaseNoise.value = String(AppState.simBaseNoise);
       if (dom.selSimBaseUnit) dom.selSimBaseUnit.value = AppState.simBaseUnit || 'pct';
       if (dom.numSimBaseWave) dom.numSimBaseWave.value = String(AppState.simBaseWave ?? 45);
+      if (dom.chkSimZoneOnlyResim) dom.chkSimZoneOnlyResim.checked = Boolean(AppState.simZoneOnlyResim);
       if (dom.numSimEpHalfWidth) dom.numSimEpHalfWidth.value = String(AppState.simAutoEpHalfWidth ?? 0.02);
       if (window.syncAutoTargetSimZones) window.syncAutoTargetSimZones(false);
       if (dom.selPeakSymScope) dom.selPeakSymScope.value = AppState.peakSymScope;
