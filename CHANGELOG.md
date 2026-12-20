@@ -2,6 +2,13 @@
 
 All notable changes to **WK-DataProc** are documented in this file.
 
+## [v6.14.2] - 2026-12-20
+- **修复 `normalizeSavedLodRecord` 作用域异常导致的连锁故障**：
+  - 将 `normalizeSavedLodRecord` 提升至顶层作用域，彻底修复 `renderSavedLodLibrary()` 报错进而导致 **`一键存入全局 LOD 库`** 与 **`写回各子项目 LOD`** 无法生效及刷新页面异常的问题；
+  - 同步为「写回各子项目 LOD」与「一键存入全局 LOD 库」增加弹窗底部绿字实时回执、按钮状态反馈与「打开 LOD 对比库 (N)」实时计数，操作结果一目了然；
+  - 加固 `openProjectFileDialog` / `openImportDatasetFromProjectDialog` 异常隔离（工程解析异常不再错误回退触发二次文件选择框）与 `btnToggleLeft` / `btnToggleTable` 点击事件隔离，并确保打开 `.wkdp` 时优先写入真实工程文件名。
+- **自动过滤条件优化等非标曲类子项目**：`一键算全项目 LOD` 自动识别并跳过 `条件优化 / 富集时间 / 沉积电位 / pH / 扫速 / 抗干扰 / 稳定性 / 重现性 / 加标回收 / CV / EIS` 等非标曲类子项目（归入底部折叠「跳过的子项目与原因」），主表仅保留真实浓度标曲项目。
+
 ## [v6.14.1] - 2026-12-20
 - **精简顶部工具栏布局**：移除顶部多余的 `一键算 LOD` / `LOD 对比库` 按钮，将 **`一键算全项目 LOD`** 与 **`LOD 对比库`** 统一归位至左侧 `计算模式 → LOD 计算` 面板顶部，保持顶栏简洁清爽。
 

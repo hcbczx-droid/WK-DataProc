@@ -468,7 +468,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.14.1</span>
+        <span class="ver">v6.14.2</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -3239,11 +3239,12 @@
       if (proj.workGroup) setWorkGroup(proj.workGroup);
       if (proj.mode) setMode(proj.mode);
       if (proj.rightTab) switchRightTab(proj.rightTab);
-      renderDatasetTabs();
-      refreshAll();
       if (sourceLabel && sourceLabel !== '工程文件' && sourceLabel !== '本地自动草稿') {
+        if (/\.wkdp$/i.test(sourceLabel)) AppState.projectFileName = sourceLabel;
         document.title = `${sourceLabel} - WK-DataProc`;
       }
+      renderDatasetTabs();
+      refreshAll();
       setStatus(`已恢复「${sourceLabel}」（${restoredDatasets.length} 个数据集，上次保存：${proj.savedAt ? new Date(proj.savedAt).toLocaleString() : '未知'}）。`);
       return true;
     }
@@ -3440,10 +3441,20 @@
 
     async function openProjectFileDialog() {
       if (window.showOpenFilePicker) {
+        let handle = null;
         try {
-          const [handle] = await window.showOpenFilePicker({
+          const picked = await window.showOpenFilePicker({
             types: [{ description: 'WK-DataProc 工程文件 (.wkdp)', accept: { 'application/json': ['.wkdp', '.json'] } }]
           });
+          handle = picked && picked[0];
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+          // 仅当浏览器不支持或安全策略拒绝 showOpenFilePicker 时才回退到 <input type="file">
+          dom.projectFileInput.click();
+          return;
+        }
+        if (!handle) return;
+        try {
           const file = await handle.getFile();
           const text = await file.text();
           if (restoreProjectFromObject(JSON.parse(text), file.name)) {
@@ -3451,10 +3462,10 @@
             AppState.projectFileName = file.name;
             persistProjectHandle(handle);
           }
-          return;
         } catch (err) {
-          if (err && err.name === 'AbortError') return;
+          alert(`读取或解析工程文件失败：${err && err.message ? err.message : err}`);
         }
+        return;
       }
       dom.projectFileInput.click();
     }
@@ -4854,6 +4865,40 @@
       }
       return { rec: null, level: 'missing', note: '多电极请手动指定σ' };
     }
+
+    /** 统一标准化全局 LOD 库单条记录（顶层作用域，供侧边栏与跨项目对比台共用，v6.14.2） */
+    function normalizeSavedLodRecord(rec) {
+      if (!rec) return null;
+      const elec = rec.electrode || extractElectrodeInfo(rec.datasetName || rec.name || '').display;
+      const anRaw = rec.analyteLabel || rec.analyte || (inferAnalyteFromText(rec.name || '')?.label) || 'Pb²⁺';
+      const canon = normalizeAnalyteCanonical(anRaw);
+      const unit = rec.concUnit || 'μM';
+      const lodVal = (rec.lod !== null && rec.lod !== undefined && Number.isFinite(Number(rec.lod))) ? Number(rec.lod) : NaN;
+      const lodNm = (rec.lodNm !== null && rec.lodNm !== undefined && Number.isFinite(Number(rec.lodNm)))
+        ? Number(rec.lodNm)
+        : (Number.isFinite(lodVal) ? convertConcToNm(lodVal, unit, canon.known ? canon.key : 'Pb2+') : NaN);
+      const rows = Array.isArray(rec.rows) ? rec.rows : [];
+      let linearRange = rec.linearRange || '';
+      if (!linearRange) {
+        const cs = rows.filter(r => r && r.enabled !== false && Number.isFinite(Number(r.conc))).map(r => Number(r.conc));
+        linearRange = cs.length >= 2 ? `${Math.min(...cs)}–${Math.max(...cs)} ${unit}` : '--';
+      }
+      return {
+        ...rec,
+        projectName: rec.projectName || '历史记录',
+        datasetName: rec.datasetName || rec.name || '--',
+        electrode: elec || '未命名电极',
+        analyte: canon.known ? canon.key : (rec.analyte || canon.key),
+        analyteLabel: canon.label,
+        linearRange,
+        concUnit: unit,
+        lodVal,
+        lodNm
+      };
+    }
+
+    /** 识别条件优化 / 干扰 / 稳定性 / CV / EIS 等非校准曲线类子项目（自动计算 LOD 时默认跳过） */
+    const NON_CALIBRATION_DS_RE = /条件优化|参数优化|优化[-_ ]|富集时间|沉积时间|富集电位|沉积电位|扫速|扫描速率|振幅|频率|步长|抗干扰|干扰|选择性|稳定性|重现性|重复性|实际水样|真实水样|加标回收|回收率|配比|比例优化|电极对比|材料对比|预处理|活化|循环伏安|交流阻抗|(?:^|[^a-z])(pH|CV|EIS|LSV|CA|OCP|i-t|RDE)(?:$|[^a-z])/i;
 
     function autoMatchSigmaForTarget(groupName) {
       if (!groupName || groupName === 'ALL') return;
@@ -11364,17 +11409,26 @@
       async function openImportDatasetFromProjectDialog() {
         closeAllPopups();
         if (window.showOpenFilePicker) {
+          let handle = null;
           try {
-            const [handle] = await window.showOpenFilePicker({
+            const picked = await window.showOpenFilePicker({
               types: [{ description: 'WK-DataProc 工程文件 (.wkdp)', accept: { 'application/json': ['.wkdp', '.json'] } }]
             });
+            handle = picked && picked[0];
+          } catch (err) {
+            if (err && err.name === 'AbortError') return;
+            if (dom.importDsFileInput) dom.importDsFileInput.click();
+            return;
+          }
+          if (!handle) return;
+          try {
             const file = await handle.getFile();
             const text = await file.text();
             openImportDatasetModalFromText(text, file.name);
-            return;
           } catch (err) {
-            if (err && err.name === 'AbortError') return;
+            alert(`读取 .wkdp 文件失败：${err && err.message ? err.message : err}`);
           }
+          return;
         }
         if (dom.importDsFileInput) dom.importDsFileInput.click();
       }
@@ -11594,7 +11648,10 @@
         pushHistory(`还原曲线 (${s.name})`); s.curX = new Float64Array(s.origX); s.curY = new Float64Array(s.origY);
         setStatus(`已将「${s.name}」还原为原始 XY。`); refreshAll();
       });
-      dom.btnToggleLeft.addEventListener('click', () => {
+      dom.btnToggleLeft.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        closeAllPopups();
         const collapsed = dom.sidebarLeft.classList.toggle('collapsed');
         dom.resizerLeft.style.display = collapsed ? 'none' : '';
         dom.btnToggleLeft.classList.toggle('is-open', !collapsed);
@@ -11603,7 +11660,10 @@
         dom.btnToggleLeft.title = collapsed ? '展开左侧功能区' : '收起左侧功能区';
         renderPlot();
       });
-      dom.btnToggleTable.addEventListener('click', () => {
+      dom.btnToggleTable.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        closeAllPopups();
         const collapsed = dom.sidebarRight.classList.toggle('collapsed');
         dom.resizerRight.style.display = collapsed ? 'none' : '';
         dom.btnToggleTable.classList.toggle('is-open', !collapsed);
@@ -13683,34 +13743,14 @@
         return (AppState.projectFileName || getBaseFileName() || '当前大项目').replace(/\.wkdp$/i, '');
       }
 
-      function normalizeSavedLodRecord(rec) {
-        if (!rec) return null;
-        const elec = rec.electrode || extractElectrodeInfo(rec.datasetName || rec.name || '').display;
-        const anRaw = rec.analyteLabel || rec.analyte || (inferAnalyteFromText(rec.name || '')?.label) || 'Pb²⁺';
-        const canon = normalizeAnalyteCanonical(anRaw);
-        const unit = rec.concUnit || 'μM';
-        const lodVal = (rec.lod !== null && rec.lod !== undefined && Number.isFinite(Number(rec.lod))) ? Number(rec.lod) : NaN;
-        const lodNm = (rec.lodNm !== null && rec.lodNm !== undefined && Number.isFinite(Number(rec.lodNm)))
-          ? Number(rec.lodNm)
-          : (Number.isFinite(lodVal) ? convertConcToNm(lodVal, unit, canon.known ? canon.key : 'Pb2+') : NaN);
-        const rows = Array.isArray(rec.rows) ? rec.rows : [];
-        let linearRange = rec.linearRange || '';
-        if (!linearRange) {
-          const cs = rows.filter(r => r && r.enabled !== false && Number.isFinite(Number(r.conc))).map(r => Number(r.conc));
-          linearRange = cs.length >= 2 ? `${Math.min(...cs)}–${Math.max(...cs)} ${unit}` : '--';
+      function showAutoLodFeedback(msg, isError = false) {
+        const el = document.getElementById('autoLodFooterHint');
+        if (el) {
+          el.textContent = msg;
+          el.style.color = isError ? '#b91c1c' : '#15803d';
+          el.style.fontWeight = '600';
         }
-        return {
-          ...rec,
-          projectName: rec.projectName || '历史记录',
-          datasetName: rec.datasetName || rec.name || '--',
-          electrode: elec || '未命名电极',
-          analyte: canon.known ? canon.key : (rec.analyte || canon.key),
-          analyteLabel: canon.label,
-          linearRange,
-          concUnit: unit,
-          lodVal,
-          lodNm
-        };
+        setStatus(msg);
       }
 
       function autoExtractLodRowsForDataset(ds) {
@@ -13837,6 +13877,10 @@
           const isRef = isDatasetReference(ds) || /^(\[参考\]|\[参照\]|\[复制\]|REF_)/i.test(dsName.trim());
           if (isRef && !includeRef) {
             skipped.push({ name: dsName, reason: '外部复制/参考子项目（默认跳过，可勾选上方包含）' });
+            continue;
+          }
+          if (NON_CALIBRATION_DS_RE.test(dsName)) {
+            skipped.push({ name: dsName, reason: '条件优化 / 非校准曲线类子项目（无需计算 LOD，自动跳过）' });
             continue;
           }
           const extracted = autoExtractLodRowsForDataset(ds);
@@ -14067,6 +14111,13 @@
 
       function openAutoLodModal() {
         if (dom.selAutoLodFactor) dom.selAutoLodFactor.value = String(AppState.lodFactor || 3);
+        if (dom.btnAutoLodOpenLib) dom.btnAutoLodOpenLib.textContent = `打开 LOD 对比库 (${AppState.savedLods.length})`;
+        const hintEl = document.getElementById('autoLodFooterHint');
+        if (hintEl) {
+          hintEl.textContent = '提示：下拉修改某行匹配的 σ 后会自动记忆到该子项目，下次一键计算直接沿用。';
+          hintEl.style.color = '#64748b';
+          hintEl.style.fontWeight = '400';
+        }
         runAutoProjectLodScan();
         renderAutoLodModal();
         if (dom.autoLodModal) dom.autoLodModal.classList.add('open');
@@ -14074,7 +14125,7 @@
 
       function writeBackAutoLodToDatasets() {
         const chosen = AutoLodState.items.filter(it => it.checked);
-        if (chosen.length === 0) { alert('请先勾选至少 1 条记录。'); return; }
+        if (chosen.length === 0) { showAutoLodFeedback('请先勾选至少 1 条记录。', true); return; }
         const byDs = new Map();
         for (const it of chosen) {
           if (!byDs.has(it.datasetId)) byDs.set(it.datasetId, []);
@@ -14104,13 +14155,23 @@
           if (firstSig && firstSig.sigmaRec) {
             st.lodSelectedSigmaId = firstSig.sigmaRec.sigmaId || '';
             st.lodManualSigma = Number(firstSig.sigmaRec.sigma);
+            if (isCur) {
+              if (dom.selLodSigma) dom.selLodSigma.value = st.lodSelectedSigmaId;
+              if (dom.numLodManualSigma) dom.numLodManualSigma.value = st.lodManualSigma;
+            }
           }
           st.lodFactor = Number(AutoLodState.factor) || 3;
+          if (isCur && dom.selLodFactor) dom.selLodFactor.value = String(st.lodFactor);
           updatedDs++;
         }
         saveCurrentDatasetState();
         refreshAll();
-        setStatus(`已将自动计算的 LOD 表、电极标识与 σ 绑定写回 ${updatedDs} 个子项目（共 ${chosen.length} 条目标物记录）。`);
+        showAutoLodFeedback(`✓ 已写回 ${updatedDs} 个子项目（共 ${chosen.length} 条目标物 LOD 与 σ 绑定），切至对应子项目即可查看拟合图。`);
+        if (dom.btnAutoLodWriteBack) {
+          const origTxt = '写回各子项目 LOD';
+          dom.btnAutoLodWriteBack.textContent = `✓ 已写回 (${updatedDs}个)`;
+          setTimeout(() => { if (dom.btnAutoLodWriteBack) dom.btnAutoLodWriteBack.textContent = origTxt; }, 2200);
+        }
       }
 
       function exportAutoLodProcessXlsx() {
@@ -14250,7 +14311,13 @@
         }
         persistSavedLods(false);
         renderSavedLodLibrary();
-        setStatus(`已批量存入全局 LOD 库：新增 ${added} 条、更新覆盖 ${updated} 条（库内共 ${AppState.savedLods.length} 条，支持跨大项目对比）。`);
+        if (dom.btnAutoLodOpenLib) dom.btnAutoLodOpenLib.textContent = `打开 LOD 对比库 (${AppState.savedLods.length})`;
+        showAutoLodFeedback(`✓ 已存入全局 LOD 库：新增 ${added} 条、更新 ${updated} 条（库内共 ${AppState.savedLods.length} 条），点右上角「打开 LOD 对比库」可跨项目对比。`);
+        if (dom.btnAutoLodSaveToLib) {
+          const origTxt = '一键存入全局 LOD 库';
+          dom.btnAutoLodSaveToLib.textContent = `✓ 已入库 (共${AppState.savedLods.length}条)`;
+          setTimeout(() => { if (dom.btnAutoLodSaveToLib) dom.btnAutoLodSaveToLib.textContent = origTxt; }, 2400);
+        }
       }
 
       function getFilteredLodLibRecords() {
