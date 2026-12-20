@@ -468,7 +468,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.14.0</span>
+        <span class="ver">v6.14.1</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -519,9 +519,6 @@
         <button class="btn" id="btnUndo" disabled title="撤销上一步操作 (Ctrl+Z)">撤销</button>
         <button class="btn" id="btnRedo" disabled title="恢复已撤销的操作 (Ctrl+Y)">恢复</button>
         <button class="btn btn-danger" id="btnResetData" disabled title="将当前编辑曲线还原为原始 XY">还原当前曲线</button>
-        <div class="divider"></div>
-        <button class="btn btn-calc" id="btnTopAutoLod" title="扫描当前大项目全部子项目，自动匹配对应电极 σ 并一键批量计算 LOD、导出过程 Excel 与存入跨项目 LOD 库">一键算 LOD</button>
-        <button class="btn" id="btnTopLodLib" title="打开全局 LOD 库与跨大项目/多电极横向对比工作台">LOD 对比库</button>
         <div class="divider"></div>
 
         <div class="dropdown" id="ddExport">
@@ -1226,7 +1223,10 @@
         <div class="panel-section calc-theme" id="panelCalcLod" style="display:none;">
           <div class="panel-title" style="color:var(--calc-color);"><span>LOD 拟合与计算（带误差棒）</span></div>
           <div style="display:flex; flex-direction:column; gap:5px;">
-            <button class="btn btn-sm btn-primary" id="btnAutoCalcProjectLod" style="width:100%;justify-content:center;background:#6d28d9;border-color:#6d28d9;" title="一键扫描大项目内全部可算子项目，按「电极 × 目标物」自动匹配 σ 并批量计算 LOD、导出全过程 Excel 与入库">一键自动计算全项目 LOD</button>
+            <div style="display:flex; gap:5px;">
+              <button class="btn btn-sm btn-primary" id="btnAutoCalcProjectLod" style="flex:1.4;justify-content:center;background:#6d28d9;border-color:#6d28d9;" title="一键扫描大项目内全部可算子项目，按「电极 × 目标物」自动匹配 σ 并批量计算 LOD、导出全过程 Excel 与入库">一键算全项目 LOD</button>
+              <button class="btn btn-sm" id="btnTopLodLib" style="flex:0.9;justify-content:center;" title="打开全局 LOD 库与跨大项目/多电极横向对比工作台">LOD 对比库</button>
+            </div>
             <button class="btn btn-sm btn-calc" id="btnImportLodFromErrBar" style="width:100%;justify-content:center;" title="直接读取「误差棒计算」表的 Mean ± SD 并保持自动联动">从误差棒导入 (Mean ± SD)</button>
             <div style="display:flex; gap:5px;">
               <button class="btn btn-sm" id="btnImportFromStats" style="flex:1;justify-content:center;" title="按条件自动归并平行曲线算 Mean ± SD，同步写入误差棒与 LOD">从峰统计导入</button>
