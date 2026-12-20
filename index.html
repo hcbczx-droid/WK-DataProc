@@ -468,7 +468,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.14.3</span>
+        <span class="ver">v6.14.4</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -2001,9 +2001,25 @@
         if (!proj || proj === '历史记录' || proj === '未命名工程' || proj === '当前大项目') continue;
         if (ds && proj === ds) continue;
         if (!item.uniqueKey && item.origin !== 'auto_lod') continue;
-        const anKey = String(item.analyte || item.analyteLabel || '').trim();
-        const uk = `${proj}::${ds}::${anKey}`;
-        const normalizedItem = { ...item, origin: 'auto_lod', projectName: proj, datasetName: ds, uniqueKey: uk };
+        const anRaw = String(item.analyte || item.analyteLabel || '').trim();
+        const anCanon = normalizeAnalyteCanonical(anRaw);
+        const anKey = anCanon.known ? anCanon.key : anRaw;
+        const rawElec = String(item.electrode || '').trim() || extractElectrodeInfo(ds || item.name || '').display;
+        const elecDisp = canonicalizeElectrodeDisplay(rawElec);
+        const elecKey = getElectrodeCanonicalKey(elecDisp);
+        // 按「来源大项目 × 电极标准指纹 × 目标物」统一去重合并，彻底杜绝 S2.17 / S-1:2.17 分裂成两栏 (v6.14.4)
+        const uk = `${proj}::${elecKey || ds}::${anKey}`;
+        const normalizedItem = {
+          ...item,
+          origin: 'auto_lod',
+          projectName: proj,
+          datasetName: ds,
+          electrode: elecDisp,
+          name: `${elecDisp}_${anCanon.label}`,
+          analyte: anKey,
+          analyteLabel: anCanon.label,
+          uniqueKey: uk
+        };
         if (byUnique.has(uk)) {
           const prevIdx = byUnique.get(uk);
           const prevT = String(out[prevIdx].updatedAt || out[prevIdx].createdAt || '');
@@ -2026,7 +2042,11 @@
         const raw = localStorage.getItem(LOD_STORAGE_KEY);
         const arr = raw ? JSON.parse(raw) : [];
         const cleaned = sanitizeAndDedupeSavedLods(Array.isArray(arr) ? arr : []);
-        if (Array.isArray(arr) && cleaned.length !== arr.length) {
+        const changed = Array.isArray(arr) && (
+          cleaned.length !== arr.length ||
+          cleaned.some((c, i) => !arr[i] || c.electrode !== arr[i].electrode || c.uniqueKey !== arr[i].uniqueKey)
+        );
+        if (changed) {
           _lodLibPurgedOnBoot = true;
           try { localStorage.setItem(LOD_STORAGE_KEY, JSON.stringify(cleaned)); } catch {}
         }
@@ -2818,18 +2838,25 @@
               ? `${ds.name} · ${AppState.rawRows.length} 行 × ${AppState.colNames.length} 列 · ${AppState.series.length} 条曲线`
               : `${ds.name}（空白数据集）`;
           }
-          // 同步更新全局 LOD 库中关联子项目名，避免改名后重复建项
+          // 同步更新全局 LOD 库中关联子项目名与电极名，避免改名后残留旧电极名或重复建项 (v6.14.4)
           const curProj = getCurrentProjectDisplayName();
+          const newElecDisp = canonicalizeElectrodeDisplay((ds.meta && ds.meta.boundElectrode) || extractElectrodeInfo(nn).display);
+          const newElecKey = getElectrodeCanonicalKey(newElecDisp);
+          if (ds.meta && ds.meta.boundElectrode) ds.meta.boundElectrode = newElecDisp;
           let lodRenamed = false;
           for (const rec of (AppState.savedLods || [])) {
             if (rec && rec.projectName === curProj && (rec.datasetId === ds.id || rec.datasetName === oldDsName)) {
+              const anCanon = normalizeAnalyteCanonical(rec.analyteLabel || rec.analyte || '');
+              const anKey = anCanon.known ? anCanon.key : (rec.analyte || '');
               rec.datasetId = ds.id;
               rec.datasetName = nn;
-              rec.uniqueKey = `${curProj}::${nn}::${rec.analyte || rec.analyteLabel || ''}`;
+              rec.electrode = newElecDisp;
+              rec.name = `${newElecDisp}_${anCanon.label}`;
+              rec.uniqueKey = `${curProj}::${newElecKey || nn}::${anKey}`;
               lodRenamed = true;
             }
           }
-          if (lodRenamed) { persistSavedLods(false); renderSavedLodLibrary(); }
+          if (lodRenamed) { persistSavedLods(true); renderSavedLodLibrary(); }
           setStatus(`已将子项目重命名为「${nn}」。`);
         }
         renderDatasetTabs();
@@ -4710,6 +4737,27 @@
       return null;
     }
 
+    /** 电极名称标准化与指纹归一 (v6.14.4)：统一 S2.17 / S-2.17 / S1:2.17 / S-1:2.17 → S-1:2.17，避免同电极裂成两栏 */
+    function canonicalizeElectrodeDisplay(raw) {
+      let s = normalizeUnicodeSci(raw).trim();
+      if (!s) return '未命名电极';
+      // 纯 S 配比写法统一标准化为 S-1:<num>（如 S2.17 / S-2.17 / S1:2.17 / S_1:2.17 → S-1:2.17）
+      const pureSRatio = s.match(/^s[-_: ]?(?:1[-_: ])?(\d+(?:\.\d+)?)$/i);
+      if (pureSRatio) return `S-1:${pureSRatio[1]}`;
+      // 含废料前缀的同配比写法保留统一格式
+      const wasteSRatio = s.match(/^(废料[-_ ]?)s[-_: ]?(?:1[-_: ])?(\d+(?:\.\d+)?)$/i);
+      if (wasteSRatio) return `S-1:${wasteSRatio[2]}`;
+      return s;
+    }
+
+    function getElectrodeCanonicalKey(raw) {
+      const disp = canonicalizeElectrodeDisplay(raw);
+      const lower = disp.toLowerCase();
+      const sRatioM = lower.match(/^s[-_: ]?(?:1[-_: ])?(\d+(?:\.\d+)?)$/i);
+      if (sRatioM) return `s1:${sRatioM[1]}`;
+      return lower.replace(/[\s_\-:\/\\()[\]{}]+/g, '');
+    }
+
     function extractElectrodeInfo(rawName) {
       let s = normalizeUnicodeSci(rawName).trim();
       if (!s) return { display: '未命名电极', exactKey: '', aliasKeys: new Set() };
@@ -4728,7 +4776,8 @@
         if (!tok || noiseRe.test(tok)) continue;
         kept.push(tok);
       }
-      const display = (kept.length > 0 ? kept.join('_') : s.replace(/^[\s_\-]+|[\s_\-]+$/g, '')) || '未命名电极';
+      const rawDisplay = (kept.length > 0 ? kept.join('_') : s.replace(/^[\s_\-]+|[\s_\-]+$/g, '')) || '未命名电极';
+      const display = canonicalizeElectrodeDisplay(rawDisplay);
       const lower = display.toLowerCase();
       const exactKey = lower.replace(/[\s_\-:\/\\()[\]{}]+/g, '');
       const aliasKeys = new Set();
@@ -4942,7 +4991,8 @@
       const matchedRecs = AppState.savedLods.filter(r => r && r.projectName === curProj && (r.datasetId === curDs.id || r.datasetName === curDs.name));
       if (matchedRecs.length === 0) return;
 
-      const elecDisplay = (curDs.meta && curDs.meta.boundElectrode) || extractElectrodeInfo(curDs.name).display;
+      const elecDisplay = canonicalizeElectrodeDisplay((curDs.meta && curDs.meta.boundElectrode) || extractElectrodeInfo(curDs.name).display);
+      const elecKey = getElectrodeCanonicalKey(elecDisplay);
       const nowStr = new Date().toLocaleString();
       let changed = false;
 
@@ -4966,7 +5016,7 @@
           rec.datasetName = curDs.name;
           rec.electrode = elecDisplay;
           rec.name = `${elecDisplay}_${anCanon.label}`;
-          rec.uniqueKey = `${curProj}::${curDs.name}::${anKey}`;
+          rec.uniqueKey = `${curProj}::${elecKey || curDs.name}::${anKey}`;
           rec.linearRange = newRange;
           rec.concUnit = unit;
           rec.factor = factor;
@@ -5013,7 +5063,8 @@
     /** 统一标准化全局 LOD 库单条记录（顶层作用域，供侧边栏与跨项目对比台共用，v6.14.2） */
     function normalizeSavedLodRecord(rec) {
       if (!rec) return null;
-      const elec = rec.electrode || extractElectrodeInfo(rec.datasetName || rec.name || '').display;
+      const elec = canonicalizeElectrodeDisplay(rec.electrode || extractElectrodeInfo(rec.datasetName || rec.name || '').display);
+      const elecKey = getElectrodeCanonicalKey(elec);
       const anRaw = rec.analyteLabel || rec.analyte || (inferAnalyteFromText(rec.name || '')?.label) || 'Pb²⁺';
       const canon = normalizeAnalyteCanonical(anRaw);
       const unit = rec.concUnit || 'μM';
@@ -5032,6 +5083,7 @@
         projectName: rec.projectName || '历史记录',
         datasetName: rec.datasetName || rec.name || '--',
         electrode: elec || '未命名电极',
+        electrodeKey: elecKey || elec,
         analyte: canon.known ? canon.key : (rec.analyte || canon.key),
         analyteLabel: canon.label,
         linearRange,
@@ -13832,7 +13884,8 @@
         const curDs = (AppState.datasets || []).find(d => d.id === AppState.activeDatasetId);
         const dsName = curDs ? curDs.name : (AppState.fileName || '默认数据集');
         const projName = getCurrentProjectDisplayName();
-        const elecDisplay = (curDs && curDs.meta && curDs.meta.boundElectrode) || extractElectrodeInfo(dsName).display;
+        const elecDisplay = canonicalizeElectrodeDisplay((curDs && curDs.meta && curDs.meta.boundElectrode) || extractElectrodeInfo(dsName).display);
+        const elecKey = getElectrodeCanonicalKey(elecDisplay);
         const groups = getDistinctCalcGroups('lod');
         const activeG = (groups.length >= 2 && AppState.activeCalcGroup !== 'ALL' && groups.includes(AppState.activeCalcGroup)) ? AppState.activeCalcGroup : (groups[0] || AppState.lodAnalyte);
         const canon = normalizeAnalyteCanonical(activeG);
@@ -13846,8 +13899,14 @@
         const lodNm = Number.isFinite(fit.lod) ? convertConcToNm(fit.lod, AppState.lodConcUnit, anKey) : NaN;
         const ev = Number.isFinite(fit.lod) ? evaluateLodBenchmark(fit.lod, AppState.lodConcUnit, anKey) : null;
         const nowStr = new Date().toLocaleString();
-        const uniqueKey = `${projName}::${dsName}::${anKey}`;
-        const existIdx = AppState.savedLods.findIndex(r => r && (r.uniqueKey === uniqueKey || (r.projectName === projName && (r.datasetId === (curDs && curDs.id) || r.datasetName === dsName) && r.analyte === anKey)));
+        const uniqueKey = `${projName}::${elecKey || dsName}::${anKey}`;
+        const existIdx = AppState.savedLods.findIndex(r => r && (
+          r.uniqueKey === uniqueKey ||
+          (r.projectName === projName && r.analyte === anKey && (
+            (curDs && r.datasetId && r.datasetId === curDs.id) ||
+            getElectrodeCanonicalKey(r.electrode || r.datasetName || '') === elecKey
+          ))
+        ));
         const rec = {
           id: existIdx >= 0 ? AppState.savedLods[existIdx].id : `lod_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
           origin: 'auto_lod',
@@ -14421,21 +14480,27 @@
 
         for (const it of chosen) {
           const anKey = it.analyteCanon.known ? it.analyteCanon.key : it.analyteCanon.label;
-          const uniqueKey = `${projName}::${it.datasetName}::${anKey}`;
+          const elecDisp = canonicalizeElectrodeDisplay(it.electrode);
+          const elecKey = getElectrodeCanonicalKey(elecDisp);
+          const uniqueKey = `${projName}::${elecKey || it.datasetName}::${anKey}`;
           const existIdx = AppState.savedLods.findIndex(r => {
             if (!r) return false;
-            const rk = r.uniqueKey || `${r.projectName || ''}::${r.datasetName || ''}::${r.analyte || ''}`;
-            return rk === uniqueKey || (r.projectName === projName && r.datasetId && r.datasetId === it.datasetId && r.analyte === anKey);
+            return r.uniqueKey === uniqueKey || (
+              r.projectName === projName && r.analyte === anKey && (
+                (r.datasetId && r.datasetId === it.datasetId) ||
+                getElectrodeCanonicalKey(r.electrode || r.datasetName || '') === elecKey
+              )
+            );
           });
           const rec = {
             id: existIdx >= 0 ? AppState.savedLods[existIdx].id : `lod_${Date.now()}_${added}_${Math.random().toString(36).slice(2, 5)}`,
             origin: 'auto_lod',
             uniqueKey,
-            name: `${it.electrode}_${it.analyteCanon.label}`,
+            name: `${elecDisp}_${it.analyteCanon.label}`,
             projectName: projName,
             datasetId: it.datasetId,
             datasetName: it.datasetName,
-            electrode: it.electrode,
+            electrode: elecDisp,
             analyte: anKey,
             analyteLabel: it.analyteCanon.label,
             linearRange: it.linearRange,
@@ -14510,6 +14575,32 @@
         }
       }
 
+      function renameElectrodeInLodLib(projectName, oldElectrode) {
+        const input = prompt(`将「${projectName}」中的电极「${oldElectrode}」重命名为（若输入已有电极名将自动合并为同一行）：`, oldElectrode);
+        if (!input || !input.trim()) return;
+        const targetDisp = canonicalizeElectrodeDisplay(input.trim());
+        const oldKey = getElectrodeCanonicalKey(oldElectrode);
+        const newKey = getElectrodeCanonicalKey(targetDisp);
+        let touched = 0;
+        for (const r of (AppState.savedLods || [])) {
+          if (!r || r.projectName !== projectName) continue;
+          if (getElectrodeCanonicalKey(r.electrode || r.datasetName || '') === oldKey || r.electrode === oldElectrode) {
+            const anCanon = normalizeAnalyteCanonical(r.analyteLabel || r.analyte || '');
+            const anKey = anCanon.known ? anCanon.key : (r.analyte || '');
+            r.electrode = targetDisp;
+            r.name = `${targetDisp}_${anCanon.label}`;
+            r.uniqueKey = `${projectName}::${newKey || r.datasetName}::${anKey}`;
+            touched++;
+          }
+        }
+        if (touched > 0) {
+          persistSavedLods(true);
+          renderSavedLodLibrary();
+          renderLodLibModal();
+          setStatus(`已将「${oldElectrode}」归并/重命名为「${targetDisp}」（共更新 ${touched} 条记录并同步云端）。`);
+        }
+      }
+
       function renderLodLibModal() {
         refreshLodLibFilterOptions();
         const recs = getFilteredLodLibRecords();
@@ -14519,7 +14610,7 @@
         if (!dom.lodLibTableWrap) return;
 
         if (recs.length === 0) {
-          dom.lodLibTableWrap.innerHTML = '<div style="padding:32px;text-align:center;color:#64748b;font-size:12.5px;">当前筛选条件下暂无已保存 LOD 记录。<br/>可点击「一键算 LOD」批量算出全项目结果并一键存入全局 LOD 库。</div>';
+          dom.lodLibTableWrap.innerHTML = '<div style="padding:32px;text-align:center;color:#64748b;font-size:12.5px;">当前筛选条件下暂无已保存 LOD 记录。<br/>可点击「一键算全项目 LOD」批量算出全项目结果并一键存入全局 LOD 库。</div>';
           return;
         }
 
@@ -14527,7 +14618,7 @@
           const analytes = [...new Set(recs.map(r => r.analyteLabel))];
           const rowMap = new Map();
           for (const r of recs) {
-            const rk = `${r.electrode}@@${r.projectName}`;
+            const rk = `${r.electrodeKey || getElectrodeCanonicalKey(r.electrode)}@@${r.projectName}`;
             if (!rowMap.has(rk)) rowMap.set(rk, { electrode: r.electrode, projectName: r.projectName, cells: new Map() });
             const cur = rowMap.get(rk).cells.get(r.analyteLabel);
             if (!cur || (Number.isFinite(r.lodNm) && (!Number.isFinite(cur.lodNm) || r.lodNm < cur.lodNm))) {
@@ -14555,14 +14646,17 @@
                 <div style="font-size:10px;color:#475569;font-weight:400;">R²=${Number(c.r2 || 0).toFixed(4)} · S=${formatScientificNice(Math.abs(c.slope || 0))}</div>
               </td>`;
             }).join('');
-            return `<tr><td><strong>${escapeHtml(row.electrode)}</strong></td><td style="font-size:11px;color:#64748b;">${escapeHtml(row.projectName)}</td>${tds}</tr>`;
+            return `<tr><td data-lib-rename-proj="${escapeHtml(row.projectName)}" data-lib-rename-elec="${escapeHtml(row.electrode)}" style="cursor:pointer;" title="双击可改名或合并到已有电极"><strong>${escapeHtml(row.electrode)}</strong></td><td style="font-size:11px;color:#64748b;">${escapeHtml(row.projectName)}</td>${tds}</tr>`;
           }).join('');
           dom.lodLibTableWrap.innerHTML = `
             <table class="bench-table">
-              <thead><tr><th>电极材料</th><th>来源大项目</th>${headCols}</tr></thead>
+              <thead><tr><th>电极材料 <span style="font-weight:400;font-size:10.5px;color:#94a3b8;">(双击可合并/改名)</span></th><th>来源大项目</th>${headCols}</tr></thead>
               <tbody>${bodyRows}</tbody>
             </table>
           `;
+          dom.lodLibTableWrap.querySelectorAll('[data-lib-rename-elec]').forEach(td => {
+            td.addEventListener('dblclick', () => renameElectrodeInLodLib(td.dataset.libRenameProj, td.dataset.libRenameElec));
+          });
           return;
         }
 
@@ -14578,7 +14672,7 @@
               <td style="text-align:center;"><input type="checkbox" data-lib-chk="${escapeHtml(r.id)}" ${checked} /></td>
               <td>${i + 1}</td>
               <td style="font-size:11px;color:#475569;">${escapeHtml(r.projectName)}</td>
-              <td><strong>${escapeHtml(r.electrode)}</strong></td>
+              <td data-lib-rename-proj="${escapeHtml(r.projectName)}" data-lib-rename-elec="${escapeHtml(r.electrode)}" style="cursor:pointer;" title="双击可改名或合并到已有电极"><strong>${escapeHtml(r.electrode)}</strong></td>
               <td><span class="match-badge match-bound">${escapeHtml(r.analyteLabel)}</span></td>
               <td style="font-size:11px;">${escapeHtml(r.datasetName)}</td>
               <td style="white-space:nowrap;">${escapeHtml(r.linearRange)}</td>
@@ -14646,6 +14740,9 @@
             renderLodLibModal();
           });
         });
+        dom.lodLibTableWrap.querySelectorAll('[data-lib-rename-elec]').forEach(td => {
+          td.addEventListener('dblclick', () => renameElectrodeInLodLib(td.dataset.libRenameProj, td.dataset.libRenameElec));
+        });
       }
 
       function openLodLibModal() {
@@ -14685,7 +14782,7 @@
         const analytes = [...new Set(chosen.map(r => r.analyteLabel))];
         const rowMap = new Map();
         for (const r of chosen) {
-          const rk = `${r.electrode}@@${r.projectName}`;
+          const rk = `${r.electrodeKey || getElectrodeCanonicalKey(r.electrode)}@@${r.projectName}`;
           if (!rowMap.has(rk)) rowMap.set(rk, { electrode: r.electrode, projectName: r.projectName, cells: new Map() });
           const cur = rowMap.get(rk).cells.get(r.analyteLabel);
           if (!cur || (Number.isFinite(r.lodNm) && (!Number.isFinite(cur.lodNm) || r.lodNm < cur.lodNm))) rowMap.get(rk).cells.set(r.analyteLabel, r);
@@ -14733,7 +14830,7 @@
           const analytes = [...new Set(chosen.map(r => r.analyteLabel))];
           const rowMap = new Map();
           for (const r of chosen) {
-            const rk = `${r.electrode}@@${r.projectName}`;
+            const rk = `${r.electrodeKey || getElectrodeCanonicalKey(r.electrode)}@@${r.projectName}`;
             if (!rowMap.has(rk)) rowMap.set(rk, { electrode: r.electrode, projectName: r.projectName, cells: new Map() });
             rowMap.get(rk).cells.set(r.analyteLabel, r);
           }
