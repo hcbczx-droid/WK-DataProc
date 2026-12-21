@@ -302,6 +302,27 @@
     .kpi-pill { display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:999px; background:#fff; border:1px solid #e2e8f0; font-size:11.5px; }
     .lod-matrix-best { background:#dcfce7 !important; color:#14532d; font-weight:700; }
     .lod-lib-tab-btn.active { background:var(--calc-color); color:#fff; border-color:var(--calc-color); }
+    .lod-lib-preview-bar { background:#f8f5ff; border:1px solid #ddd6fe; border-radius:6px; padding:7px 10px; display:flex; flex-direction:column; gap:6px; font-size:12px; }
+    .lod-lib-preview-row { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+    .lod-cell-clickable { cursor:pointer; transition:box-shadow .12s, background .12s; }
+    .lod-cell-clickable:hover { box-shadow:inset 0 0 0 1.5px #a78bfa; }
+    .lod-cell-selected { box-shadow:inset 0 0 0 2px #7c3aed !important; background:#faf5ff !important; }
+    .lod-orig-strike { text-decoration:line-through; color:#94a3b8; font-size:10.5px; font-weight:400; margin-right:3px; }
+    .lod-mul-tag { display:inline-block; padding:0 4px; border-radius:3px; font-size:10px; font-weight:700; background:#fef3c7; color:#b45309; border:1px solid #fcd34d; margin-left:3px; }
+    .lod-who-pass { color:#15803d; font-weight:600; font-size:10px; }
+    .lod-who-fail { color:#dc2626; font-weight:600; font-size:10px; }
+    .lod-mini-grade { display:inline-block; padding:0 4px; border-radius:3px; font-size:10px; font-weight:700; margin-right:3px; }
+    .lod-mini-grade.g-S { background:#dcfce7; color:#15803d; }
+    .lod-mini-grade.g-A { background:#dbeafe; color:#1d4ed8; }
+    .lod-mini-grade.g-B { background:#fef3c7; color:#b45309; }
+    .lod-mini-grade.g-C { background:#fee2e2; color:#b91c1c; }
+    .lod-mini-grade.g-none { background:#f1f5f9; color:#64748b; }
+    .lod-blank-drawer { background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; padding:8px 10px; max-height:190px; overflow-y:auto; font-size:11.5px; }
+    .lod-blank-run-item { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 6px; border-bottom:1px dashed #e2e8f0; flex-wrap:wrap; }
+    .lod-blank-run-item:last-child { border-bottom:none; }
+    .ds-blank-badge { font-size:10px; padding:0 4px; border-radius:3px; font-weight:700; }
+    .ds-blank-badge.is-active { background:rgba(124,58,237,0.22); color:inherit; }
+    .ds-blank-badge.is-hist { background:rgba(100,116,139,0.2); color:inherit; }
     #splitLodCanvas { display: block; width: 100%; flex: 1; min-height: 0; cursor: default; }
     .drop-overlay {
       position: absolute; inset: 0; background: rgba(37, 99, 235, 0.08);
@@ -468,7 +489,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.14.4</span>
+        <span class="ver">v6.15.0</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -1771,6 +1792,47 @@
         </div>
         <span id="lodLibStatsBadge" style="font-size:11.5px;color:#64748b;">共 0 条记录</span>
       </div>
+      <!-- 全库 σ 预演、达标反推与非破坏性空白实验调优栏 (v6.15.0) -->
+      <div class="lod-lib-preview-bar" id="lodLibPreviewBar">
+        <div class="lod-lib-preview-row">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <strong style="color:#6d28d9;">σ 预演调优:</strong>
+            <select id="selLodLibPreviewScope" style="padding:2px 6px;border:1px solid #c4b5fd;border-radius:4px;font-size:11.5px;background:#fff;">
+              <option value="cell">选中格 (电极×目标物)</option>
+              <option value="analyte">按当前目标物</option>
+              <option value="all">全库统一倍率</option>
+            </select>
+            <span id="lblLodLibPreviewTarget" style="font-size:11.5px;color:#5b21b6;background:#ede9fe;padding:2px 7px;border-radius:4px;font-weight:600;" title="单击下方表格任意单元格可快速切换预演对象">点击下方格选中</span>
+            <input type="range" id="rngLodLibPreviewMul" min="0.05" max="3.00" step="0.01" value="1.00" style="width:118px;accent-color:#7c3aed;" />
+            <input type="number" id="numLodLibPreviewMul" min="0.01" max="10" step="0.01" value="1.00" style="width:58px;padding:2px 4px;border:1px solid #c4b5fd;border-radius:4px;font-size:11.5px;font-family:Consolas,monospace;" title="输入预演倍率后按 Enter 确认" />
+            <span style="color:#64748b;font-size:11px;">×</span>
+            <button class="btn btn-xs" id="btnLodLibResetMul" title="将全部预演倍率重置为 1.00×">重置 1× </button>
+          </div>
+          <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+            <span style="color:#64748b;font-size:11.5px;">目标:</span>
+            <select id="selLodLibTargetGrade" style="padding:2px 5px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;background:#fff;">
+              <option value="WHO">WHO 限值</option>
+              <option value="A">文献 A 级</option>
+              <option value="S">文献 S 级</option>
+            </select>
+            <button class="btn btn-xs" id="btnLodLibAutoMul" style="border-color:#c4b5fd;color:#6d28d9;" title="按当前目标自动反推选中对象达到目标所需的最大允许 σ 倍率">反推达标倍率</button>
+          </div>
+        </div>
+        <div class="lod-lib-preview-row" style="border-top:1px dashed #ddd6fe;padding-top:5px;">
+          <div id="lodLibReachSummary" style="font-size:11.5px;color:#334155;">WHO 达标 --</div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <select id="selLodLibBlankScope" style="padding:2px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;background:#fff;" title="仅调目标电位区不会干扰同空白电极上的其他离子">
+              <option value="local">仅调对应目标电位区 (±0.08V)</option>
+              <option value="full">整条空白曲线同步缩放</option>
+            </select>
+            <button class="btn btn-xs btn-calc" id="btnLodLibApplyBlank" title="保留原空白曲线，在当前工程新建/更新本次会话的空白实验数据集（如 _第2次），并联动刷新跨项目 LOD 库">按预演倍率同步调优空白曲线</button>
+            <button class="btn btn-xs" id="btnLodLibBlankRuns" title="查看、切换或删除各电极的空白实验记录（第1次原始 / 第2次…）">空白实验管理 (0)</button>
+          </div>
+        </div>
+      </div>
+      <div id="lodLibPendingPlanBanner" style="display:none;padding:6px 10px;border-radius:6px;background:#fef3c7;border:1px solid #fcd34d;color:#92400e;font-size:11.5px;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;"></div>
+      <div id="lodLibBlankRunsDrawer" class="lod-blank-drawer" style="display:none;"></div>
+      <div id="lodLibFeedbackBar" style="display:none;padding:6px 10px;border-radius:6px;background:#ecfdf5;border:1px solid #86efac;color:#166534;font-size:11.5px;font-weight:600;"></div>
       <div id="lodLibTableWrap" style="overflow:auto;flex:1;min-height:220px;background:#fff;border:1px solid var(--border);border-radius:6px;"></div>
       <div class="modal-actions" style="margin-top:2px;justify-content:space-between;flex-wrap:wrap;gap:8px;">
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -1818,6 +1880,7 @@
     const LOD_STORAGE_KEY = 'WK_DataProc_SavedLods_v1';
     const BENCH_STORAGE_KEY = 'WK_DataProc_LodBenchmarks_v1';
     const PREFS_STORAGE_KEY = 'WK_DataProc_UserPrefs_v1';
+    const PENDING_BLANK_PLAN_KEY = 'WK_DataProc_PendingBlankPlan_v1';
 
     /** 权威饮用水安全限值（WHO / 中国 GB 5749-2022 / US EPA）与摩尔质量，用于多单位统一换算为 nM */
     const ANALYTE_META = {
@@ -2217,6 +2280,7 @@
       errBarLastView: null,
 
       // 工程保存与定时自动保存状态 (v4.3)
+      projectSessionId: `sess_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, // 本次打开 .wkdp 会话ID：关闭前所有空白调优合并为一次空白实验 (v6.15.0)
       projectFileHandle: null,  // File System Access API 句柄（用于静默覆盖保存）
       projectFileName: '',
       projectExtraMeta: {},     // 透传工作流顶层元数据（sourceDir / batchDate 等）
@@ -2319,6 +2383,11 @@
 
     function deleteDataset(id) {
       if (AppState.datasets.length <= 1) { alert('至少需保留 1 个数据集。'); return; }
+      const targetDs = AppState.datasets.find(d => d.id === id);
+      if (targetDs && targetDs.meta && targetDs.meta.isBlankRun) {
+        deleteBlankRunDataset(id, false);
+        return;
+      }
       const idx = AppState.datasets.findIndex(d => d.id === id);
       if (idx < 0) return;
       const removed = AppState.datasets.splice(idx, 1)[0];
@@ -2906,11 +2975,17 @@
         tab.dataset.dsId = ds.id;
         tab.draggable = true;
         const isRef = isDatasetReference(ds);
-        tab.title = isRef
-          ? '参照子项目（工作流 Stage 2/3/4 默认跳过）· 单击切换 · 双击改名 · 拖动调序 · 右键可取消参照标记'
-          : '单击切换 · 双击改名 · 拖动调序 · 右键复制/粘贴副本';
+        const isBlankRun = Boolean(ds.meta && ds.meta.isBlankRun);
+        const runNo = isBlankRun ? (Number(ds.meta.blankRunNo) || 2) : 0;
+        const isActBlank = isBlankRun && ds.meta.isActiveBlank !== false;
+        tab.title = isBlankRun
+          ? `第 ${runNo} 次空白实验（${isActBlank ? '当前生效空白源' : '历史空白实验'}）· 保留原空白不变 · 点 × 可删除并自动回退`
+          : (isRef
+            ? '参照子项目（工作流 Stage 2/3/4 默认跳过）· 单击切换 · 双击改名 · 拖动调序 · 右键可取消参照标记'
+            : '单击切换 · 双击改名 · 拖动调序 · 右键复制/粘贴副本');
         const refBadge = isRef ? '<span style="font-size:10px;padding:0 4px;border-radius:3px;background:rgba(100,116,139,0.22);color:inherit;font-weight:600;" title="参照子项目：工作流默认跳过">参</span>' : '';
-        tab.innerHTML = `${refBadge}<span class="ds-label">${escapeHtml(ds.name)}${cnt > 0 ? ` (${cnt})` : ''}</span>${AppState.datasets.length > 1 ? '<span class="ds-close" title="关闭该数据集">×</span>' : ''}`;
+        const blankBadge = isBlankRun ? `<span class="ds-blank-badge ${isActBlank ? 'is-active' : 'is-hist'}" title="${isActBlank ? '当前生效空白实验' : '历史空白实验'}">第${runNo}次${isActBlank ? '·生效' : ''}</span>` : '';
+        tab.innerHTML = `${refBadge}${blankBadge}<span class="ds-label">${escapeHtml(ds.name)}${cnt > 0 ? ` (${cnt})` : ''}</span>${AppState.datasets.length > 1 ? '<span class="ds-close" title="关闭/删除该数据集">×</span>' : ''}`;
         tab.addEventListener('click', e => {
           if (e.target.closest('.ds-close')) { deleteDataset(ds.id); return; }
           if (e.target.closest('.ds-tab-edit')) return;
@@ -3213,6 +3288,8 @@
         if (proj[k] !== undefined) extraMeta[k] = proj[k];
       }
       AppState.projectExtraMeta = extraMeta;
+      // 每次打开/恢复 .wkdp 开启独立会话ID，确保关闭前的所有空白调优合并为一次新空白实验 (v6.15.0)
+      AppState.projectSessionId = `sess_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       const restoredDatasets = proj.datasets.map((ds, idx) => {
         const st = ds.state || {};
         return {
@@ -4737,9 +4814,13 @@
       return null;
     }
 
-    /** 电极名称标准化与指纹归一 (v6.14.4)：统一 S2.17 / S-2.17 / S1:2.17 / S-1:2.17 → S-1:2.17，避免同电极裂成两栏 */
+    /** 电极名称标准化与指纹归一 (v6.14.4 + v6.15.0 剥离空白实验批次尾缀 _第N次) */
+    function stripBlankRunSuffix(raw) {
+      return String(raw || '').replace(/(?:[_\-\s]*[（(]?第\s*\d+\s*次(?:空白(?:实验)?)?[）)]?)+$/i, '').trim();
+    }
+
     function canonicalizeElectrodeDisplay(raw) {
-      let s = normalizeUnicodeSci(raw).trim();
+      let s = stripBlankRunSuffix(normalizeUnicodeSci(raw).trim());
       if (!s) return '未命名电极';
       // 纯 S 配比写法统一标准化为 S-1:<num>（如 S2.17 / S-2.17 / S1:2.17 / S_1:2.17 → S-1:2.17）
       const pureSRatio = s.match(/^s[-_: ]?(?:1[-_: ])?(\d+(?:\.\d+)?)$/i);
@@ -4759,16 +4840,17 @@
     }
 
     function extractElectrodeInfo(rawName) {
-      let s = normalizeUnicodeSci(rawName).trim();
+      let s = stripBlankRunSuffix(normalizeUnicodeSci(rawName).trim());
       if (!s) return { display: '未命名电极', exactKey: '', aliasKeys: new Set() };
       // 剥离尾部电位标注 (@-0.55V) 及常见标签前缀
       s = s.replace(/\(@[^)]*\)/g, ' ');
       s = s.replace(/@[+-]?\d+(?:\.\d+)?\s*v?/gi, ' ');
       s = s.replace(/\[(参考|参照|复制|平行[^\]]*|模拟[^\]]*)\]/gi, ' ');
       s = s.replace(/^REF[_\-\s]+/i, ' ');
+      s = stripBlankRunSuffix(s);
       // 去掉常见业务词与目标物独立词
       const rawTokens = s.split(/__+|[_\s,;|]+/).map(t => t.trim()).filter(Boolean);
-      const noiseRe = /^(混合|混测|同时检测|多离子|单离子|空白|blank|sigma|σ|检测|标曲|校准|线性|曲线|副本|复制|参考|参照|swv|swasv|dpv|cv|eis|lod|cd|cd2\+|cd²⁺|pb|pb2\+|pb²⁺|cu|cu2\+|cu²⁺|hg|hg2\+|hg²⁺|as|as3\+|cr|cr6\+|zn|zn2\+|rhb|4-?np|bpa|峰\d+)$/i;
+      const noiseRe = /^(混合|混测|同时检测|多离子|单离子|空白|blank|sigma|σ|检测|标曲|校准|线性|曲线|副本|复制|参考|参照|第\d+次|swv|swasv|dpv|cv|eis|lod|cd|cd2\+|cd²⁺|pb|pb2\+|pb²⁺|cu|cu2\+|cu²⁺|hg|hg2\+|hg²⁺|as|as3\+|cr|cr6\+|zn|zn2\+|rhb|4-?np|bpa|峰\d+)$/i;
       const kept = [];
       for (let tok of rawTokens) {
         // 去掉词尾黏连的「_副本」「副本2」等
@@ -4798,6 +4880,478 @@
       return { display, exactKey, aliasKeys };
     }
 
+    /* =========================================================================
+       非破坏性空白实验版本化调优与跨项目 LOD 联动引擎 (v6.15.0)
+       规则：保留原始空白曲线不变；关闭当前 .wkdp 前的所有同步调优合并为同一次空白实验
+       （与原空白同级并列，如 空白__S-1:2.17_第2次）；支持按次切换/删除与跨项目同步刷新
+       ========================================================================= */
+    function isBlankDataset(ds) {
+      if (!ds) return false;
+      if (ds.meta && ds.meta.isBlankRun) return true;
+      return /空白|blank|sigma|σ/i.test(ds.name || '');
+    }
+
+    function getBlankRunMeta(ds) {
+      const meta = (ds && ds.meta) ? ds.meta : {};
+      const name = String((ds && ds.name) || '');
+      const baseName = meta.blankBaseName || stripBlankRunSuffix(name) || name;
+      const elecInfo = extractElectrodeInfo(meta.boundElectrode || baseName);
+      const elecDisp = canonicalizeElectrodeDisplay(elecInfo.display);
+      const elecKey = meta.blankElectrodeKey || getElectrodeCanonicalKey(elecDisp);
+      const mRun = name.match(/第\s*(\d+)\s*次/);
+      const runNo = Number(meta.blankRunNo) || (mRun ? Number(mRun[1]) : 1);
+      const isOriginal = !meta.isBlankRun && runNo <= 1;
+      return {
+        ds,
+        id: ds ? ds.id : '',
+        name,
+        baseName,
+        electrodeDisplay: elecDisp,
+        electrodeKey: elecKey,
+        runNo,
+        isOriginal,
+        sessionId: meta.blankSessionId || '',
+        createdAt: meta.createdAt || '',
+        isExplicitActive: meta.isActiveBlank === true
+      };
+    }
+
+    function listBlankRunsByElectrode() {
+      const groups = new Map(); // elecKey -> { electrodeDisplay, electrodeKey, runs: [] }
+      for (const ds of (AppState.datasets || [])) {
+        if (!isBlankDataset(ds)) continue;
+        const info = getBlankRunMeta(ds);
+        if (!info.electrodeKey) continue;
+        if (!groups.has(info.electrodeKey)) {
+          groups.set(info.electrodeKey, { electrodeDisplay: info.electrodeDisplay, electrodeKey: info.electrodeKey, runs: [] });
+        }
+        groups.get(info.electrodeKey).runs.push(info);
+      }
+      for (const g of groups.values()) {
+        g.runs.sort((a, b) => a.runNo - b.runNo);
+        // 确定该电极当前生效空白：优先显式 isActiveBlank，否则取 runNo 最大者
+        let activeInfo = g.runs.find(r => r.isExplicitActive);
+        if (!activeInfo && g.runs.length > 0) activeInfo = g.runs[g.runs.length - 1];
+        for (const r of g.runs) r.isActive = Boolean(activeInfo && r.id === activeInfo.id);
+        g.activeRun = activeInfo || null;
+        g.origRun = g.runs.find(r => r.isOriginal) || g.runs[0] || null;
+      }
+      return groups;
+    }
+
+    function findSourceBlankDatasetForElectrode(elecRaw) {
+      const elecKey = getElectrodeCanonicalKey(elecRaw);
+      if (!elecKey) return { origDs: null, activeDs: null, sessionDs: null, runs: [] };
+      const groups = listBlankRunsByElectrode();
+      let g = groups.get(elecKey);
+      if (!g) {
+        const qInfo = extractElectrodeInfo(elecRaw);
+        for (const cand of groups.values()) {
+          const cInfo = extractElectrodeInfo(cand.electrodeDisplay);
+          if (cInfo.exactKey && qInfo.exactKey && cInfo.exactKey === qInfo.exactKey) { g = cand; break; }
+          let aliasHit = false;
+          for (const k of qInfo.aliasKeys) { if (cInfo.aliasKeys.has(k)) { aliasHit = true; break; } }
+          if (aliasHit) { g = cand; break; }
+        }
+      }
+      if (!g) return { origDs: null, activeDs: null, sessionDs: null, runs: [] };
+      const sessionInfo = g.runs.find(r => !r.isOriginal && r.sessionId && r.sessionId === AppState.projectSessionId) || null;
+      return {
+        origDs: g.origRun ? g.origRun.ds : null,
+        activeDs: g.activeRun ? g.activeRun.ds : null,
+        sessionDs: sessionInfo ? sessionInfo.ds : null,
+        runs: g.runs
+      };
+    }
+
+    function getDefaultEpForAnalyte(anKey) {
+      const canon = normalizeAnalyteCanonical(anKey);
+      const hit = (AppState.sigmaTargetEps || []).find(t => {
+        const tc = normalizeAnalyteCanonical(t.analyte || t.label || '');
+        return (tc.clean && canon.clean && tc.clean === canon.clean) || t.analyte === anKey;
+      });
+      if (hit && Number.isFinite(Number(hit.ep))) return Number(hit.ep);
+      const fallbackMap = { 'Cd2+': -0.80, 'Pb2+': -0.55, 'Cu2+': 0.05, 'Hg2+': 0.30, 'RhB': 0.95 };
+      return fallbackMap[canon.key] !== undefined ? fallbackMap[canon.key] : NaN;
+    }
+
+    function loadPendingBlankPlan() {
+      try {
+        const raw = localStorage.getItem(PENDING_BLANK_PLAN_KEY);
+        const obj = raw ? JSON.parse(raw) : null;
+        return (obj && Array.isArray(obj.items)) ? obj : null;
+      } catch { return null; }
+    }
+
+    function savePendingBlankPlan(plan) {
+      try {
+        if (!plan || !Array.isArray(plan.items) || plan.items.length === 0) localStorage.removeItem(PENDING_BLANK_PLAN_KEY);
+        else localStorage.setItem(PENDING_BLANK_PLAN_KEY, JSON.stringify(plan));
+      } catch {}
+    }
+
+    function recomputeBlankDatasetSigmasAndSyncAll(blankDs, targetAnKeysOrAll = 'ALL') {
+      if (!blankDs) return { updatedSigmas: 0, updatedLods: 0, updatedDatasets: 0, computedMap: new Map() };
+      const isAct = blankDs.id === AppState.activeDatasetId;
+      const st = isAct ? AppState : blankDs.state;
+      if (!st || !Array.isArray(st.series)) return { updatedSigmas: 0, updatedLods: 0, updatedDatasets: 0, computedMap: new Map() };
+      const vis = st.series.filter(s => s && s.visible && s.curX && s.curY && s.curX.length >= 2);
+      if (vis.length < 2) return { updatedSigmas: 0, updatedLods: 0, updatedDatasets: 0, computedMap: new Map() };
+
+      const runMeta = getBlankRunMeta(blankDs);
+      const elecDisp = runMeta.electrodeDisplay;
+      const elecKey = runMeta.electrodeKey;
+      const runTag = runMeta.isOriginal ? '原始空白(第1次)' : `第${runMeta.runNo}次空白`;
+      const nowStr = new Date().toLocaleString();
+      const targetFilter = Array.isArray(targetAnKeysOrAll)
+        ? new Set(targetAnKeysOrAll.map(k => normalizeAnalyteCanonical(k).key || String(k)))
+        : null;
+
+      // 1) 同步空白数据集自身的 sigmaPoints
+      if (Array.isArray(st.sigmaPoints)) {
+        for (const p of st.sigmaPoints) {
+          const ser = st.series[p.seriesIdx];
+          if (ser && p.rowIdx >= 0 && p.rowIdx < ser.curY.length) {
+            p.yVal = ser.curY[p.rowIdx];
+            p.yStr = formatScientificNice(p.yVal);
+          }
+        }
+      }
+
+      // 2) 按目标电位表重算该空白数据集的各目标物 σ，并更新 sigmaMultiResults
+      const epsList = (AppState.sigmaTargetEps || []).filter(t => t && Number.isFinite(Number(t.ep)));
+      const computedMap = new Map(); // anKey -> { anKey, anLabel, ep, sigma, mean, n, rsdPct, sigmaId, sigmaName }
+      const newMulti = [];
+      for (const t of epsList) {
+        const anCanon = normalizeAnalyteCanonical(t.analyte || t.label || '');
+        const anKey = anCanon.known ? anCanon.key : (t.analyte || t.label);
+        const epVal = Number(t.ep);
+        const vals = vis.map(s => interpolateYAtX(s.curX, s.curY, epVal)).filter(Number.isFinite);
+        const stat = computeSampleStats(vals);
+        if (!stat || stat.n < 2 || !Number.isFinite(stat.sigma) || stat.sigma <= 0) continue;
+        const rsdPct = (Math.abs(stat.mean) > 1e-18) ? (stat.sigma / Math.abs(stat.mean)) * 100 : 0;
+        newMulti.push({ label: t.label || anCanon.label, analyte: anKey, ep: epVal, n: stat.n, mean: stat.mean, sigma: stat.sigma, rsdPct, values: vals });
+        if (!targetFilter || targetFilter.has(anKey)) {
+          computedMap.set(anKey, {
+            anKey,
+            anLabel: anCanon.label,
+            ep: epVal,
+            sigma: stat.sigma,
+            mean: stat.mean,
+            n: stat.n,
+            rsdPct,
+            sigmaId: '',
+            sigmaName: `${blankDs.name}_${anCanon.label}(@${epVal >= 0 ? '+' : ''}${epVal.toFixed(2)}V)`
+          });
+        }
+      }
+      if (newMulti.length > 0) st.sigmaMultiResults = newMulti;
+
+      // 3) 回写全局 savedSigmas（按 电极指纹 × 目标物 原地更新或新增）
+      let updatedSigmas = 0;
+      for (const info of computedMap.values()) {
+        let hit = (AppState.savedSigmas || []).find(sv => {
+          if (!sv) return false;
+          const svElecKey = getElectrodeCanonicalKey(extractElectrodeInfo(sv.name || '').display);
+          const svAn = sv.analyte ? normalizeAnalyteCanonical(sv.analyte) : (inferAnalyteFromText(sv.name || '') || { key: '' });
+          return svElecKey === elecKey && svAn.key === info.anKey;
+        });
+        if (hit) {
+          hit.name = info.sigmaName;
+          hit.sigma = info.sigma;
+          hit.mean = info.mean;
+          hit.n = info.n;
+          hit.targetX = info.ep;
+          hit.datasetId = blankDs.id;
+          hit.blankRunNo = runMeta.runNo;
+          hit.updatedAt = nowStr;
+          info.sigmaId = hit.id;
+        } else {
+          const newId = `sig_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+          AppState.savedSigmas.push({
+            id: newId,
+            name: info.sigmaName,
+            sigma: info.sigma,
+            mean: info.mean,
+            n: info.n,
+            unit: st.sigmaUnit || AppState.sigmaUnit || 'A',
+            analyte: info.anKey,
+            targetX: info.ep,
+            datasetId: blankDs.id,
+            blankRunNo: runMeta.runNo,
+            createdAt: nowStr
+          });
+          info.sigmaId = newId;
+        }
+        updatedSigmas++;
+      }
+      if (updatedSigmas > 0) persistSavedSigmas(true);
+
+      // 4) 同步当前工程所有同电极非空白子项目
+      let updatedDatasets = 0;
+      for (const ds of (AppState.datasets || [])) {
+        if (!ds || isBlankDataset(ds)) continue;
+        const dsElecRaw = (ds.meta && ds.meta.boundElectrode) ? ds.meta.boundElectrode : extractElectrodeInfo(ds.name || '').display;
+        if (getElectrodeCanonicalKey(dsElecRaw) !== elecKey) continue;
+        const dSt = ds.id === AppState.activeDatasetId ? AppState : ds.state;
+        if (!dSt) continue;
+        if (!ds.meta) ds.meta = {};
+        if (!ds.meta.boundSigmaMap) ds.meta.boundSigmaMap = {};
+        for (const info of computedMap.values()) {
+          if (info.sigmaId) ds.meta.boundSigmaMap[info.anKey] = `saved:${info.sigmaId}`;
+        }
+        // 若当前子项目已有单目标/选中目标匹配，同步其 lodManualSigma 与 lodSelectedSigmaId
+        const curSelAn = ds.id === AppState.activeDatasetId
+          ? (normalizeAnalyteCanonical(AppState.lodAnalyte || '').key)
+          : ((inferAnalyteFromText(ds.name || '') || {}).key || '');
+        const hitInfo = curSelAn ? computedMap.get(curSelAn) : null;
+        if (hitInfo) {
+          dSt.lodManualSigma = hitInfo.sigma;
+          if (hitInfo.sigmaId) dSt.lodSelectedSigmaId = hitInfo.sigmaId;
+          if (ds.id === AppState.activeDatasetId) {
+            if (dom.numLodManualSigma) dom.numLodManualSigma.value = Number(hitInfo.sigma.toPrecision(6));
+            if (dom.selLodSigma && hitInfo.sigmaId) dom.selLodSigma.value = hitInfo.sigmaId;
+          }
+          updatedDatasets++;
+        }
+      }
+
+      // 5) 跨所有大项目一起刷新全局 LOD 对比库（凡同电极 × 同目标物全部按新 σ 原地重算）
+      let updatedLods = 0;
+      for (const rec of (AppState.savedLods || [])) {
+        if (!rec) continue;
+        const rElecKey = getElectrodeCanonicalKey(rec.electrode || extractElectrodeInfo(rec.datasetName || rec.name || '').display);
+        if (rElecKey !== elecKey) continue;
+        const rAn = normalizeAnalyteCanonical(rec.analyte || rec.analyteLabel || '');
+        const rAnKey = rAn.known ? rAn.key : (rec.analyte || '');
+        const info = computedMap.get(rAnKey);
+        if (!info) continue;
+        const S = Math.abs(Number(rec.slope));
+        const factor = Number(rec.factor) || 3;
+        rec.sigmaUsed = info.sigma;
+        rec.sigmaName = info.sigmaName;
+        rec.blankRunLabel = runTag;
+        if (Number.isFinite(S) && S > 1e-24) {
+          const newLod = (factor * info.sigma) / S;
+          const newLoq = (10 * info.sigma) / S;
+          rec.lod = newLod;
+          rec.loq = newLoq;
+          rec.lodNm = convertConcToNm(newLod, rec.concUnit || 'μM', rAnKey);
+        }
+        rec.updatedAt = nowStr;
+        updatedLods++;
+      }
+      if (updatedLods > 0) persistSavedLods(true);
+
+      return { updatedSigmas, updatedLods, updatedDatasets, computedMap, blankDsName: blankDs.name, runTag };
+    }
+
+    function applyBlankTuningBatch(tasks, scope = 'local') {
+      if (!Array.isArray(tasks) || tasks.length === 0) return { appliedRuns: [], missingElectrodes: [], totalUpdatedLods: 0 };
+      saveCurrentDatasetState();
+      const byElec = new Map();
+      for (const t of tasks) {
+        if (!t || !Number.isFinite(Number(t.mul)) || Math.abs(Number(t.mul) - 1) < 1e-3) continue;
+        const eKey = t.electrodeKey || getElectrodeCanonicalKey(t.electrodeDisp || t.electrodeRaw || '');
+        if (!eKey) continue;
+        if (!byElec.has(eKey)) byElec.set(eKey, { electrodeDisp: canonicalizeElectrodeDisplay(t.electrodeDisp || t.electrodeRaw || ''), electrodeKey: eKey, items: [] });
+        byElec.get(eKey).items.push(t);
+      }
+
+      const appliedRuns = [];
+      const missingElectrodes = [];
+      let totalUpdatedLods = 0;
+      const smooth5 = u => { const c = Math.max(0, Math.min(1, u)); return c * c * c * (c * (6 * c - 15) + 10); };
+
+      for (const [eKey, group] of byElec.entries()) {
+        const found = findSourceBlankDatasetForElectrode(group.electrodeDisp);
+        if (!found.activeDs) {
+          missingElectrodes.push(group.electrodeDisp);
+          continue;
+        }
+        // 核心非破坏规则：原空白不动；本次会话已新建则直接累加，否则克隆当前生效空白生成 _第N次 并列展示
+        let targetBlankDs = found.sessionDs;
+        let createdNew = false;
+        if (!targetBlankDs) {
+          const srcDs = found.activeDs;
+          const srcMeta = getBlankRunMeta(srcDs);
+          const maxRunNo = found.runs.reduce((m, r) => Math.max(m, r.runNo), 1);
+          const nextRunNo = maxRunNo + 1;
+          const newName = `${srcMeta.baseName}_第${nextRunNo}次`;
+          const srcState = srcDs.id === AppState.activeDatasetId ? AppState : srcDs.state;
+          const clonedState = cloneDatasetState(srcState);
+          clonedState.fileName = newName;
+          const newId = `ds_${AppState.datasetUidCounter++}`;
+          targetBlankDs = {
+            id: newId,
+            name: newName,
+            meta: {
+              isBlankRun: true,
+              isActiveBlank: true,
+              blankBaseDatasetId: (found.origDs ? found.origDs.id : srcDs.id),
+              blankBaseName: srcMeta.baseName,
+              blankElectrodeKey: eKey,
+              blankRunNo: nextRunNo,
+              blankSessionId: AppState.projectSessionId,
+              createdAt: new Date().toLocaleString()
+            },
+            state: clonedState
+          };
+          // 将同电极其余空白标记为非当前生效
+          for (const r of found.runs) {
+            if (r.ds) {
+              if (!r.ds.meta) r.ds.meta = {};
+              r.ds.meta.isActiveBlank = false;
+            }
+          }
+          // 同级并列插入到该电极最后一个空白数据集右侧
+          let insertIdx = AppState.datasets.length;
+          for (let i = AppState.datasets.length - 1; i >= 0; i--) {
+            if (found.runs.some(r => r.id === AppState.datasets[i].id)) { insertIdx = i + 1; break; }
+          }
+          AppState.datasets.splice(insertIdx, 0, targetBlankDs);
+          createdNew = true;
+        } else {
+          // 复用本次会话已创建的空白实验，同时确保它处于当前生效状态
+          for (const r of found.runs) {
+            if (r.ds) {
+              if (!r.ds.meta) r.ds.meta = {};
+              r.ds.meta.isActiveBlank = (r.ds.id === targetBlankDs.id);
+            }
+          }
+        }
+
+        const isAct = targetBlankDs.id === AppState.activeDatasetId;
+        const seriesArr = isAct ? AppState.series : (targetBlankDs.state ? targetBlankDs.state.series : null);
+        if (!Array.isArray(seriesArr)) continue;
+        const visIdxs = [];
+        seriesArr.forEach((s, i) => { if (s && s.visible && s.curX && s.curY && s.curY.length >= 2) visIdxs.push(i); });
+        if (visIdxs.length < 2) continue;
+
+        if (isAct) pushHistoryBatch(`空白实验调优 (${targetBlankDs.name})`, visIdxs);
+        const minLen = Math.min(...visIdxs.map(i => seriesArr[i].curY.length));
+        const refX = seriesArr[visIdxs[0]].curX;
+
+        const touchedAnKeys = [];
+        const itemsToRun = (scope === 'full') ? [group.items[0]] : group.items;
+        for (const it of itemsToRun) {
+          const mul = Number(it.mul) || 1.0;
+          const targetEp = Number.isFinite(Number(it.targetEp)) ? Number(it.targetEp) : getDefaultEpForAnalyte(it.analyteKey || it.analyteLabel);
+          if (it.analyteKey) touchedAnKeys.push(it.analyteKey);
+          for (let r = 0; r < minLen; r++) {
+            let w = 1;
+            if (scope === 'local' && Number.isFinite(targetEp)) {
+              const dist = Math.abs(refX[r] - targetEp);
+              if (dist >= 0.12) continue;
+              w = dist <= 0.05 ? 1 : smooth5(1 - (dist - 0.05) / 0.07);
+            }
+            let sum = 0, cntV = 0;
+            for (const i of visIdxs) { const y = seriesArr[i].curY[r]; if (Number.isFinite(y)) { sum += y; cntV++; } }
+            if (cntV < 2) continue;
+            const mean = sum / cntV;
+            const effScale = 1 + w * (mul - 1);
+            for (const i of visIdxs) {
+              const y = seriesArr[i].curY[r];
+              if (Number.isFinite(y)) seriesArr[i].curY[r] = mean + effScale * (y - mean);
+            }
+          }
+        }
+
+        const syncRes = recomputeBlankDatasetSigmasAndSyncAll(targetBlankDs, scope === 'full' ? 'ALL' : (touchedAnKeys.length > 0 ? touchedAnKeys : 'ALL'));
+        totalUpdatedLods += syncRes.updatedLods;
+        appliedRuns.push({
+          electrodeDisplay: group.electrodeDisp,
+          blankDsName: targetBlankDs.name,
+          blankDsId: targetBlankDs.id,
+          runNo: getBlankRunMeta(targetBlankDs).runNo,
+          createdNew,
+          updatedSigmas: syncRes.updatedSigmas,
+          updatedLods: syncRes.updatedLods,
+          computedMap: syncRes.computedMap
+        });
+      }
+
+      if (appliedRuns.length > 0) {
+        recomputeLodFit();
+        renderDatasetTabs();
+        renderSavedSigmaList();
+        renderSavedLodLibrary();
+        refreshAll();
+      }
+      return { appliedRuns, missingElectrodes, totalUpdatedLods };
+    }
+
+    function setActiveBlankRun(blankDsId) {
+      saveCurrentDatasetState();
+      const targetDs = AppState.datasets.find(d => d.id === blankDsId);
+      if (!targetDs) return null;
+      const meta = getBlankRunMeta(targetDs);
+      const found = findSourceBlankDatasetForElectrode(meta.electrodeDisplay);
+      for (const r of found.runs) {
+        if (r.ds) {
+          if (!r.ds.meta) r.ds.meta = {};
+          r.ds.meta.isActiveBlank = (r.ds.id === blankDsId);
+        }
+      }
+      const syncRes = recomputeBlankDatasetSigmasAndSyncAll(targetDs, 'ALL');
+      recomputeLodFit();
+      renderDatasetTabs();
+      renderSavedSigmaList();
+      renderSavedLodLibrary();
+      refreshAll();
+      setStatus(`已将「${targetDs.name}」设为 ${meta.electrodeDisplay} 当前生效空白源，联动刷新 ${syncRes.updatedLods} 条跨项目 LOD 记录。`);
+      return syncRes;
+    }
+
+    function deleteBlankRunDataset(blankDsId, skipConfirm = false) {
+      saveCurrentDatasetState();
+      const idx = AppState.datasets.findIndex(d => d.id === blankDsId);
+      if (idx < 0) return false;
+      const ds = AppState.datasets[idx];
+      const meta = getBlankRunMeta(ds);
+      const found = findSourceBlankDatasetForElectrode(meta.electrodeDisplay);
+      const remaining = found.runs.filter(r => r.id !== blankDsId);
+      const wasActive = Boolean(found.activeDs && found.activeDs.id === blankDsId);
+      const fallbackRun = remaining.length > 0 ? remaining[remaining.length - 1] : null;
+
+      if (!skipConfirm) {
+        const msg = meta.isOriginal
+          ? `「${ds.name}」是原始空白实验（第1次），确定要删除吗？${remaining.length > 0 ? '（建议保留原始空白以便对照回退）' : ''}`
+          : (wasActive && fallbackRun
+            ? `确定删除空白实验「${ds.name}」吗？\n删除后将自动回退至「${fallbackRun.name}」重算 σ，并联动刷新全局 LOD 库中 ${meta.electrodeDisplay} 的所有跨项目记录。`
+            : `确定删除空白实验「${ds.name}」吗？（非当前生效批次，不影响当前 LOD 数值）`);
+        if (!confirm(msg)) return false;
+      }
+
+      if (AppState.datasets.length <= 1) { alert('至少需保留 1 个数据集。'); return false; }
+      AppState.datasets.splice(idx, 1);
+      if (AppState.activeDatasetId === blankDsId) {
+        const next = AppState.datasets[Math.max(0, idx - 1)];
+        applyDatasetState(next);
+      }
+
+      let syncRes = null;
+      if (wasActive && fallbackRun && fallbackRun.ds) {
+        for (const r of remaining) {
+          if (r.ds) {
+            if (!r.ds.meta) r.ds.meta = {};
+            r.ds.meta.isActiveBlank = (r.ds.id === fallbackRun.id);
+          }
+        }
+        syncRes = recomputeBlankDatasetSigmasAndSyncAll(fallbackRun.ds, 'ALL');
+      }
+
+      recomputeLodFit();
+      renderDatasetTabs();
+      renderSavedSigmaList();
+      renderSavedLodLibrary();
+      refreshAll();
+      setStatus(syncRes
+        ? `已删除空白实验「${ds.name}」，并自动回退至「${fallbackRun.name}」（联动刷新 ${syncRes.updatedLods} 条跨项目 LOD 记录）。`
+        : `已删除空白实验「${ds.name}」。`);
+      return true;
+    }
+
     function buildSigmaCandidatePool() {
       const pool = [];
       const seenKey = new Set();
@@ -4823,10 +5377,15 @@
         });
         if (elec.exactKey && an.clean) seenKey.add(`${elec.exactKey}::${an.clean}`);
       }
-      // 2) 当前工程内空白子项目实时提取（若用户尚未点击「全部入库」，同样可直接自动识别引用）
+      // 2) 当前工程内空白子项目实时提取（同一电极有多个空白实验批次时，仅采纳当前生效批次）
       const eps = (AppState.sigmaTargetEps || []).filter(t => t && t.enabled && Number.isFinite(Number(t.ep)));
-      for (const ds of (AppState.datasets || [])) {
-        if (!ds || !/空白|blank|sigma|σ/i.test(ds.name || '')) continue;
+      const blankGroups = listBlankRunsByElectrode();
+      const activeBlankDsList = [];
+      for (const g of blankGroups.values()) {
+        if (g.activeRun && g.activeRun.ds) activeBlankDsList.push(g.activeRun.ds);
+      }
+      for (const ds of activeBlankDsList) {
+        if (!ds) continue;
         const st = ds.id === AppState.activeDatasetId ? AppState : ds.state;
         if (!st) continue;
         const elec = extractElectrodeInfo(ds.name || '');
@@ -9865,7 +10424,7 @@
 
       panelCalcLod: document.getElementById('panelCalcLod'), btnTopAutoLod: document.getElementById('btnTopAutoLod'), btnTopLodLib: document.getElementById('btnTopLodLib'), btnAutoCalcProjectLod: document.getElementById('btnAutoCalcProjectLod'), btnOpenLodLibModal: document.getElementById('btnOpenLodLibModal'), btnImportLodFromErrBar: document.getElementById('btnImportLodFromErrBar'), btnImportFromStats: document.getElementById('btnImportFromStats'), btnPasteLodData: document.getElementById('btnPasteLodData'),
       autoLodModal: document.getElementById('autoLodModal'), btnCloseAutoLodModal: document.getElementById('btnCloseAutoLodModal'), autoLodKpiStrip: document.getElementById('autoLodKpiStrip'), chkAutoLodSelectAll: document.getElementById('chkAutoLodSelectAll'), chkAutoLodIncludeRef: document.getElementById('chkAutoLodIncludeRef'), selAutoLodFactor: document.getElementById('selAutoLodFactor'), btnRescanAutoLod: document.getElementById('btnRescanAutoLod'), btnAutoLodOpenLib: document.getElementById('btnAutoLodOpenLib'), autoLodTableWrap: document.getElementById('autoLodTableWrap'), autoLodSkippedBox: document.getElementById('autoLodSkippedBox'), autoLodSkippedList: document.getElementById('autoLodSkippedList'), btnAutoLodWriteBack: document.getElementById('btnAutoLodWriteBack'), btnAutoLodExportXlsx: document.getElementById('btnAutoLodExportXlsx'), btnAutoLodSaveToLib: document.getElementById('btnAutoLodSaveToLib'),
-      lodLibModal: document.getElementById('lodLibModal'), btnCloseLodLibModal: document.getElementById('btnCloseLodLibModal'), btnLodLibViewList: document.getElementById('btnLodLibViewList'), btnLodLibViewMatrix: document.getElementById('btnLodLibViewMatrix'), selLodLibAnalyte: document.getElementById('selLodLibAnalyte'), selLodLibProject: document.getElementById('selLodLibProject'), inpLodLibSearch: document.getElementById('inpLodLibSearch'), btnLodLibResetFilter: document.getElementById('btnLodLibResetFilter'), selLodLibSort: document.getElementById('selLodLibSort'), lodLibStatsBadge: document.getElementById('lodLibStatsBadge'), lodLibTableWrap: document.getElementById('lodLibTableWrap'), btnLodLibDeleteSelected: document.getElementById('btnLodLibDeleteSelected'), btnLodLibExportJson: document.getElementById('btnLodLibExportJson'), btnLodLibImportJson: document.getElementById('btnLodLibImportJson'), lodLibJsonInput: document.getElementById('lodLibJsonInput'), btnLodLibCopyTable: document.getElementById('btnLodLibCopyTable'), btnLodLibExportXlsx: document.getElementById('btnLodLibExportXlsx'),
+      lodLibModal: document.getElementById('lodLibModal'), btnCloseLodLibModal: document.getElementById('btnCloseLodLibModal'), btnLodLibViewList: document.getElementById('btnLodLibViewList'), btnLodLibViewMatrix: document.getElementById('btnLodLibViewMatrix'), selLodLibAnalyte: document.getElementById('selLodLibAnalyte'), selLodLibProject: document.getElementById('selLodLibProject'), inpLodLibSearch: document.getElementById('inpLodLibSearch'), btnLodLibResetFilter: document.getElementById('btnLodLibResetFilter'), selLodLibSort: document.getElementById('selLodLibSort'), lodLibStatsBadge: document.getElementById('lodLibStatsBadge'), selLodLibPreviewScope: document.getElementById('selLodLibPreviewScope'), lblLodLibPreviewTarget: document.getElementById('lblLodLibPreviewTarget'), rngLodLibPreviewMul: document.getElementById('rngLodLibPreviewMul'), numLodLibPreviewMul: document.getElementById('numLodLibPreviewMul'), btnLodLibResetMul: document.getElementById('btnLodLibResetMul'), selLodLibTargetGrade: document.getElementById('selLodLibTargetGrade'), btnLodLibAutoMul: document.getElementById('btnLodLibAutoMul'), lodLibReachSummary: document.getElementById('lodLibReachSummary'), selLodLibBlankScope: document.getElementById('selLodLibBlankScope'), btnLodLibApplyBlank: document.getElementById('btnLodLibApplyBlank'), btnLodLibBlankRuns: document.getElementById('btnLodLibBlankRuns'), lodLibPendingPlanBanner: document.getElementById('lodLibPendingPlanBanner'), lodLibBlankRunsDrawer: document.getElementById('lodLibBlankRunsDrawer'), lodLibFeedbackBar: document.getElementById('lodLibFeedbackBar'), lodLibTableWrap: document.getElementById('lodLibTableWrap'), btnLodLibDeleteSelected: document.getElementById('btnLodLibDeleteSelected'), btnLodLibExportJson: document.getElementById('btnLodLibExportJson'), btnLodLibImportJson: document.getElementById('btnLodLibImportJson'), lodLibJsonInput: document.getElementById('lodLibJsonInput'), btnLodLibCopyTable: document.getElementById('btnLodLibCopyTable'), btnLodLibExportXlsx: document.getElementById('btnLodLibExportXlsx'),
       selLodSigma: document.getElementById('selLodSigma'), numLodManualSigma: document.getElementById('numLodManualSigma'), selLodFactor: document.getElementById('selLodFactor'), txtConcUnit: document.getElementById('txtConcUnit'),
       lodLiveCard: document.getElementById('lodLiveCard'), btnSaveLod: document.getElementById('btnSaveLod'), btnCopyLodOriginCols: document.getElementById('btnCopyLodOriginCols'), btnCopyLodSummary: document.getElementById('btnCopyLodSummary'), lodSavedCountBadge: document.getElementById('lodSavedCountBadge'), savedLodList: document.getElementById('savedLodList'),
       panelCalcErrBar: document.getElementById('panelCalcErrBar'), btnErrImportByGroup: document.getElementById('btnErrImportByGroup'), btnErrAppendAsRow: document.getElementById('btnErrAppendAsRow'), btnPasteErrBarData: document.getElementById('btnPasteErrBarData'), selErrScale: document.getElementById('selErrScale'), txtErrYUnit: document.getElementById('txtErrYUnit'), errBarLiveCard: document.getElementById('errBarLiveCard'), btnSendErrBarToLod: document.getElementById('btnSendErrBarToLod'), btnCopyOriginErrCols: document.getElementById('btnCopyOriginErrCols'), btnClearErrBarRows: document.getElementById('btnClearErrBarRows'),
@@ -13638,83 +14197,61 @@
           const mul = Number(AppState.sigmaPreviewMul) || 1.0;
           if (Math.abs(mul - 1.0) < 1e-3) { alert('请先拖动上方「临时 σ 预演倍率」滑块到期望倍率（非 1.00×）后再应用。'); return; }
           const scope = dom.selReverseSigmaScope ? dom.selReverseSigmaScope.value : 'local';
-          // 1) 定位关联空白数据集：优先已绑定实时源 → 当前所选已存σ来源 → 工程内含空白关键词数据集
+          // 1) 定位关联空白电极：优先当前选中已存σ → 已绑定实时空白源 → 当前活动子项目电极 → 工程内首个空白数据集
           const selSig = AppState.savedSigmas.find(x => x.id === AppState.lodSelectedSigmaId);
-          let targetDsId = AppState.liveSigmaDatasetId || (selSig && selSig.datasetId) || '';
-          if (!targetDsId) {
-            const guess = AppState.datasets.find(d => /空白|blank|sigma|σ/i.test(d.name || ''));
-            if (guess) targetDsId = guess.id;
+          const curDs = AppState.datasets.find(d => d.id === AppState.activeDatasetId);
+          let elecRaw = '';
+          if (selSig && selSig.name) elecRaw = extractElectrodeInfo(selSig.name).display;
+          if (!elecRaw && AppState.liveSigmaDatasetId) {
+            const liveDs = AppState.datasets.find(d => d.id === AppState.liveSigmaDatasetId);
+            if (liveDs) elecRaw = getBlankRunMeta(liveDs).electrodeDisplay;
           }
-          if (!targetDsId) { alert('未找到关联的空白数据集：请先在空白数据集勾选「绑定为 LOD 实时 σ 源」或使用「全部入库」保存 σ。'); return; }
-
-          const isCurrent = targetDsId === AppState.activeDatasetId;
-          const dsObj = AppState.datasets.find(d => d.id === targetDsId);
-          const seriesArr = isCurrent ? AppState.series : (dsObj && dsObj.state ? dsObj.state.series : null);
-          if (!seriesArr) { alert('关联空白数据集数据不可用。'); return; }
-          const visIdxs = [];
-          seriesArr.forEach((s, i) => { if (s && s.visible && s.curX && s.curY && s.curY.length >= 2) visIdxs.push(i); });
-          if (visIdxs.length < 2) { alert('关联空白数据集可见曲线不足 2 条，无法缩放离散度。'); return; }
-
-          // 2) 确定目标电位 Ep（用于局部隔离保护，不影响同一套空白上其他目标物）
-          let targetEp = selSig && Number.isFinite(Number(selSig.targetX)) ? Number(selSig.targetX) : NaN;
-          if (!Number.isFinite(targetEp)) {
-            const epHit = (AppState.sigmaTargetEps || []).find(t => t.analyte === AppState.lodAnalyte || t.label === AppState.lodAnalyte);
-            if (epHit && Number.isFinite(Number(epHit.ep))) targetEp = Number(epHit.ep);
+          if (!elecRaw && curDs) {
+            elecRaw = (curDs.meta && curDs.meta.boundElectrode) || extractElectrodeInfo(curDs.name || '').display;
           }
-
-          if (isCurrent) pushHistoryBatch(`按预演倍率 ${mul.toFixed(2)}× 调优空白曲线`, visIdxs);
-          const smooth5 = u => { const c = Math.max(0, Math.min(1, u)); return c * c * c * (c * (6 * c - 15) + 10); };
-          const minLen = Math.min(...visIdxs.map(i => seriesArr[i].curY.length));
-          const refX = seriesArr[visIdxs[0]].curX;
-          for (let r = 0; r < minLen; r++) {
-            let w = 1;
-            if (scope === 'local' && Number.isFinite(targetEp)) {
-              const dist = Math.abs(refX[r] - targetEp);
-              if (dist >= 0.12) continue;
-              w = dist <= 0.05 ? 1 : smooth5(1 - (dist - 0.05) / 0.07);
-            }
-            let sum = 0, cntV = 0;
-            for (const i of visIdxs) { const y = seriesArr[i].curY[r]; if (Number.isFinite(y)) { sum += y; cntV++; } }
-            if (cntV < 2) continue;
-            const mean = sum / cntV;
-            const effScale = 1 + w * (mul - 1);
-            for (const i of visIdxs) {
-              const y = seriesArr[i].curY[r];
-              if (Number.isFinite(y)) seriesArr[i].curY[r] = mean + effScale * (y - mean);
+          let found = elecRaw ? findSourceBlankDatasetForElectrode(elecRaw) : { activeDs: null };
+          if (!found.activeDs) {
+            const firstBlank = AppState.datasets.find(d => isBlankDataset(d));
+            if (firstBlank) {
+              elecRaw = getBlankRunMeta(firstBlank).electrodeDisplay;
+              found = findSourceBlankDatasetForElectrode(elecRaw);
             }
           }
+          if (!found.activeDs) {
+            alert('当前工程未找到关联的空白数据集：请先打开包含对应空白子项目的 .wkdp 工程后再执行调优。');
+            return;
+          }
 
-          // 3) 重算新 σ 并回写已存 σ 库与当前 LOD
-          let newSigma = NaN;
-          if (Number.isFinite(targetEp)) {
-            const vals = visIdxs.map(i => interpolateYAtX(seriesArr[i].curX, seriesArr[i].curY, targetEp)).filter(Number.isFinite);
-            const st = computeSampleStats(vals);
-            if (st && Number.isFinite(st.sigma)) newSigma = st.sigma;
-          }
-          if (!Number.isFinite(newSigma)) {
-            const curBase = Number.isFinite(AppState.lodManualSigma) ? AppState.lodManualSigma : (selSig ? selSig.sigma : NaN);
-            if (Number.isFinite(curBase)) newSigma = curBase * mul;
-          }
-          if (Number.isFinite(newSigma) && newSigma > 0) {
-            AppState.lodManualSigma = newSigma;
-            if (dom.numLodManualSigma) dom.numLodManualSigma.value = Number(newSigma.toPrecision(6));
-            if (selSig) { selSig.sigma = newSigma; persistSavedSigmas(); }
-          }
-          // 同步更新空白数据集上的 sigmaPoints（若存在）
-          const sigPts = isCurrent ? AppState.sigmaPoints : (dsObj && dsObj.state ? dsObj.state.sigmaPoints : null);
-          if (Array.isArray(sigPts)) {
-            for (const p of sigPts) {
-              const ser = seriesArr[p.seriesIdx];
-              if (ser && p.rowIdx >= 0 && p.rowIdx < ser.curY.length) { p.yVal = ser.curY[p.rowIdx]; p.yStr = formatScientificNice(p.yVal); }
-            }
+          const anCanon = normalizeAnalyteCanonical(AppState.lodAnalyte || 'Pb2+');
+          let targetEp = (selSig && Number.isFinite(Number(selSig.targetX))) ? Number(selSig.targetX) : getDefaultEpForAnalyte(anCanon.key);
+          const nextDesc = found.sessionDs
+            ? `复用本次会话已建的空白实验「${found.sessionDs.name}」`
+            : `保留原空白不变，克隆并列新建「${getBlankRunMeta(found.activeDs).baseName}_第${found.runs.reduce((m, r) => Math.max(m, r.runNo), 1) + 1}次」`;
+          if (!confirm(`确定按 ${mul.toFixed(2)}× 同步调优 ${canonicalizeElectrodeDisplay(elecRaw)} (${anCanon.label}) 的空白曲线吗？\n• 空白实验处理：${nextDesc}\n• 联动刷新：σ 库 + 当前工程相关子项目 + 全局 LOD 库跨大项目同电极记录`)) return;
+
+          const res = applyBlankTuningBatch([{
+            electrodeRaw: elecRaw,
+            electrodeDisp: canonicalizeElectrodeDisplay(elecRaw),
+            electrodeKey: getElectrodeCanonicalKey(elecRaw),
+            analyteKey: anCanon.key,
+            analyteLabel: anCanon.label,
+            targetEp,
+            mul
+          }], scope);
+
+          if (!res.appliedRuns || res.appliedRuns.length === 0) {
+            alert('空白数据集可见曲线不足 2 条，无法缩放离散度。');
+            return;
           }
           AppState.sigmaPreviewMul = 1.0;
           if (dom.rngSigmaPreview) dom.rngSigmaPreview.value = '1.0';
           if (dom.lblSigmaPreview) dom.lblSigmaPreview.textContent = '1.00×';
           recomputeLodFit();
           refreshAll();
-          const scopeTxt = (scope === 'local' && Number.isFinite(targetEp)) ? `局部电位 ${targetEp >= 0 ? '+' : ''}${targetEp}V ±0.08V（其他目标物 σ 不受影响）` : '整条空白曲线';
-          setStatus(`已按 ${mul.toFixed(2)}× 平滑调优「${dsObj ? dsObj.name : '空白数据集'}」的${scopeTxt}，新 σ = ${formatScientificNice(newSigma)}，LOD 与文献分级已同步刷新。`);
+          const runInfo = res.appliedRuns[0];
+          const newSigObj = runInfo.computedMap ? runInfo.computedMap.get(anCanon.key) : null;
+          const scopeTxt = (scope === 'local' && Number.isFinite(targetEp)) ? `局部电位 ${targetEp >= 0 ? '+' : ''}${targetEp}V ±0.08V` : '整条空白曲线';
+          setStatus(`已保留原空白不变，在「${runInfo.blankDsName}」完成 ${mul.toFixed(2)}× 调优（${scopeTxt}${newSigObj ? `，新 σ = ${formatScientificNice(newSigObj.sigma)}` : ''}），并联动刷新 ${runInfo.updatedLods} 条跨项目 LOD 记录。`);
         });
       }
 
@@ -13946,7 +14483,17 @@
          SECTION 8.5: 全项目一键自动计算 LOD & 全局跨项目 LOD 对比库 (v6.14.0)
          ========================================================================= */
       const AutoLodState = { items: [], skipped: [], pool: [], factor: 3 };
-      const LodLibUIState = { view: 'list', selectedIds: new Set() };
+      const LodLibUIState = {
+        view: 'matrix',
+        selectedIds: new Set(),
+        previewScope: 'cell',     // 'cell' | 'analyte' | 'all'
+        selectedCellKey: '',      // `${elecKey}::${anKey}`
+        selectedCellLabel: '',
+        cellMuls: {},             // { [`${elecKey}::${anKey}`]: number }
+        globalMul: 1.0,
+        targetGrade: 'WHO',       // 'WHO' | 'A' | 'S'
+        showBlankDrawer: false
+      };
 
       function showAutoLodFeedback(msg, isError = false) {
         const el = document.getElementById('autoLodFooterHint');
@@ -14601,12 +15148,424 @@
         }
       }
 
+      function showLodLibFeedback(msg, isWarn = false) {
+        if (!dom.lodLibFeedbackBar) return;
+        dom.lodLibFeedbackBar.textContent = msg;
+        dom.lodLibFeedbackBar.style.display = msg ? '' : 'none';
+        dom.lodLibFeedbackBar.style.background = isWarn ? '#fef3c7' : '#ecfdf5';
+        dom.lodLibFeedbackBar.style.borderColor = isWarn ? '#fcd34d' : '#86efac';
+        dom.lodLibFeedbackBar.style.color = isWarn ? '#92400e' : '#166534';
+        if (msg) setStatus(msg);
+      }
+
+      function getLodCellKey(r) {
+        const eKey = r.electrodeKey || getElectrodeCanonicalKey(r.electrode || '');
+        const anC = normalizeAnalyteCanonical(r.analyte || r.analyteLabel || '');
+        const anKey = anC.known ? anC.key : (r.analyte || r.analyteLabel || '');
+        return `${eKey}::${anKey}`;
+      }
+
+      function getEffectiveMulForRecord(r) {
+        if (LodLibUIState.previewScope === 'all') return Number(LodLibUIState.globalMul) || 1.0;
+        const ck = getLodCellKey(r);
+        const v = Number(LodLibUIState.cellMuls[ck]);
+        return (Number.isFinite(v) && v > 0) ? v : 1.0;
+      }
+
+      function enrichLodLibRecordWithPreview(r) {
+        const mul = getEffectiveMulForRecord(r);
+        const isPreviewing = Math.abs(mul - 1.0) > 1e-3;
+        const anC = normalizeAnalyteCanonical(r.analyte || r.analyteLabel || '');
+        const anKey = anC.known ? anC.key : (r.analyte || 'Pb2+');
+        const origSigma = (r.sigmaUsed !== null && r.sigmaUsed !== undefined && Number.isFinite(Number(r.sigmaUsed))) ? Number(r.sigmaUsed) : NaN;
+        const effSigma = Number.isFinite(origSigma) ? origSigma * mul : NaN;
+        const effLodVal = Number.isFinite(r.lodVal) ? r.lodVal * mul : NaN;
+        const effLodNm = Number.isFinite(r.lodNm) ? r.lodNm * mul : NaN;
+        const origLoq = (r.loq !== null && r.loq !== undefined && Number.isFinite(Number(r.loq))) ? Number(r.loq) : NaN;
+        const effLoq = Number.isFinite(origLoq) ? origLoq * mul : NaN;
+        const bench = evaluateLodBenchmark(effLodVal, r.concUnit || 'μM', anKey);
+        const origBench = evaluateLodBenchmark(r.lodVal, r.concUnit || 'μM', anKey);
+        const blankInfo = findSourceBlankDatasetForElectrode(r.electrode);
+        const activeBlankMeta = blankInfo.activeDs ? getBlankRunMeta(blankInfo.activeDs) : null;
+        return {
+          ...r,
+          cellKey: getLodCellKey(r),
+          anKey,
+          mul,
+          isPreviewing,
+          origSigma,
+          effSigma,
+          effLodVal,
+          effLodNm,
+          effLoq,
+          bench,
+          origBench,
+          hasBlankInProject: Boolean(blankInfo.activeDs),
+          activeBlankMeta
+        };
+      }
+
+      function syncLodLibPreviewControls(enrichedRecs) {
+        const list = Array.isArray(enrichedRecs) ? enrichedRecs : [];
+        // 若未锁定单元格或已不在筛选中，默认自动选中第一条有效记录
+        if (list.length > 0 && (!LodLibUIState.selectedCellKey || !list.some(x => x.cellKey === LodLibUIState.selectedCellKey))) {
+          const first = list.find(x => Number.isFinite(x.lodVal)) || list[0];
+          LodLibUIState.selectedCellKey = first.cellKey;
+          LodLibUIState.selectedCellLabel = `${first.electrode} · ${first.analyteLabel}`;
+        }
+        if (dom.selLodLibPreviewScope) dom.selLodLibPreviewScope.value = LodLibUIState.previewScope;
+        if (dom.selLodLibTargetGrade) dom.selLodLibTargetGrade.value = LodLibUIState.targetGrade;
+
+        let curMul = 1.0;
+        if (LodLibUIState.previewScope === 'all') {
+          curMul = LodLibUIState.globalMul;
+          if (dom.lblLodLibPreviewTarget) dom.lblLodLibPreviewTarget.textContent = `全库统一 (${list.length} 条)`;
+        } else if (LodLibUIState.previewScope === 'analyte') {
+          const selRec = list.find(x => x.cellKey === LodLibUIState.selectedCellKey) || list[0];
+          const anLabel = selRec ? selRec.analyteLabel : '--';
+          curMul = selRec ? getEffectiveMulForRecord(selRec) : 1.0;
+          if (dom.lblLodLibPreviewTarget) dom.lblLodLibPreviewTarget.textContent = `全部 ${anLabel}`;
+        } else {
+          const selRec = list.find(x => x.cellKey === LodLibUIState.selectedCellKey);
+          curMul = selRec ? getEffectiveMulForRecord(selRec) : 1.0;
+          if (dom.lblLodLibPreviewTarget) {
+            const bTag = selRec ? (selRec.hasBlankInProject ? ' · 空白就绪' : ' · 需打开空白工程') : '';
+            dom.lblLodLibPreviewTarget.textContent = selRec ? `${selRec.electrode} · ${selRec.analyteLabel}${bTag}` : '点击下方格选中';
+          }
+        }
+        const clampedSlider = Math.max(0.05, Math.min(3.00, curMul));
+        if (dom.rngLodLibPreviewMul) dom.rngLodLibPreviewMul.value = clampedSlider.toFixed(2);
+        if (dom.numLodLibPreviewMul) dom.numLodLibPreviewMul.value = Number(curMul.toFixed(3));
+
+        // 统计全库达标汇总
+        let validCnt = 0, whoPass = 0, gS = 0, gA = 0, gB = 0, gC = 0;
+        const previewKeys = new Set();
+        for (const r of list) {
+          if (r.isPreviewing) previewKeys.add(r.cellKey);
+          if (r.bench && r.bench.valid) {
+            validCnt++;
+            if (r.bench.whoRatio >= 1) whoPass++;
+            if (r.bench.grade === 'S') gS++;
+            else if (r.bench.grade === 'A') gA++;
+            else if (r.bench.grade === 'B') gB++;
+            else if (r.bench.grade === 'C') gC++;
+          }
+        }
+        if (dom.lodLibReachSummary) {
+          const preTxt = previewKeys.size > 0
+            ? ` · <strong style="color:#d97706;">预演中 ${previewKeys.size} 项</strong>`
+            : '';
+          dom.lodLibReachSummary.innerHTML = validCnt > 0
+            ? `WHO 达标 <strong style="color:${whoPass === validCnt ? '#15803d' : '#b45309'};">${whoPass}/${validCnt}</strong> · <span class="lod-mini-grade g-S">S:${gS}</span><span class="lod-mini-grade g-A">A:${gA}</span><span class="lod-mini-grade g-B">B:${gB}</span><span class="lod-mini-grade g-C">C:${gC}</span>${preTxt}`
+            : '暂无可评估 LOD 记录';
+        }
+
+        // 更新空白实验管理按钮计数与抽屉
+        const blankGroups = listBlankRunsByElectrode();
+        let totalRuns = 0, extraRuns = 0;
+        for (const g of blankGroups.values()) {
+          totalRuns += g.runs.length;
+          extraRuns += g.runs.filter(r => !r.isOriginal).length;
+        }
+        if (dom.btnLodLibBlankRuns) {
+          dom.btnLodLibBlankRuns.textContent = extraRuns > 0
+            ? `空白实验管理 (${totalRuns}·含${extraRuns}次调优)`
+            : `空白实验管理 (${totalRuns})`;
+        }
+        renderLodLibBlankRunsDrawer(blankGroups);
+        renderLodLibPendingPlanBanner();
+      }
+
+      function renderLodLibPendingPlanBanner() {
+        if (!dom.lodLibPendingPlanBanner) return;
+        const plan = loadPendingBlankPlan();
+        if (!plan || !Array.isArray(plan.items) || plan.items.length === 0) {
+          dom.lodLibPendingPlanBanner.style.display = 'none';
+          return;
+        }
+        const readyCnt = plan.items.filter(it => Boolean(findSourceBlankDatasetForElectrode(it.electrodeDisp || it.electrodeRaw).activeDs)).length;
+        dom.lodLibPendingPlanBanner.style.display = 'flex';
+        dom.lodLibPendingPlanBanner.innerHTML = `
+          <span>检测到已暂存的跨工程空白调优预演方案（共 <strong>${plan.items.length}</strong> 项，当前工程已匹配空白曲线 <strong>${readyCnt}</strong> 项 · 暂存于 ${escapeHtml(plan.savedAt || '')}）</span>
+          <span style="display:flex;gap:6px;">
+            <button class="btn btn-xs btn-calc" id="btnLoadPendingBlankPlan">载入预演倍率${readyCnt > 0 ? '并预览' : ''}</button>
+            <button class="btn btn-xs" id="btnClearPendingBlankPlan">清除暂存</button>
+          </span>
+        `;
+        const btnLoad = document.getElementById('btnLoadPendingBlankPlan');
+        const btnClr = document.getElementById('btnClearPendingBlankPlan');
+        if (btnLoad) {
+          btnLoad.addEventListener('click', () => {
+            LodLibUIState.previewScope = 'cell';
+            LodLibUIState.cellMuls = {};
+            for (const it of plan.items) {
+              const ck = `${it.electrodeKey || getElectrodeCanonicalKey(it.electrodeDisp)}::${it.analyteKey}`;
+              LodLibUIState.cellMuls[ck] = Number(it.mul) || 1.0;
+            }
+            if (plan.items[0]) {
+              const f0 = plan.items[0];
+              LodLibUIState.selectedCellKey = `${f0.electrodeKey || getElectrodeCanonicalKey(f0.electrodeDisp)}::${f0.analyteKey}`;
+              LodLibUIState.selectedCellLabel = `${f0.electrodeDisp} · ${f0.analyteLabel}`;
+            }
+            if (dom.selLodLibBlankScope && plan.scope) dom.selLodLibBlankScope.value = plan.scope;
+            renderLodLibModal();
+            showLodLibFeedback(`已载入 ${plan.items.length} 项暂存预演倍率（当前工程已匹配 ${readyCnt} 项空白曲线，确认后点「按预演倍率同步调优空白曲线」即可落地）。`, readyCnt === 0);
+          });
+        }
+        if (btnClr) {
+          btnClr.addEventListener('click', () => {
+            savePendingBlankPlan(null);
+            renderLodLibPendingPlanBanner();
+            showLodLibFeedback('已清除暂存的跨工程空白调优方案。');
+          });
+        }
+      }
+
+      function renderLodLibBlankRunsDrawer(blankGroupsInput) {
+        if (!dom.lodLibBlankRunsDrawer) return;
+        dom.lodLibBlankRunsDrawer.style.display = LodLibUIState.showBlankDrawer ? '' : 'none';
+        if (!LodLibUIState.showBlankDrawer) return;
+        const groups = blankGroupsInput || listBlankRunsByElectrode();
+        if (groups.size === 0) {
+          dom.lodLibBlankRunsDrawer.innerHTML = '<div style="color:#64748b;text-align:center;padding:8px;">当前打开的 .wkdp 工程中暂无空白实验数据集。打开含空白曲线的工程（如 <code>2026.12.16_混合离子与空白.wkdp</code>）后即可管理并同步调优。</div>';
+          return;
+        }
+        const blocks = [];
+        for (const g of groups.values()) {
+          const runRows = g.runs.map(r => {
+            const st = r.ds.id === AppState.activeDatasetId ? AppState : r.ds.state;
+            const sigSummary = (st && Array.isArray(st.sigmaMultiResults) && st.sigmaMultiResults.length > 0)
+              ? st.sigmaMultiResults.slice(0, 4).map(x => `${escapeHtml(x.label || x.analyte)}:${formatScientificNice(x.sigma)}`).join(' · ')
+              : '点击设为生效自动提取各离子 σ';
+            const tagHtml = r.isOriginal
+              ? '<span class="match-badge match-bound">原始空白(第1次)</span>'
+              : `<span class="match-badge match-fuzzy">第${r.runNo}次空白</span>`;
+            const actHtml = r.isActive
+              ? '<span class="match-badge match-exact">当前生效</span>'
+              : `<button class="btn btn-xs" data-blank-activate="${escapeHtml(r.id)}">设为生效</button>`;
+            const delHtml = r.isOriginal
+              ? '<span style="color:#94a3b8;font-size:10.5px;">原始保留</span>'
+              : `<button class="btn btn-xs btn-danger" data-blank-del="${escapeHtml(r.id)}" title="删除此次空白实验（若当前生效将自动回退并刷新跨项目 LOD 库）">删除</button>`;
+            return `
+              <div class="lod-blank-run-item">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  ${tagHtml}
+                  <strong>${escapeHtml(r.name)}</strong>
+                  ${r.createdAt ? `<span style="color:#94a3b8;font-size:10.5px;">(${escapeHtml(r.createdAt)})</span>` : ''}
+                  <span style="color:#64748b;font-size:10.5px;font-family:Consolas,monospace;">${sigSummary}</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:5px;">
+                  ${actHtml}
+                  ${delHtml}
+                </div>
+              </div>
+            `;
+          }).join('');
+          blocks.push(`
+            <div style="margin-bottom:6px;border:1px solid #e2e8f0;border-radius:5px;background:#fff;padding:4px 8px;">
+              <div style="font-weight:700;color:#334155;font-size:11.5px;padding-bottom:3px;border-bottom:1px solid #f1f5f9;">电极：${escapeHtml(g.electrodeDisplay)}（共 ${g.runs.length} 次空白实验）</div>
+              ${runRows}
+            </div>
+          `);
+        }
+        dom.lodLibBlankRunsDrawer.innerHTML = blocks.join('');
+        dom.lodLibBlankRunsDrawer.querySelectorAll('[data-blank-activate]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const res = setActiveBlankRun(btn.dataset.blankActivate);
+            renderLodLibModal();
+            if (res) showLodLibFeedback(`✓ 已切换生效空白为「${res.blankDsName}」，并联动刷新全局 LOD 库 ${res.updatedLods} 条跨项目记录。`);
+          });
+        });
+        dom.lodLibBlankRunsDrawer.querySelectorAll('[data-blank-del]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            if (deleteBlankRunDataset(btn.dataset.blankDel, false)) {
+              renderLodLibModal();
+              showLodLibFeedback('✓ 已删除指定空白实验并完成自动回退与跨项目 LOD 联动刷新。');
+            }
+          });
+        });
+      }
+
+      function applyLodLibPreviewMulInput(rawVal) {
+        let mul = Number(rawVal);
+        if (!Number.isFinite(mul) || mul <= 0) mul = 1.0;
+        mul = Math.max(0.01, Math.min(10.0, mul));
+        const recs = getFilteredLodLibRecords().map(enrichLodLibRecordWithPreview);
+        if (LodLibUIState.previewScope === 'all') {
+          LodLibUIState.globalMul = mul;
+        } else if (LodLibUIState.previewScope === 'analyte') {
+          const selRec = recs.find(x => x.cellKey === LodLibUIState.selectedCellKey) || recs[0];
+          if (selRec) {
+            for (const r of recs) {
+              if (r.anKey === selRec.anKey) LodLibUIState.cellMuls[r.cellKey] = mul;
+            }
+          }
+        } else {
+          if (!LodLibUIState.selectedCellKey && recs.length > 0) {
+            LodLibUIState.selectedCellKey = recs[0].cellKey;
+            LodLibUIState.selectedCellLabel = `${recs[0].electrode} · ${recs[0].analyteLabel}`;
+          }
+          if (LodLibUIState.selectedCellKey) LodLibUIState.cellMuls[LodLibUIState.selectedCellKey] = mul;
+        }
+        renderLodLibModal();
+      }
+
+      function autoReverseLodLibPreviewMul() {
+        const recs = getFilteredLodLibRecords().map(enrichLodLibRecordWithPreview);
+        if (recs.length === 0) return;
+        const tgt = LodLibUIState.targetGrade || 'WHO';
+        const tgtName = tgt === 'S' ? '文献 S 级' : (tgt === 'A' ? '文献 A 级' : 'WHO 限值');
+        const calcTargetMul = (r) => {
+          if (!r.origBench || !r.origBench.valid) return null;
+          const cutNm = tgt === 'S' ? r.origBench.sCutNm : (tgt === 'A' ? r.origBench.aCutNm : r.origBench.whoNm);
+          if (!Number.isFinite(cutNm) || cutNm <= 0 || !Number.isFinite(r.origBench.userNm) || r.origBench.userNm <= 0) return null;
+          if (r.origBench.userNm <= cutNm) return { alreadyPass: true, ratio: cutNm / r.origBench.userNm, mul: 1.0 };
+          // 留 2% 余量确保严格达标
+          const need = Math.max(0.01, Math.min(3.0, Number(((cutNm / r.origBench.userNm) * 0.98).toFixed(3))));
+          return { alreadyPass: false, mul: need };
+        };
+
+        if (LodLibUIState.previewScope === 'cell') {
+          const sel = recs.find(x => x.cellKey === LodLibUIState.selectedCellKey) || recs[0];
+          if (!sel) return;
+          const info = calcTargetMul(sel);
+          if (!info) { showLodLibFeedback(`「${sel.electrode} · ${sel.analyteLabel}」暂无有效 LOD，无法反推。`, true); return; }
+          if (info.alreadyPass) {
+            LodLibUIState.cellMuls[sel.cellKey] = 1.0;
+            renderLodLibModal();
+            showLodLibFeedback(`「${sel.electrode} · ${sel.analyteLabel}」当前已达到 ${tgtName}（优于阈值 ${info.ratio.toFixed(2)}×），无需缩小 σ。`);
+            return;
+          }
+          LodLibUIState.cellMuls[sel.cellKey] = info.mul;
+          renderLodLibModal();
+          showLodLibFeedback(`已反推「${sel.electrode} · ${sel.analyteLabel}」达到 ${tgtName} 所需倍率：${info.mul.toFixed(2)}×（仅预演，点右侧按钮可同步调优空白曲线）。`);
+          return;
+        }
+
+        // 按目标物 / 全库批量反推未达标项
+        const selRec = recs.find(x => x.cellKey === LodLibUIState.selectedCellKey) || recs[0];
+        const scopeList = (LodLibUIState.previewScope === 'analyte' && selRec)
+          ? recs.filter(r => r.anKey === selRec.anKey)
+          : recs;
+        LodLibUIState.previewScope = 'cell';
+        let touched = 0;
+        const seen = new Set();
+        for (const r of scopeList) {
+          if (seen.has(r.cellKey)) continue;
+          seen.add(r.cellKey);
+          const info = calcTargetMul(r);
+          if (info && !info.alreadyPass) {
+            LodLibUIState.cellMuls[r.cellKey] = info.mul;
+            touched++;
+          }
+        }
+        renderLodLibModal();
+        showLodLibFeedback(touched > 0
+          ? `已自动为 ${touched} 项未达 ${tgtName} 的组合反推并填入达标倍率（已切换至「选中格」独立倍率展示）。`
+          : `当前范围内全部记录已达到 ${tgtName}，无需额外缩小 σ。`);
+      }
+
+      function executeLodLibApplyBlank() {
+        const recs = getFilteredLodLibRecords().map(enrichLodLibRecordWithPreview);
+        const taskMap = new Map();
+        for (const r of recs) {
+          if (!r.isPreviewing) continue;
+          if (taskMap.has(r.cellKey)) continue;
+          const ep = getDefaultEpForAnalyte(r.anKey);
+          taskMap.set(r.cellKey, {
+            cellKey: r.cellKey,
+            electrodeRaw: r.electrode,
+            electrodeDisp: r.electrode,
+            electrodeKey: r.electrodeKey || getElectrodeCanonicalKey(r.electrode),
+            analyteKey: r.anKey,
+            analyteLabel: r.analyteLabel,
+            targetEp: ep,
+            mul: r.mul,
+            hasBlank: r.hasBlankInProject
+          });
+        }
+        const tasks = Array.from(taskMap.values());
+        if (tasks.length === 0) {
+          showLodLibFeedback('当前所有项预演倍率均为 1.00×，请先拖滑块或点「反推达标倍率」后再执行空白调优。', true);
+          return;
+        }
+        const scope = dom.selLodLibBlankScope ? dom.selLodLibBlankScope.value : 'local';
+        const readyTasks = tasks.filter(t => t.hasBlank);
+        const missingTasks = tasks.filter(t => !t.hasBlank);
+
+        if (readyTasks.length === 0) {
+          const elecList = [...new Set(missingTasks.map(t => t.electrodeDisp))].join('、');
+          const okSave = confirm(
+            `当前打开的工程中未找到电极【${elecList}】的空白曲线，无法直接调优空白数据（系统绝不脱离真实空白单独修改 LOD）。\n\n` +
+            `是否将这 ${missingTasks.length} 项预演倍率方案暂存？\n打开含对应空白的 .wkdp 工程后进入本弹窗即可一键载入并同步调优空白曲线。`
+          );
+          if (okSave) {
+            savePendingBlankPlan({ savedAt: new Date().toLocaleString(), scope, items: missingTasks });
+            renderLodLibPendingPlanBanner();
+            showLodLibFeedback(`已暂存 ${missingTasks.length} 项空白调优预演方案；打开含【${elecList}】空白的 .wkdp 后可一键落地。`, true);
+          }
+          return;
+        }
+
+        // 构造清晰的变更确认摘要
+        const elecSummaryLines = [];
+        const byElecPreview = new Map();
+        for (const t of readyTasks) {
+          if (!byElecPreview.has(t.electrodeKey)) byElecPreview.set(t.electrodeKey, []);
+          byElecPreview.get(t.electrodeKey).push(t);
+        }
+        for (const [, list] of byElecPreview.entries()) {
+          const f = findSourceBlankDatasetForElectrode(list[0].electrodeDisp);
+          const runAction = f.sessionDs
+            ? `复用本次会话空白「${f.sessionDs.name}」`
+            : `保留原空白不变，新建「${getBlankRunMeta(f.activeDs).baseName}_第${f.runs.reduce((m, r) => Math.max(m, r.runNo), 1) + 1}次」`;
+          const detail = list.map(x => `${x.analyteLabel} (${x.mul.toFixed(2)}×)`).join('、');
+          elecSummaryLines.push(`• ${list[0].electrodeDisp} [${detail}] → ${runAction}`);
+        }
+        const missNote = missingTasks.length > 0
+          ? `\n\n注：另有 ${missingTasks.length} 项（${[...new Set(missingTasks.map(t => t.electrodeDisp))].join('、')}）当前工程无空白曲线，将自动暂存待打开对应工程后应用。`
+          : '';
+        const scopeLabel = scope === 'local' ? '仅调对应目标电位区 (±0.08V，互不干扰其他离子)' : '整条空白曲线';
+        if (!confirm(
+          `确认执行「按预演倍率同步调优空白曲线」？\n调优范围：${scopeLabel}\n\n${elecSummaryLines.join('\n')}\n\n` +
+          `联动效果：重算真实 σ → 更新 σ 库 → 一起刷新当前工程及全局 LOD 库中所有跨大项目的同电极记录。${missNote}`
+        )) return;
+
+        const res = applyBlankTuningBatch(readyTasks, scope);
+        // 清理已应用项的预演倍率
+        if (LodLibUIState.previewScope === 'all') {
+          LodLibUIState.globalMul = 1.0;
+        } else {
+          for (const t of readyTasks) delete LodLibUIState.cellMuls[t.cellKey];
+        }
+        // 更新或清空暂存方案
+        if (missingTasks.length > 0) {
+          savePendingBlankPlan({ savedAt: new Date().toLocaleString(), scope, items: missingTasks });
+        } else {
+          const oldPlan = loadPendingBlankPlan();
+          if (oldPlan && Array.isArray(oldPlan.items)) {
+            const doneKeys = new Set(readyTasks.map(t => t.cellKey));
+            const left = oldPlan.items.filter(it => !doneKeys.has(`${it.electrodeKey || getElectrodeCanonicalKey(it.electrodeDisp)}::${it.analyteKey}`));
+            savePendingBlankPlan(left.length > 0 ? { ...oldPlan, items: left } : null);
+          }
+        }
+        renderLodLibModal();
+        const runNames = res.appliedRuns.map(r => r.blankDsName).join('、');
+        showLodLibFeedback(`✓ 已保留原空白不变，同步调优写入「${runNames}」（本次会话合并为同一次空白实验），并联动刷新 ${res.totalUpdatedLods} 条跨项目 LOD 记录${missingTasks.length > 0 ? `；另暂存 ${missingTasks.length} 项待打开空白工程后执行` : ''}。`);
+      }
+
       function renderLodLibModal() {
         refreshLodLibFilterOptions();
-        const recs = getFilteredLodLibRecords();
+        const rawRecs = getFilteredLodLibRecords();
+        const recs = rawRecs.map(enrichLodLibRecordWithPreview);
+        const sortBy = dom.selLodLibSort ? dom.selLodLibSort.value : 'lod_asc';
+        if (sortBy === 'lod_asc') recs.sort((a, b) => (Number.isFinite(a.effLodNm) ? a.effLodNm : Infinity) - (Number.isFinite(b.effLodNm) ? b.effLodNm : Infinity));
+        else if (sortBy === 'lod_desc') recs.sort((a, b) => (Number.isFinite(b.effLodNm) ? b.effLodNm : -Infinity) - (Number.isFinite(a.effLodNm) ? a.effLodNm : -Infinity));
+
         if (dom.lodLibStatsBadge) dom.lodLibStatsBadge.textContent = `显示 ${recs.length} / 总计 ${AppState.savedLods.length} 条`;
         if (dom.btnLodLibViewList) dom.btnLodLibViewList.classList.toggle('active', LodLibUIState.view === 'list');
         if (dom.btnLodLibViewMatrix) dom.btnLodLibViewMatrix.classList.toggle('active', LodLibUIState.view === 'matrix');
+        syncLodLibPreviewControls(recs);
         if (!dom.lodLibTableWrap) return;
 
         if (recs.length === 0) {
@@ -14621,7 +15580,7 @@
             const rk = `${r.electrodeKey || getElectrodeCanonicalKey(r.electrode)}@@${r.projectName}`;
             if (!rowMap.has(rk)) rowMap.set(rk, { electrode: r.electrode, projectName: r.projectName, cells: new Map() });
             const cur = rowMap.get(rk).cells.get(r.analyteLabel);
-            if (!cur || (Number.isFinite(r.lodNm) && (!Number.isFinite(cur.lodNm) || r.lodNm < cur.lodNm))) {
+            if (!cur || (Number.isFinite(r.effLodNm) && (!Number.isFinite(cur.effLodNm) || r.effLodNm < cur.effLodNm))) {
               rowMap.get(rk).cells.set(r.analyteLabel, r);
             }
           }
@@ -14630,7 +15589,7 @@
             let best = Infinity;
             for (const row of rowMap.values()) {
               const cell = row.cells.get(an);
-              if (cell && Number.isFinite(cell.lodNm) && cell.lodNm < best) best = cell.lodNm;
+              if (cell && Number.isFinite(cell.effLodNm) && cell.effLodNm < best) best = cell.effLodNm;
             }
             if (Number.isFinite(best)) bestByAnalyte.set(an, best);
           }
@@ -14639,23 +15598,46 @@
             const tds = analytes.map(an => {
               const c = row.cells.get(an);
               if (!c) return '<td style="text-align:center;color:#cbd5e1;">--</td>';
-              const isBest = Number.isFinite(c.lodNm) && Math.abs(c.lodNm - bestByAnalyte.get(an)) <= 1e-12 && rowMap.size > 1;
-              const lodDisp = Number.isFinite(c.lodNm) ? formatNmNice(c.lodNm) : (Number.isFinite(c.lodVal) ? `${formatScientificNice(c.lodVal)} ${c.concUnit}` : '缺σ');
-              return `<td class="${isBest ? 'lod-matrix-best' : ''}" style="text-align:center;">
-                <div>${escapeHtml(lodDisp)}${isBest ? ' <span style="font-size:10px;background:#16a34a;color:#fff;padding:0 4px;border-radius:3px;">最优</span>' : ''}</div>
+              const isBest = Number.isFinite(c.effLodNm) && Math.abs(c.effLodNm - bestByAnalyte.get(an)) <= 1e-12 && rowMap.size > 1;
+              const isSelected = c.cellKey === LodLibUIState.selectedCellKey && LodLibUIState.previewScope !== 'all';
+              const origDisp = Number.isFinite(c.lodNm) ? formatNmNice(c.lodNm) : (Number.isFinite(c.lodVal) ? `${formatScientificNice(c.lodVal)} ${c.concUnit}` : '缺σ');
+              const effDisp = Number.isFinite(c.effLodNm) ? formatNmNice(c.effLodNm) : (Number.isFinite(c.effLodVal) ? `${formatScientificNice(c.effLodVal)} ${c.concUnit}` : '缺σ');
+              const mainLine = c.isPreviewing
+                ? `<span class="lod-orig-strike">${escapeHtml(origDisp)}</span>→ <strong style="color:#d97706;">${escapeHtml(effDisp)}</strong><span class="lod-mul-tag">${c.mul.toFixed(2)}×</span>`
+                : `<span>${escapeHtml(effDisp)}</span>`;
+              const bestTag = isBest ? ' <span style="font-size:10px;background:#16a34a;color:#fff;padding:0 4px;border-radius:3px;">最优</span>' : '';
+              let benchHtml = '';
+              if (c.bench && c.bench.valid) {
+                const whoTxt = c.bench.whoRatio >= 1
+                  ? `<span class="lod-who-pass">优WHO ${c.bench.whoRatio.toFixed(1)}×</span>`
+                  : `<span class="lod-who-fail">超WHO ${(1 / c.bench.whoRatio).toFixed(1)}×</span>`;
+                benchHtml = `<div style="margin-top:2px;"><span class="lod-mini-grade g-${c.bench.grade}">${c.bench.grade}级</span>${whoTxt}</div>`;
+              }
+              const tdCls = [isBest ? 'lod-matrix-best' : '', 'lod-cell-clickable', isSelected ? 'lod-cell-selected' : ''].filter(Boolean).join(' ');
+              return `<td class="${tdCls}" data-lib-select-cell="${escapeHtml(c.cellKey)}" data-lib-select-label="${escapeHtml(`${c.electrode} · ${c.analyteLabel}`)}" style="text-align:center;" title="单击选中此格调整 σ 预演倍率${c.hasBlankInProject ? '（当前工程空白就绪）' : '（当前工程无此电极空白，仅预演）'}">
+                <div>${mainLine}${bestTag}</div>
                 <div style="font-size:10px;color:#475569;font-weight:400;">R²=${Number(c.r2 || 0).toFixed(4)} · S=${formatScientificNice(Math.abs(c.slope || 0))}</div>
+                ${benchHtml}
               </td>`;
             }).join('');
             return `<tr><td data-lib-rename-proj="${escapeHtml(row.projectName)}" data-lib-rename-elec="${escapeHtml(row.electrode)}" style="cursor:pointer;" title="双击可改名或合并到已有电极"><strong>${escapeHtml(row.electrode)}</strong></td><td style="font-size:11px;color:#64748b;">${escapeHtml(row.projectName)}</td>${tds}</tr>`;
           }).join('');
           dom.lodLibTableWrap.innerHTML = `
             <table class="bench-table">
-              <thead><tr><th>电极材料 <span style="font-weight:400;font-size:10.5px;color:#94a3b8;">(双击可合并/改名)</span></th><th>来源大项目</th>${headCols}</tr></thead>
+              <thead><tr><th>电极材料 <span style="font-weight:400;font-size:10.5px;color:#94a3b8;">(双击合并/改名)</span></th><th>来源大项目</th>${headCols}</tr></thead>
               <tbody>${bodyRows}</tbody>
             </table>
           `;
           dom.lodLibTableWrap.querySelectorAll('[data-lib-rename-elec]').forEach(td => {
             td.addEventListener('dblclick', () => renameElectrodeInLodLib(td.dataset.libRenameProj, td.dataset.libRenameElec));
+          });
+          dom.lodLibTableWrap.querySelectorAll('[data-lib-select-cell]').forEach(td => {
+            td.addEventListener('click', () => {
+              LodLibUIState.selectedCellKey = td.dataset.libSelectCell;
+              LodLibUIState.selectedCellLabel = td.dataset.libSelectLabel || '';
+              if (LodLibUIState.previewScope === 'all') LodLibUIState.previewScope = 'cell';
+              renderLodLibModal();
+            });
           });
           return;
         }
@@ -14664,11 +15646,29 @@
         const allSel = recs.length > 0 && recs.every(r => LodLibUIState.selectedIds.has(r.id));
         const rowsHtml = recs.map((r, i) => {
           const checked = LodLibUIState.selectedIds.has(r.id) ? 'checked' : '';
-          const lodOrig = Number.isFinite(r.lodVal) ? `${formatScientificNice(r.lodVal)} ${escapeHtml(r.concUnit)}` : '<span style="color:#94a3b8;">--</span>';
-          const lodNmStr = Number.isFinite(r.lodNm) ? `<strong>${escapeHtml(formatNmNice(r.lodNm))}</strong>` : '<span style="color:#94a3b8;">--</span>';
-          const loqStr = (r.loq !== null && Number.isFinite(Number(r.loq))) ? `${formatScientificNice(Number(r.loq))} ${escapeHtml(r.concUnit)}` : '--';
+          const isSelected = r.cellKey === LodLibUIState.selectedCellKey && LodLibUIState.previewScope !== 'all';
+          const sigDisp = Number.isFinite(r.effSigma)
+            ? (r.isPreviewing ? `<span class="lod-orig-strike">${formatScientificNice(r.origSigma)}</span><strong style="color:#d97706;">${formatScientificNice(r.effSigma)}</strong>` : formatScientificNice(r.effSigma))
+            : '--';
+          const lodNmStr = Number.isFinite(r.effLodNm)
+            ? (r.isPreviewing
+              ? `<span class="lod-orig-strike">${escapeHtml(formatNmNice(r.lodNm))}</span><strong style="color:#d97706;">${escapeHtml(formatNmNice(r.effLodNm))}</strong><span class="lod-mul-tag">${r.mul.toFixed(2)}×</span>`
+              : `<strong>${escapeHtml(formatNmNice(r.effLodNm))}</strong>`)
+            : '<span style="color:#94a3b8;">--</span>';
+          const loqStr = Number.isFinite(r.effLoq) ? `${formatScientificNice(r.effLoq)} ${escapeHtml(r.concUnit)}` : '--';
+          let benchCol = '<span style="color:#94a3b8;">--</span>';
+          if (r.bench && r.bench.valid) {
+            const whoS = r.bench.whoRatio >= 1
+              ? `<span class="lod-who-pass">优WHO ${r.bench.whoRatio.toFixed(1)}×</span>`
+              : `<span class="lod-who-fail">超WHO ${(1 / r.bench.whoRatio).toFixed(1)}×</span>`;
+            const rankS = r.bench.nLit > 0 ? `<span style="font-size:10px;color:#64748b;"> #${r.bench.rank}/${r.bench.nLit + 1}</span>` : '';
+            benchCol = `<span class="lod-mini-grade g-${r.bench.grade}">${r.bench.grade}级</span>${whoS}${rankS}`;
+          }
+          const blankCol = r.hasBlankInProject
+            ? `<span class="match-badge match-exact" title="当前工程已找到该电极空白曲线：${escapeHtml(r.activeBlankMeta.name)}">空白就绪(${r.activeBlankMeta.isOriginal ? '第1次' : `第${r.activeBlankMeta.runNo}次`})</span>`
+            : '<span class="match-badge" style="background:#f1f5f9;color:#64748b;border:1px solid #cbd5e1;" title="当前打开的工程不含该电极空白曲线，仅可预演">无当前空白</span>';
           return `
-            <tr>
+            <tr class="${isSelected ? 'lod-cell-selected' : ''}" data-lib-row-select="${escapeHtml(r.cellKey)}" data-lib-row-label="${escapeHtml(`${r.electrode} · ${r.analyteLabel}`)}" style="cursor:pointer;">
               <td style="text-align:center;"><input type="checkbox" data-lib-chk="${escapeHtml(r.id)}" ${checked} /></td>
               <td>${i + 1}</td>
               <td style="font-size:11px;color:#475569;">${escapeHtml(r.projectName)}</td>
@@ -14678,9 +15678,10 @@
               <td style="white-space:nowrap;">${escapeHtml(r.linearRange)}</td>
               <td style="font-family:Consolas,monospace;font-size:11px;">${formatScientificNice(Math.abs(r.slope || 0))}</td>
               <td style="font-family:Consolas,monospace;font-size:11px;color:${(r.r2 || 0) >= 0.99 ? '#15803d' : '#b45309'};">${Number(r.r2 || 0).toFixed(5)}</td>
-              <td style="font-size:10.5px;color:#475569;" title="${escapeHtml(r.sigmaName || '')}">${Number.isFinite(Number(r.sigmaUsed)) && r.sigmaUsed !== null ? formatScientificNice(Number(r.sigmaUsed)) : '--'}</td>
-              <td style="white-space:nowrap;">${lodOrig}</td>
+              <td style="font-size:10.5px;color:#475569;white-space:nowrap;" title="${escapeHtml(r.sigmaName || '')}">${sigDisp}</td>
               <td style="white-space:nowrap;color:#6d28d9;">${lodNmStr}</td>
+              <td style="white-space:nowrap;">${benchCol}</td>
+              <td style="white-space:nowrap;">${blankCol}</td>
               <td style="white-space:nowrap;font-size:11px;">${loqStr}</td>
               <td style="white-space:nowrap;text-align:center;">
                 <button class="btn btn-xs" data-lib-load="${escapeHtml(r.id)}" title="载入此记录到当前 LOD 画布">载入</button>
@@ -14694,7 +15695,7 @@
             <thead>
               <tr>
                 <th style="width:28px;text-align:center;"><input type="checkbox" id="chkLodLibAll" ${allSel ? 'checked' : ''} /></th>
-                <th>#</th><th>来源大项目</th><th>电极材料</th><th>目标物</th><th>子项目</th><th>线性范围</th><th>斜率 S</th><th>R²</th><th>σ</th><th>LOD (原值)</th><th>LOD (nM)</th><th>LOQ</th><th style="text-align:center;">操作</th>
+                <th>#</th><th>来源大项目</th><th>电极材料</th><th>目标物</th><th>子项目</th><th>线性范围</th><th>斜率 S</th><th>R²</th><th>σ</th><th>LOD (nM)</th><th>分级 & WHO</th><th>空白源</th><th>LOQ</th><th style="text-align:center;">操作</th>
               </tr>
             </thead>
             <tbody>${rowsHtml}</tbody>
@@ -14708,13 +15709,24 @@
           });
         }
         dom.lodLibTableWrap.querySelectorAll('[data-lib-chk]').forEach(chk => {
+          chk.addEventListener('click', e => e.stopPropagation());
           chk.addEventListener('change', () => {
             const id = chk.dataset.libChk;
             if (chk.checked) LodLibUIState.selectedIds.add(id); else LodLibUIState.selectedIds.delete(id);
           });
         });
+        dom.lodLibTableWrap.querySelectorAll('[data-lib-row-select]').forEach(tr => {
+          tr.addEventListener('click', e => {
+            if (e.target.closest('button, input')) return;
+            LodLibUIState.selectedCellKey = tr.dataset.libRowSelect;
+            LodLibUIState.selectedCellLabel = tr.dataset.libRowLabel || '';
+            if (LodLibUIState.previewScope === 'all') LodLibUIState.previewScope = 'cell';
+            renderLodLibModal();
+          });
+        });
         dom.lodLibTableWrap.querySelectorAll('[data-lib-load]').forEach(btn => {
-          btn.addEventListener('click', () => {
+          btn.addEventListener('click', e => {
+            e.stopPropagation();
             const rec = AppState.savedLods.find(x => x.id === btn.dataset.libLoad);
             if (!rec) return;
             AppState.lodRows = (rec.rows || []).map(r => ({ uid: AppState.lodUidCounter++, enabled: r.enabled !== false, conc: Number(r.conc), group: r.group || rec.analyteLabel || '', yVal: Number(r.yVal), yStr: r.yStr || String(r.yVal), sd: (r.sd !== null && r.sd !== undefined) ? Number(r.sd) : NaN, n: r.n || 0, source: r.source || rec.name }));
@@ -14731,7 +15743,8 @@
           });
         });
         dom.lodLibTableWrap.querySelectorAll('[data-lib-del]').forEach(btn => {
-          btn.addEventListener('click', () => {
+          btn.addEventListener('click', e => {
+            e.stopPropagation();
             const id = btn.dataset.libDel;
             AppState.savedLods = AppState.savedLods.filter(x => x.id !== id);
             LodLibUIState.selectedIds.delete(id);
@@ -14741,41 +15754,69 @@
           });
         });
         dom.lodLibTableWrap.querySelectorAll('[data-lib-rename-elec]').forEach(td => {
-          td.addEventListener('dblclick', () => renameElectrodeInLodLib(td.dataset.libRenameProj, td.dataset.libRenameElec));
+          td.addEventListener('dblclick', e => {
+            e.stopPropagation();
+            renameElectrodeInLodLib(td.dataset.libRenameProj, td.dataset.libRenameElec);
+          });
         });
       }
 
       function openLodLibModal() {
         // 清理可能被浏览器自动填充的筛选框，确保打开即显示全部记录
         if (dom.inpLodLibSearch) dom.inpLodLibSearch.value = '';
+        if (dom.lodLibFeedbackBar) dom.lodLibFeedbackBar.style.display = 'none';
         AppState.savedLods = sanitizeAndDedupeSavedLods(AppState.savedLods);
         renderLodLibModal();
         if (dom.lodLibModal) dom.lodLibModal.classList.add('open');
       }
 
       function exportLodLibCompareXlsx() {
-        const allFiltered = getFilteredLodLibRecords();
+        const allFiltered = getFilteredLodLibRecords().map(enrichLodLibRecordWithPreview);
         const chosen = LodLibUIState.selectedIds.size > 0
           ? allFiltered.filter(r => LodLibUIState.selectedIds.has(r.id))
           : allFiltered;
         if (chosen.length === 0) { alert('当前没有可导出的 LOD 记录。'); return; }
+        const hasPreview = chosen.some(r => r.isPreviewing);
+        const includePreviewCols = hasPreview ? confirm('当前存在未落地的 σ 预演倍率。\n• 点「确定」：在 Excel 中同时附带预演对比列（预演倍率 / 预演LOD / 预演分级）\n• 点「取消」：仅导出已落盘的真实 LOD 数值') : false;
         const usedNames = new Set();
 
-        // Sheet 1: 跨项目LOD明细对比
-        const s1Head = [['序号', '来源大项目', '电极材料', '目标物', '子项目', '线性范围', '点数 N', '斜率 S', '截距 b', 'R²', '引用 σ 名称', 'σ 值', 'LOD (原单位)', '单位', 'LOD (nM)', 'LOQ', '保存时间']];
+        // Sheet 1: 跨项目LOD明细对比（含文献分级、WHO 限值与来源空白批次）
+        const s1Head = [[
+          '序号', '来源大项目', '电极材料', '目标物', '子项目', '线性范围', '点数 N', '斜率 S', '截距 b', 'R²',
+          '引用 σ 名称', '来源空白批次', 'σ 值', 'LOD (原单位)', '单位', 'LOD (nM)', 'LOQ', '文献分级', 'WHO 限值 (nM)', 'WHO 达标状态',
+          ...(includePreviewCols ? ['预演倍率', '预演 LOD (nM)', '预演分级'] : []),
+          '保存时间'
+        ]];
         const s1Str = [], s1Num = [];
         chosen.forEach((r, idx) => {
-          const sigN = (r.sigmaUsed !== null && r.sigmaUsed !== undefined) ? Number(r.sigmaUsed) : NaN;
+          const sigN = Number.isFinite(r.origSigma) ? r.origSigma : NaN;
           const loqN = (r.loq !== null && r.loq !== undefined) ? Number(r.loq) : NaN;
+          const ob = r.origBench;
+          const gradeStr = (ob && ob.valid) ? `${ob.grade}级` : '--';
+          const whoNm = (ob && Number.isFinite(ob.whoNm)) ? ob.whoNm : NaN;
+          const whoStatus = (ob && ob.valid) ? (ob.whoRatio >= 1 ? `达标(优${ob.whoRatio.toFixed(1)}×)` : `超标(${(1 / ob.whoRatio).toFixed(1)}×)`) : '--';
+          const blankTag = r.blankRunLabel || (r.activeBlankMeta ? (r.activeBlankMeta.isOriginal ? '原始空白(第1次)' : `第${r.activeBlankMeta.runNo}次空白`) : '');
+          const preStr = includePreviewCols
+            ? [r.mul.toFixed(2) + '×', Number.isFinite(r.effLodNm) ? String(Number(r.effLodNm.toPrecision(6))) : '', (r.bench && r.bench.valid) ? `${r.bench.grade}级` : '--']
+            : [];
+          const preNum = includePreviewCols ? [r.mul, r.effLodNm, NaN] : [];
           s1Str.push([
             String(idx + 1), r.projectName, r.electrode, r.analyteLabel, r.datasetName, r.linearRange, String(r.n || ''),
             String(r.slope ?? ''), String(r.intercept ?? ''), Number(r.r2 || 0).toFixed(6),
-            r.sigmaName || '', Number.isFinite(sigN) ? String(sigN) : '',
+            r.sigmaName || '', blankTag, Number.isFinite(sigN) ? String(sigN) : '',
             Number.isFinite(r.lodVal) ? String(r.lodVal) : '', r.concUnit,
             Number.isFinite(r.lodNm) ? String(Number(r.lodNm.toPrecision(6))) : '',
-            Number.isFinite(loqN) ? String(loqN) : '', r.updatedAt || r.createdAt || ''
+            Number.isFinite(loqN) ? String(loqN) : '', gradeStr,
+            Number.isFinite(whoNm) ? String(Number(whoNm.toPrecision(5))) : '', whoStatus,
+            ...preStr,
+            r.updatedAt || r.createdAt || ''
           ]);
-          s1Num.push([idx + 1, NaN, NaN, NaN, NaN, NaN, Number(r.n) || NaN, Number(r.slope), Number(r.intercept), Number(r.r2), NaN, sigN, r.lodVal, NaN, r.lodNm, loqN, NaN]);
+          s1Num.push([
+            idx + 1, NaN, NaN, NaN, NaN, NaN, Number(r.n) || NaN, Number(r.slope), Number(r.intercept), Number(r.r2),
+            NaN, NaN, sigN, r.lodVal, NaN, r.lodNm, loqN, NaN, whoNm, NaN,
+            ...preNum,
+            NaN
+          ]);
         });
 
         // Sheet 2: 电极×目标物矩阵透视
@@ -14899,6 +15940,43 @@
         });
       }
       if (dom.selLodLibSort) dom.selLodLibSort.addEventListener('change', renderLodLibModal);
+      if (dom.selLodLibPreviewScope) {
+        dom.selLodLibPreviewScope.addEventListener('change', () => {
+          LodLibUIState.previewScope = dom.selLodLibPreviewScope.value || 'cell';
+          renderLodLibModal();
+        });
+      }
+      if (dom.rngLodLibPreviewMul) {
+        dom.rngLodLibPreviewMul.addEventListener('input', () => applyLodLibPreviewMulInput(dom.rngLodLibPreviewMul.value));
+      }
+      if (dom.numLodLibPreviewMul) {
+        dom.numLodLibPreviewMul.addEventListener('change', () => applyLodLibPreviewMulInput(dom.numLodLibPreviewMul.value));
+        dom.numLodLibPreviewMul.addEventListener('keydown', e => {
+          if (e.key === 'Enter') { e.preventDefault(); applyLodLibPreviewMulInput(dom.numLodLibPreviewMul.value); }
+        });
+      }
+      if (dom.btnLodLibResetMul) {
+        dom.btnLodLibResetMul.addEventListener('click', () => {
+          LodLibUIState.cellMuls = {};
+          LodLibUIState.globalMul = 1.0;
+          renderLodLibModal();
+          showLodLibFeedback('已将全部预演倍率重置为 1.00×。');
+        });
+      }
+      if (dom.selLodLibTargetGrade) {
+        dom.selLodLibTargetGrade.addEventListener('change', () => {
+          LodLibUIState.targetGrade = dom.selLodLibTargetGrade.value || 'WHO';
+          renderLodLibModal();
+        });
+      }
+      if (dom.btnLodLibAutoMul) dom.btnLodLibAutoMul.addEventListener('click', autoReverseLodLibPreviewMul);
+      if (dom.btnLodLibApplyBlank) dom.btnLodLibApplyBlank.addEventListener('click', executeLodLibApplyBlank);
+      if (dom.btnLodLibBlankRuns) {
+        dom.btnLodLibBlankRuns.addEventListener('click', () => {
+          LodLibUIState.showBlankDrawer = !LodLibUIState.showBlankDrawer;
+          renderLodLibBlankRunsDrawer();
+        });
+      }
       if (dom.btnLodLibCopyTable) dom.btnLodLibCopyTable.addEventListener('click', copyLodLibTable);
       if (dom.btnLodLibExportXlsx) dom.btnLodLibExportXlsx.addEventListener('click', exportLodLibCompareXlsx);
       if (dom.btnLodLibDeleteSelected) {
