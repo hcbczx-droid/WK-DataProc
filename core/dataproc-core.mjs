@@ -126,7 +126,7 @@ function autoDetectLayoutMode(colCount, numericCols) {
 
 export function extractConditionNameFromSeries(name) {
   let s = String(name || '').trim();
-  s = s.replace(/\[模拟[_\-\s]*\d+\]$/i, '').trim();
+  s = s.replace(/\[(?:平行|模拟)[_\-\s]*\d+\]$/i, '').trim();
   s = s.replace(/(?:[_\-\s#]+(?:平行|rep|run|trial|test)?\s*\d+|\(\d+\)|（\d+）)$/i, '').trim();
   return s || String(name || '').trim();
 }
@@ -1137,7 +1137,7 @@ export class DataProcSession {
     for (const bIdx of baseIdxs) {
       const baseS = st.series[bIdx];
       const matched = [];
-      st.series.forEach((s, i) => { if (s.isSimulated && (s.simBaseId === baseS.id || s.name.startsWith(`${baseS.name}[模拟_`))) matched.push(i); });
+      st.series.forEach((s, i) => { if (s.isSimulated && (s.simBaseId === baseS.id || s.name.startsWith(`${baseS.name}[平行_`) || s.name.startsWith(`${baseS.name}[模拟_`))) matched.push(i); });
       if (overwrite && matched.length > 0) {
         const slots = makeSlots(matched.length);
         matched.forEach((i, j) => {
@@ -1151,7 +1151,7 @@ export class DataProcSession {
           const simIdx = matched.length + k;
           st.series.push({
             id: `sim_${Date.now()}_${created}_${Math.random().toString(36).slice(2, 6)}`,
-            name: `${baseS.name}[模拟_${simIdx}]`, xCol: baseS.xCol, yCol: baseS.yCol,
+            name: `${baseS.name}[平行_${simIdx}]`, xCol: baseS.xCol, yCol: baseS.yCol,
             color: PALETTE[st.series.length % PALETTE.length], visible: true, isSimulated: true, simBaseId: baseS.id,
             origX: new Float64Array(g.curX), origY: new Float64Array(g.curY), curX: g.curX, curY: g.curY
           });

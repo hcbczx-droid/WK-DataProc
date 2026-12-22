@@ -2,6 +2,15 @@
 
 All notable changes to **WK-DataProc** are documented in this file.
 
+## [v6.16.0] - 2026-12-22
+- **全量体检专项架构升级与隐患根除（O-1 ~ O-6）**：
+  - **消除跨作用域崩溃隐患（O-1）**：将 `hitTestSimZone`、`autoFillBaselineMeanY`、`renderBlZoneList`、`renderSimZoneList` 及关联重点微扰区函数全部提升至顶层作用域，根除统计模式微扰区画布交互的 `ReferenceError` 定时炸弹；
+  - **开发态模块化 + 零依赖单文件构建（O-6）**：将原 17,000 行单文件 `index.html` 无损拆分为 `src/` 下 10 个职责清晰模块（`styles.css`、`layout.html`、`01-state-project.js` ~ `07-cloud-sync.js`），配零依赖构建器 [scripts/build.mjs](./scripts/build.mjs) 逐字节拼装输出单文件 `index.html`（100% 保持双击 `file://` 与 GitHub Pages 零外部依赖运行），同步重写 [AI_HANDOFF.md](./AI_HANDOFF.md) 与 [README.md](./README.md)；
+  - **固化 0-Token 发版质检与回归门禁（O-3）**：新增 [scripts/verify.mjs](./scripts/verify.mjs)，1 秒自动校验 `src/ <-> index.html` 同步、`<script>` 语法、全量 DOM ID 零重复零死引用、顶层→`bindEvents` 零作用域泄漏、`sw.js` 版本号一致及核心空白实验/电极归一 E2E 回归；清理残留死引用 `btnTopAutoLod`；
+  - **大容量 `IndexedDB` 自动草稿与云同步补全（O-4）**：自动草稿升级至浏览器原生 `IndexedDB`（突破 `localStorage` 5 MB 静默溢出限制，支持百 MB 级多数据集工程，保留旧版 `localStorage` 兼容回退）；GitHub 私有 Gist 云同步新增同步 `pendingBlankPlan`（跨工程空白预演方案）；
+  - **清理 `core/` 与 `mcp/` 术语漂移（O-5）**：[core/dataproc-core.mjs](./core/dataproc-core.mjs) 与 [mcp/server.mjs](./mcp/server.mjs) 统一将旧 `[模拟]` 术语升级为 `[平行]` 并保留旧工程兼容解析；
+  - **同步升级下游 `wk-data-workflow` Stage 2/3 脚本（O-2）**：支持识别 `v6.15+` 多批次空白实验（仅采纳 `isActiveBlank` 当前生效批次，防重复写入与覆盖冲突）、自动读取 `.wkdp` 内置 `projectLodSummary` 回填 Excel 汇总表 `σ / LOD / LOQ` 列，并对齐 Stage 3 默认输出路径至 `WK-Data` 唯一总库。
+
 ## [v6.15.1] - 2026-12-21
 - **修复 LOD 对比库「反推达标倍率」在跨大项目共享同一电极时部分记录仍未达标的问题**：
   - 按 `(电极 × 目标物)` 聚合所有关联大项目，自动取其中**最严（最小）倍率**，彻底解决同电极在混合项目达标但单离子项目仍超限的问题，点一次「全库反推」即可让所有跨项目记录 100% 达标；

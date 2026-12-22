@@ -1,0 +1,1393 @@
+</style>
+</head>
+<body>
+  <!-- =========================================================================
+       SECTION 2: DOM LAYOUT
+       ========================================================================= -->
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span>WK-DataProc</span>
+        <span class="ver">v6.16.0</span>
+        <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
+            <rect class="sb-pane-fill" x="3.2" y="4.2" width="4.5" height="11.6" rx="1.2" fill="currentColor" fill-opacity="0.22" stroke="none" style="display:none;"></rect>
+            <line x1="7.8" y1="3.8" x2="7.8" y2="16.2"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="toolbar-group">
+        <input type="file" id="fileInput" accept=".csv,.txt,.tsv,.dat" hidden />
+        <input type="file" id="projectFileInput" accept=".wkdp,.json" hidden />
+        <input type="file" id="importDsFileInput" accept=".wkdp,.json" hidden />
+        <input type="file" id="sigmaJsonInput" accept=".json" hidden />
+
+        <div class="dropdown" id="ddImport">
+          <button class="btn btn-primary" data-dd="ddImport">导入数据 ▾</button>
+          <div class="dropdown-menu left-align">
+            <button class="dropdown-item" id="miImportFile">导入文件 (CSV / TXT / TSV)</button>
+            <button class="dropdown-item" id="miOpenPaste">粘贴数据 (Excel / Origin)</button>
+            <div class="dropdown-sep"></div>
+            <button class="dropdown-item" id="miOpenProject">打开工程文件 (.wkdp)</button>
+            <button class="dropdown-item" id="miImportDsFromProject">从 .wkdp 导入指定子项目...</button>
+            <button class="dropdown-item" id="miNewWindow">新建独立窗口（同时开另一工程）</button>
+            <div class="dropdown-sep"></div>
+            <button class="dropdown-item" id="miLoadDemo">加载内置多组示例曲线</button>
+          </div>
+        </div>
+
+        <!-- 保存工程与自动保存频率下拉菜单 -->
+        <div class="dropdown" id="ddSave">
+          <button class="btn" id="btnSaveMenu" data-dd="ddSave" title="保存/打开 .wkdp 工程状态文件与自动保存设置">保存 ▾</button>
+          <div class="dropdown-menu left-align" style="min-width:215px;">
+            <button class="dropdown-item" id="miSaveProject">保存工程 <span style="font-size:11px;color:var(--text-muted);">Ctrl+S</span></button>
+            <button class="dropdown-item" id="miSaveProjectAs">另存为工程文件 (.wkdp)...</button>
+            <div class="dropdown-sep"></div>
+            <div style="padding:4px 12px;font-size:11px;color:var(--text-muted);font-weight:600;">自动保存间隔</div>
+            <button class="dropdown-item" data-autosave="0" id="miAutoSave0">关闭自动保存</button>
+            <button class="dropdown-item" data-autosave="1" id="miAutoSave1">每隔 1 分钟自动保存</button>
+            <button class="dropdown-item" data-autosave="5" id="miAutoSave5">每隔 5 分钟自动保存</button>
+            <button class="dropdown-item" data-autosave="10" id="miAutoSave10">每隔 10 分钟自动保存</button>
+            <div class="dropdown-sep"></div>
+            <button class="dropdown-item" id="miRestoreDraft">恢复上次本地自动草稿</button>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+        <button class="btn" id="btnUndo" disabled title="撤销上一步操作 (Ctrl+Z)">撤销</button>
+        <button class="btn" id="btnRedo" disabled title="恢复已撤销的操作 (Ctrl+Y)">恢复</button>
+        <button class="btn btn-danger" id="btnResetData" disabled title="将当前编辑曲线还原为原始 XY">还原当前曲线</button>
+        <div class="divider"></div>
+
+        <div class="dropdown" id="ddExport">
+          <button class="btn btn-primary" id="btnExportMenu" data-dd="ddExport" disabled>导出为 ▾</button>
+          <div class="dropdown-menu">
+            <button class="dropdown-item" id="miExportXlsx">Excel 文件 (.xlsx)...</button>
+            <button class="dropdown-item" id="miExportCsv">CSV 文件 (.csv)...</button>
+            <button class="dropdown-item" id="miExportTxt">TXT 文件 (.txt)...</button>
+            <button class="dropdown-item" id="miExportPng">当前图高清图片 (.png)</button>
+            <div class="dropdown-sep"></div>
+            <button class="dropdown-item" id="miCopyAllEdited">快速复制全部修改后数据</button>
+            <button class="dropdown-item" id="miCopyActiveXY">快速复制当前曲线 (副X+副Y)</button>
+          </div>
+        </div>
+
+        <div class="dropdown" id="ddAccount">
+          <button class="btn" id="btnAccountMenu" data-dd="ddAccount" title="登录 GitHub 私有 Gist 云同步个人习惯参数、σ 库与 LOD 记录">云同步登录</button>
+          <div class="dropdown-menu">
+            <button class="dropdown-item" id="miCloudLogin">登录 / 配置 GitHub 云同步...</button>
+            <button class="dropdown-item" id="miCloudSyncNow" style="display:none;">立即同步（合并云端与本地）</button>
+            <button class="dropdown-item" id="miCloudPush" style="display:none;">强制推送本地到云端</button>
+            <button class="dropdown-item" id="miCloudPull" style="display:none;">强制从云端拉取覆盖偏好</button>
+            <div class="dropdown-sep" id="sepCloudLogout" style="display:none;"></div>
+            <button class="dropdown-item" id="miCloudLogout" style="display:none;color:var(--danger);">退出云同步登录</button>
+          </div>
+        </div>
+
+        <button class="btn btn-calc" id="btnInstallPwa" style="display:none;" title="安装为桌面独立应用程序（支持离线使用与自动更新）">安装应用</button>
+        <button type="button" class="sidebar-icon-btn" id="btnToggleTable" title="展开右侧实时数据表" aria-label="切换右侧数据表">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
+            <rect class="sb-pane-fill" x="12.3" y="4.2" width="4.5" height="11.6" rx="1.2" fill="currentColor" fill-opacity="0.22" stroke="none" style="display:none;"></rect>
+            <line x1="12.2" y1="3.8" x2="12.2" y2="16.2"></line>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 多数据集标签栏（类似 Excel Sheet / Origin Book，空白组与浓度梯度组互不覆盖） -->
+    <nav class="dataset-bar" id="datasetBar">
+      <span class="dataset-bar-label">数据集:</span>
+      <div id="datasetTabs" style="display:flex; align-items:center; gap:6px;"></div>
+      <button class="ds-add-btn" id="btnNewDataset" title="新建空白数据集标签页（不影响已有数据）">+ 新建数据集</button>
+      <button class="ds-add-btn" id="btnPasteDataset" style="display:none;border-color:#7c3aed;color:#6d28d9;" title="粘贴已复制的子项目为新副本">粘贴副本</button>
+    </nav>
+
+    <div class="workspace" id="workspace">
+      <!-- 左侧控制栏（默认收起，呈现纯净画布） -->
+      <aside class="sidebar-left collapsed" id="sidebarLeft">
+        <div class="panel-section">
+          <div class="panel-title">
+            <span>1. 多曲线与列结构</span>
+            <span id="seriesCountBadge" style="font-weight:500;">0 条</span>
+          </div>
+          <div class="field-row">
+            <label for="selLayoutMode">列排布</label>
+            <select id="selLayoutMode">
+              <option value="xyxy">成对 XY (XYXY...)</option>
+              <option value="xyyy">共享 X (XYYY...)</option>
+              <option value="manual">手动指定单组</option>
+            </select>
+          </div>
+          <div id="manualColBox" style="display:none;">
+            <div class="field-row"><label for="selXCol">X 轴列</label><select id="selXCol"></select></div>
+            <div class="field-row"><label for="selYCol">Y 轴列</label><select id="selYCol"></select></div>
+          </div>
+          <div id="seriesListBox">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:7px; gap:4px; flex-wrap:wrap;">
+              <span style="font-size:11px; color:var(--text-muted);">单击/Ctrl/Shift选 · 右键更多</span>
+              <span style="display:flex;gap:3px;flex-wrap:wrap;">
+                <button class="btn btn-sm" id="btnCopySeries" title="复制当前选中的 1 条或多条曲线（支持跨子项目、跨窗口粘贴）">复制</button>
+                <button class="btn btn-sm" id="btnPasteSeries" title="将已复制的曲线粘贴到当前子项目" disabled>粘贴</button>
+                <button class="btn btn-sm" id="btnDeleteSeries" title="彻底删除选中的曲线及对应数据（不可恢复；如需保留恢复请用右键折叠删除）" style="color:var(--danger);">删除</button>
+                <button class="btn btn-sm" id="btnShowAllSeries">全显</button>
+                <button class="btn btn-sm" id="btnHideAllSeries">全不选</button>
+              </span>
+            </div>
+            <div class="series-list" id="seriesList"></div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;margin-top:5px;padding-top:5px;border-top:1px dashed var(--border);">
+              <span id="lblActiveSeriesHist" style="font-size:10.5px;color:#64748b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;" title="仅对当前选中的单条曲线执行撤销/恢复，不影响其他曲线（快捷键 Alt+Z / Alt+Y）">单曲线撤/复</span>
+              <button type="button" class="btn btn-xs" id="btnUndoActiveSeries" disabled title="仅撤销当前选中曲线的上一步操作，不影响其他曲线 (Alt+Z)">撤此线</button>
+              <button type="button" class="btn btn-xs" id="btnRedoActiveSeries" disabled title="仅恢复当前选中曲线的已撤销操作，不影响其他曲线 (Alt+Y)">复此线</button>
+            </div>
+            <details id="archivedSeriesWrap" style="display:none;margin-top:6px;border-top:1px dashed var(--border);padding-top:5px;">
+              <summary style="cursor:pointer;font-size:11.5px;font-weight:600;color:#64748b;user-select:none;display:flex;align-items:center;justify-content:space-between;">
+                <span id="archivedSeriesTitle">已折叠曲线 (0 条)</span>
+                <button type="button" class="btn btn-xs" id="btnRestoreAllArchived" style="padding:1px 6px;font-size:10.5px;">全部恢复</button>
+              </summary>
+              <div id="archivedSeriesList" style="margin-top:4px;max-height:110px;overflow-y:auto;display:flex;flex-direction:column;gap:3px;"></div>
+            </details>
+          </div>
+        </div>
+
+        <!-- 2. 顶层 3 大工作模式：编辑 / 统计 / 计算 -->
+        <div class="panel-section" id="panelWorkMode">
+          <div class="workmode-tabs">
+            <button class="workmode-tab active-edit" id="tabEditGroup">编辑模式</button>
+            <button class="workmode-tab" id="tabStatGroup">统计模式</button>
+            <button class="workmode-tab" id="tabCalcGroup">计算模式</button>
+          </div>
+
+          <div id="editModesGrid" class="mode-grid" style="grid-template-columns:repeat(3,1fr);">
+            <button class="btn mode-btn btn-active" data-mode="peak_tools">峰型调整</button>
+            <button class="btn mode-btn" data-mode="baseline">基线调平</button>
+            <button class="btn mode-btn" data-mode="adjust_tools">整体/局部调整</button>
+          </div>
+
+          <div id="statModesGrid" class="mode-grid" style="display:none;">
+            <button class="btn mode-btn" data-mode="stat_box">框选寻峰</button>
+            <button class="btn mode-btn" data-mode="stat_pick">手动选点</button>
+            <button class="btn mode-btn" data-mode="stat_sim" style="grid-column:span 2;">误差仿真测试 [平行]</button>
+          </div>
+
+          <div id="calcModesGrid" class="mode-grid" style="display:none;">
+            <button class="btn mode-btn" data-mode="calc_sigma">计算 σ</button>
+            <button class="btn mode-btn" data-mode="calc_lod">LOD 计算</button>
+            <button class="btn mode-btn" data-mode="calc_errbar" style="grid-column:span 2;">误差棒计算 (Mean ± SD)</button>
+          </div>
+
+          <div class="hint-box" id="modeHint"></div>
+        </div>
+
+        <!-- 编辑参数面板群 -->
+        <div class="panel-section" id="panelPeakToolsNav" style="padding-bottom:8px;">
+          <div class="panel-title"><span>峰型调整（点击切换子功能）</span></div>
+          <div class="submode-grid" style="margin-bottom:0;">
+            <button class="submode-btn active" data-peak-sub="peak_reshape">峰型重塑</button>
+            <button class="submode-btn" data-peak-sub="peak_tilt">峰位倾斜</button>
+            <button class="submode-btn" data-peak-sub="peak_sym">峰型对称</button>
+            <button class="submode-btn" data-peak-sub="brush">峰型推拉</button>
+            <button class="submode-btn" data-peak-sub="erase">框选抹峰</button>
+            <button class="submode-btn" data-peak-sub="peakshift">峰挪位</button>
+          </div>
+        </div>
+
+        <div class="panel-section" id="panelAdjustToolsNav" style="display:none;padding-bottom:8px;">
+          <div class="panel-title"><span>整体/局部调整（点击切换子功能）</span></div>
+          <div class="submode-grid" style="margin-bottom:0;">
+            <button class="submode-btn active" data-adjust-sub="move">整体平移</button>
+            <button class="submode-btn" data-adjust-sub="smooth">局部平滑</button>
+            <button class="submode-btn" data-adjust-sub="point">单点拖拽</button>
+            <button class="submode-btn" data-adjust-sub="merge">衔接合并</button>
+          </div>
+        </div>
+
+        <div class="panel-section" id="panelPeakReshapeOpts">
+          <div class="panel-title"><span>峰型重塑（框选峰区·松手生效）</span></div>
+          <div class="field-row">
+            <label for="selGlobalBrushScope">作用对象</label>
+            <select id="selGlobalBrushScope">
+              <option value="active">当前选中曲线（支持 Ctrl 多选）</option>
+              <option value="visible">全部可见曲线</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <label for="numGlobalBrushPeakX">顶点 X</label>
+            <input type="number" id="numGlobalBrushPeakX" step="any" placeholder="点选或默认居中" />
+          </div>
+          <div class="field-row" style="gap:4px;margin-top:4px;">
+            <button class="btn btn-sm" id="btnGlobalBrushPickX" style="flex:1;justify-content:center;">图上选顶点 X</button>
+            <button class="btn btn-sm" id="btnGlobalBrushClearX" title="清空顶点 X（改用框选区正中）">居中</button>
+          </div>
+          <div class="field-row" style="margin-top:6px;">
+            <label for="numGlobalBrushBaseY">目标基线 Y</label>
+            <input type="number" id="numGlobalBrushBaseY" step="any" placeholder="吸取或自动" />
+          </div>
+          <div class="field-row" style="gap:4px;margin-top:4px;">
+            <button class="btn btn-sm" id="btnGlobalBrushPickY" style="flex:1;justify-content:center;">图上吸取 Y</button>
+            <button class="btn btn-sm" id="btnGlobalBrushAutoY" title="自动取当前曲线低位基线均值">自动低位</button>
+          </div>
+          <div class="range-wrap">
+            <div class="range-header"><span>峰腰衰减陡度</span><strong id="lblGlobalBrushSteep">1.6</strong></div>
+            <input type="range" id="rngGlobalBrushSteep" min="0.8" max="3.2" step="0.1" value="1.6" />
+          </div>
+          <div class="range-wrap">
+            <div class="range-header"><span>基线分离度（区外错开）</span><strong id="lblGlobalBrushOuter">2.5%</strong></div>
+            <input type="range" id="rngGlobalBrushOuter" min="0" max="10" step="0.2" value="2.5" />
+          </div>
+          <div class="field-row">
+            <label for="selGlobalBrushDensify">加密插点</label>
+            <select id="selGlobalBrushDensify">
+              <option value="1" selected>关闭（保持原点数）</option>
+              <option value="2">2× 加密插点 (PCHIP)</option>
+              <option value="3">3× 加密插点 (PCHIP)</option>
+              <option value="4">4× 加密插点 (PCHIP)</option>
+            </select>
+          </div>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:6px;line-height:1.45;">
+            先选顶点 X（或默认选区居中）与目标基线 Y，横向框选峰区松手生效：顶点取指定 X + 曲线最大 Y，区外基线自然错开不重合。
+          </div>
+        </div>
+
+        <div class="panel-section" id="panelPeakTiltOpts" style="display:none;">
+          <div class="panel-title"><span>峰位倾斜（峰底锚定·剪切扶正）</span></div>
+          <div class="field-row">
+            <label for="selPeakTiltScope">作用对象</label>
+            <select id="selPeakTiltScope">
+              <option value="active">当前选中曲线（支持 Ctrl 多选）</option>
+              <option value="visible">全部可见曲线（批量）</option>
+            </select>
+          </div>
+          <div class="range-wrap">
+            <div class="range-header"><span>倾斜调整（左倾 ← 0 → 右倾）</span><strong id="lblPeakTiltPos">0%</strong></div>
+            <input type="range" id="rngPeakTiltPos" min="-80" max="80" step="2" value="0" disabled />
+          </div>
+          <div class="field-row">
+            <label for="selPeakTiltDensify">加密插点</label>
+            <select id="selPeakTiltDensify">
+              <option value="1" selected>关闭（保持原点数）</option>
+              <option value="2">2× 加密插点 (PCHIP)</option>
+              <option value="3">3× 加密插点 (PCHIP)</option>
+              <option value="4">4× 加密插点 (PCHIP)</option>
+            </select>
+          </div>
+          <div class="field-row" style="margin-top:8px;gap:4px;">
+            <button class="btn btn-sm btn-primary" id="btnPeakTiltCenter" disabled style="flex:1;justify-content:center;" title="一键将选中曲线的峰顶摆正到区间正中">峰顶居中扶正</button>
+            <button class="btn btn-sm" id="btnClearPeakTiltSel" disabled>清除选区</button>
+          </div>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:6px;line-height:1.45;">
+            第1步框选峰区间；第2步直接按住选区左右拖动调整倾斜度（支持单条/多条批量），峰底边界纹丝不动、峰高不变。
+          </div>
+        </div>
+
+        <div class="panel-section" id="panelPeakSymOpts" style="display:none;">
+          <div class="panel-title"><span>峰型对称（半峰宽与左右拖尾）</span></div>
+          <div class="field-row">
+            <label for="selPeakSymScope">作用对象</label>
+            <select id="selPeakSymScope">
+              <option value="active">当前选中曲线（支持 Ctrl 多选）</option>
+              <option value="visible">全部可见曲线（批量）</option>
+            </select>
+          </div>
+          <div class="range-wrap">
+            <div class="range-header"><span>半峰宽（瘦 ← 100% → 胖）</span><strong id="lblPeakSymFwhm">100%</strong></div>
+            <input type="range" id="rngPeakSymFwhm" min="60" max="160" step="1" value="100" disabled />
+          </div>
+          <div class="range-wrap">
+            <div class="range-header"><span>左右拖尾（左拖 ← 0 → 右拖）</span><strong id="lblPeakSymSkew">0%</strong></div>
+            <input type="range" id="rngPeakSymSkew" min="-50" max="50" step="1" value="0" disabled />
+          </div>
+          <div class="range-wrap">
+            <div class="range-header"><span>实测微起伏（光滑 ← 0 → 实测感）</span><strong id="lblPeakSymRipple">0%</strong></div>
+            <input type="range" id="rngPeakSymRipple" min="0" max="200" step="2" value="0" disabled />
+          </div>
+          <label class="checkbox-row" style="margin-top:6px;" title="多条曲线批量调整时，按曲线顺序自动叠加轻微峰宽/拖尾梯度差（±6%），打破完全一致的套娃感">
+            <input type="checkbox" id="chkPeakSymGrad" /><span>多曲线自动梯度微差</span>
+          </label>
+          <div class="field-row" style="margin-top:8px;gap:4px;">
+            <button class="btn btn-sm" id="btnPeakSymReseed" disabled title="随机换一套自然的上升/下降沿微起伏波形">换微纹</button>
+            <button class="btn btn-sm" id="btnPeakSymReset" disabled style="flex:1;justify-content:center;" title="将滑块复位至 100% / 0% / 0% 并还原当前选区">复位</button>
+            <button class="btn btn-sm" id="btnClearPeakSymSel" disabled>清除选区</button>
+          </div>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:6px;line-height:1.45;">
+            横向框选峰区后拖动滑块实时生效：严格锁死峰位 X 与峰高 Y 不变（不影响 LOD/R²），可自由调节峰宽、左右拖尾及上升/下降沿实测微起伏与轻折感。
+          </div>
+        </div>
+
+        <div class="panel-section" id="panelEraseOpts" style="display:none;">
+          <div class="panel-title"><span>抹峰参数（插值方式）</span></div>
+          <div class="submode-grid cols-3">
+            <button class="submode-btn active" data-interp-method="hermite">三次样条</button>
+            <button class="submode-btn" data-interp-method="linear">线性连接</button>
+            <button class="submode-btn" data-interp-method="poly2">二次拟合</button>
+          </div>
+          <div class="field-row"><label for="numAnchorSpan">两侧参考点数</label><input type="number" id="numAnchorSpan" min="2" max="50" value="6" /></div>
+          <label class="checkbox-row"><input type="checkbox" id="chkKeepNoise" /><span>叠回邻近段微量本底波动</span></label>
+        </div>
+
+        <div class="panel-section" id="panelSmoothOpts" style="display:none;">
+          <div class="panel-title"><span>局部平滑 / 拐角倒圆 / 加密</span></div>
+          <div class="field-row" style="margin-bottom:6px;">
+            <label for="selSmoothScope">作用对象</label>
+            <select id="selSmoothScope">
+              <option value="active">当前选中曲线（支持 Ctrl 多选）</option>
+              <option value="visible">全部可见曲线（批量处理）</option>
+            </select>
+          </div>
+          <div class="submode-grid">
+            <button class="submode-btn active" data-smooth-method="gaussian">高斯圆润</button>
+            <button class="submode-btn" data-smooth-method="sg">保峰 SG</button>
+            <button class="submode-btn" data-smooth-method="fillet">拐角倒圆</button>
+            <button class="submode-btn" data-smooth-method="akima">保峰样条加密</button>
+          </div>
+          <div class="range-wrap" id="smoothWinWrap">
+            <div class="range-header"><span>平滑窗口（奇数点）</span><strong id="lblSmoothWin">9</strong></div>
+            <input type="range" id="rngSmoothWin" min="3" max="31" step="2" value="9" />
+          </div>
+          <div class="field-row" id="smoothIterWrap"><label for="numSmoothIter">平滑次数</label><input type="number" id="numSmoothIter" min="1" max="10" value="3" /></div>
+          <div class="range-wrap" id="smoothFilletWrap" style="display:none;">
+            <div class="range-header"><span>倒圆强度（零下凹过冲）</span><strong id="lblSmoothFillet">75%</strong></div>
+            <input type="range" id="rngSmoothFillet" min="10" max="100" step="5" value="75" />
+          </div>
+          <div class="field-row">
+            <label for="selSmoothDensify">加密倍率</label>
+            <select id="selSmoothDensify">
+              <option value="1" selected>关闭（保持原点数）</option>
+              <option value="2">2× 加密插点</option>
+              <option value="3">3× 加密插点</option>
+              <option value="4">4× 加密插点（欠采样推荐）</option>
+              <option value="5">5× 加密插点</option>
+              <option value="8">8× 加密插点</option>
+            </select>
+          </div>
+          <div class="field-row" id="smoothUpsampleBtns" style="margin-top:7px;gap:4px;display:none;">
+            <button class="btn btn-sm btn-primary" id="btnUpsampleActive" style="flex:1;justify-content:center;" title="对当前激活曲线整条执行保峰样条加密，不削峰">加密当前曲线</button>
+            <button class="btn btn-sm" id="btnUpsampleVisible" style="flex:1;justify-content:center;" title="对全部可见曲线一键执行保峰样条加密">加密全部可见</button>
+          </div>
+        </div>
+
+        <div class="panel-section" id="panelPeakShiftOpts" style="display:none;">
+          <div class="panel-title"><span>峰挪位（单峰 / 多峰同步）</span></div>
+          <div class="submode-grid" style="margin-bottom:6px;">
+            <button class="submode-btn active" data-peak-shift-multi="single" title="每次框选单个峰区（按住 Ctrl/Shift 也可追加多峰）">单峰选区</button>
+            <button class="submode-btn" data-peak-shift-multi="multi" title="连续框选多个峰区，拖动或精确位移时全部同步一起挪位">多峰同步</button>
+          </div>
+          <div class="field-row" style="margin-bottom:6px;">
+            <label for="selPeakShiftScope">作用对象</label>
+            <select id="selPeakShiftScope">
+              <option value="active">当前选中曲线（支持 Ctrl/Shift 多选）</option>
+              <option value="visible">全部可见曲线（批量同步挪位）</option>
+            </select>
+          </div>
+          <div style="font-size:11.5px;color:#475569;margin-bottom:4px;">原位基线方式</div>
+          <div class="submode-grid">
+            <button class="submode-btn active" data-peak-base="linear">线性基线（稳健）</button>
+            <button class="submode-btn" data-peak-base="hermite">三次样条基线</button>
+          </div>
+          <div id="peakShiftZoneWrap" style="display:none;margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:#475569;margin-bottom:4px;">
+              <span id="lblPeakShiftZoneCnt">已选峰区 (0)</span>
+              <span style="font-size:10.5px;color:var(--muted);">拖动任意紫区即同步挪位</span>
+            </div>
+            <div id="peakShiftZoneList" style="max-height:92px;overflow-y:auto;display:flex;flex-direction:column;gap:3px;"></div>
+          </div>
+          <div class="field-row" style="margin-top:6px;"><label for="numPeakShiftX">精确位移 ΔX</label><input type="number" id="numPeakShiftX" step="any" value="0" /></div>
+          <div class="field-row" style="margin-top:8px;">
+            <button class="btn btn-sm btn-primary" id="btnApplyPeakShift" disabled style="flex:1;justify-content:center;">应用精确位移</button>
+            <button class="btn btn-sm" id="btnClearPeakSel" disabled>清除选区</button>
+          </div>
+        </div>
+
+        <div class="panel-section" id="panelMoveOpts" style="display:none;">
+          <div class="panel-title"><span>整体平移（拖动方向）</span></div>
+          <div class="field-row" style="margin-bottom:6px;">
+            <label for="selMoveCurveScope">作用对象</label>
+            <select id="selMoveCurveScope">
+              <option value="active">当前选中曲线（支持 Ctrl/Shift 多选）</option>
+              <option value="visible">全部可见曲线（批量整体平移）</option>
+            </select>
+          </div>
+          <div class="submode-grid cols-3">
+            <button class="submode-btn active" data-move-axis="both">自由 XY</button>
+            <button class="submode-btn" data-move-axis="x">仅左右 X</button>
+            <button class="submode-btn" data-move-axis="y">仅上下 Y</button>
+          </div>
+          <div class="field-row" style="margin-top:6px;"><label for="numMoveDx">精确 ΔX</label><input type="number" id="numMoveDx" step="any" value="0" /></div>
+          <div class="field-row"><label for="numMoveDy">精确 ΔY</label><input type="number" id="numMoveDy" step="any" value="0" /></div>
+          <div class="field-row" style="margin-top:8px;">
+            <button class="btn btn-sm btn-primary" id="btnApplyMove" style="width:100%;justify-content:center;">应用精确平移</button>
+          </div>
+        </div>
+
+        <div class="panel-section" id="panelMergeOpts" style="display:none;">
+          <div class="panel-title">
+            <span>衔接合并（跨子项目分段合成）</span>
+            <button type="button" class="btn btn-xs" id="btnClearMergeSegs" title="清空所有已选片段">清空</button>
+          </div>
+          <div style="font-size:11px;color:#475569;margin-bottom:4px;">① 已选片段（切子项目不清空，图上框选添加）</div>
+          <div id="mergeSegList" style="max-height:115px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;margin-bottom:6px;">
+            <div style="font-size:11px;color:#94a3b8;text-align:center;padding:6px;border:1px dashed var(--border);border-radius:5px;">在图上横向框选第 1 段有效区间</div>
+          </div>
+
+          <div id="mergeEditSegWrap" style="display:none;padding-top:6px;border-top:1px dashed var(--border);margin-bottom:6px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#475569;margin-bottom:4px;">
+              <span id="lblMergeActiveSeg">② 选中片段调位</span>
+              <button type="button" class="btn btn-xs" id="btnResetMergeSegOffset">重置偏移</button>
+            </div>
+            <div class="submode-grid" style="margin-bottom:5px;">
+              <button type="button" class="submode-btn active" data-merge-ymode="keep_peak" title="锁死绝对峰强 Ip 不变，仅平滑移动该段基线高度">保峰强移基线</button>
+              <button type="button" class="submode-btn" data-merge-ymode="shift_y" title="整段基线与峰强同步上下平移">整体上下移</button>
+            </div>
+            <div class="field-row"><label for="numMergeSegDy">纵向 ΔY</label><input type="number" id="numMergeSegDy" step="any" value="0" /></div>
+            <label class="checkbox-row" style="margin:3px 0;"><input type="checkbox" id="chkMergeAllowX" /><span>允许左右移 ΔX（默认锁定防漂峰位）</span></label>
+            <div class="field-row" id="mergeSegDxRow" style="display:none;"><label for="numMergeSegDx">横向 ΔX</label><input type="number" id="numMergeSegDx" step="any" value="0" /></div>
+            <div class="hint-text" style="margin-top:3px;">选中片段后可在图上直接拖动，移动时自动显示原曲线虚线对照。</div>
+          </div>
+
+          <div style="padding-top:6px;border-top:1px dashed var(--border);">
+            <div style="font-size:11px;color:#475569;margin-bottom:4px;">③ 移到位后选择接缝衔接方案</div>
+            <div class="submode-grid cols-3" style="margin-bottom:5px;">
+              <button type="button" class="submode-btn active" data-merge-smooth="raw" title="原样直接拼接（便于先检查真实错位）">原样拼接</button>
+              <button type="button" class="submode-btn" data-merge-smooth="smart" title="重叠区 C¹ 交叉淡化融合，断层区 PCHIP 样条补点桥接">智能衔接</button>
+              <button type="button" class="submode-btn" data-merge-smooth="feather" title="在智能衔接基础上对接口斜率做 C¹ 柔和羽化">C¹ 羽化</button>
+            </div>
+            <div class="range-wrap" id="mergeBlendWrap" style="display:none;">
+              <div class="range-header"><span>接缝羽化宽度 (V)</span><strong id="lblMergeBlendW">0.030</strong></div>
+              <input type="range" id="rngMergeBlendW" min="0.005" max="0.12" step="0.005" value="0.03" />
+            </div>
+            <label class="checkbox-row" style="margin:5px 0 6px;"><input type="checkbox" id="chkMergeIsolate" /><span>仅看待合并片段（淡化背景无关曲线）</span></label>
+            <div class="field-row"><label for="txtMergeOutName">合成曲线名</label><input type="text" id="txtMergeOutName" placeholder="自动：衔接合并_1" /></div>
+            <div class="field-row"><label for="selMergeTargetDs">输出至子项目</label><select id="selMergeTargetDs"></select></div>
+            <div class="field-row">
+              <label for="selMergeOtherAct">其他原曲线</label>
+              <select id="selMergeOtherAct">
+                <option value="keep">保留原曲线显示</option>
+                <option value="hide">隐藏其他曲线</option>
+                <option value="archive">折叠删除（可随时恢复）</option>
+              </select>
+            </div>
+            <div class="field-row" style="margin-top:8px;">
+              <button type="button" class="btn btn-sm btn-primary" id="btnConfirmMerge" disabled style="width:100%;justify-content:center;">确认衔接合并</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-section" id="panelBrushOpts" style="display:none;">
+          <div class="panel-title"><span>峰型推拉（保形 / 区间贴合 / 笔刷）</span></div>
+          <div class="submode-grid cols-3" style="margin-bottom:6px;">
+            <button class="submode-btn active" data-brush-mode="scale" title="框选峰区后上下拖动或调倍率，按比例缩放峰高，完整保留原峰型、半峰宽与微起伏">保形调峰高</button>
+            <button class="submode-btn" data-brush-mode="fit" title="框选局部区间（框外严格不动），支持上下推拉或一键平滑贴合至参考曲线">区间贴合</button>
+            <button class="submode-btn" data-brush-mode="free" title="按 X 轴跨度百分比自适应的自由笔刷（加密插点后宽度不缩水）">自由笔刷</button>
+          </div>
+          <div id="brushScaleWrap">
+            <div class="field-row" style="margin-bottom:6px;">
+              <label for="selBrushScaleScope">作用对象</label>
+              <select id="selBrushScaleScope">
+                <option value="active">当前选中曲线（支持 Ctrl/Shift 多选）</option>
+                <option value="visible">全部可见曲线（批量调峰高）</option>
+              </select>
+            </div>
+            <div class="range-wrap">
+              <div class="range-header"><span>峰高倍率（斜基线保形）</span><strong id="lblBrushScalePct">100%</strong></div>
+              <input type="range" id="rngBrushScalePct" min="10" max="300" step="1" value="100" disabled />
+            </div>
+            <div class="field-row" style="margin-top:6px;">
+              <label for="numBrushTargetPeakY">目标峰高 Ip</label>
+              <input type="number" id="numBrushTargetPeakY" step="any" placeholder="框选峰区后显示" />
+            </div>
+            <div class="field-row" style="margin-top:7px;gap:4px;">
+              <button class="btn btn-sm btn-primary" id="btnApplyBrushTargetY" disabled style="flex:1;justify-content:center;">应用目标峰高</button>
+              <button class="btn btn-sm" id="btnClearBrushSel" disabled>清除选区</button>
+            </div>
+            <div class="hint-text" style="margin-top:6px;">横向框选峰区后，按住绿色选区上下拖动或拖滑块，原峰对称性、半峰宽、微起伏与两侧斜基线严格不变。</div>
+          </div>
+          <div id="brushFitWrap" style="display:none;">
+            <div class="field-row" style="margin-bottom:6px;">
+              <label for="selBrushFitRef">参考曲线</label>
+              <select id="selBrushFitRef"></select>
+            </div>
+            <div class="range-wrap">
+              <div class="range-header"><span>贴合参考强度（C¹ 羽化不伤峰）</span><strong id="lblBrushFitStrength">0%</strong></div>
+              <input type="range" id="rngBrushFitStrength" min="0" max="100" step="2" value="0" disabled />
+            </div>
+            <div class="field-row" style="margin-top:7px;gap:4px;">
+              <button class="btn btn-sm btn-primary" id="btnApplyBrushFit100" disabled style="flex:1;justify-content:center;" title="将框选段一键完全平滑贴合至所选参考曲线">一键贴合参考</button>
+              <button class="btn btn-sm" id="btnClearBrushFitSel" disabled>清除选区</button>
+            </div>
+            <div class="hint-text" style="margin-top:6px;">横向框选目标段（框外包括主峰 100% 锁死不动）：可直接按住橙色选区上下推拉，或选参考曲线拖滑块一键贴合。</div>
+          </div>
+          <div id="brushFreeWrap" style="display:none;">
+            <div style="font-size:11.5px;color:#475569;margin-bottom:4px;">权重核</div>
+            <div class="submode-grid cols-3">
+              <button class="submode-btn active" data-brush-kernel="gaussian">高斯钟形</button>
+              <button class="submode-btn" data-brush-kernel="cosine">余弦平滑</button>
+              <button class="submode-btn" data-brush-kernel="linear">三角线性</button>
+            </div>
+            <div class="range-wrap">
+              <div class="range-header"><span>影响半径（X 跨度 %）</span><strong id="lblBrushRadius">8.0%</strong></div>
+              <input type="range" id="rngBrushRadius" min="1" max="40" step="0.5" value="8" />
+            </div>
+            <div class="hint-text" style="margin-top:5px;">按物理 X 轴宽度百分比计算，曲线加密插点后宽度依然恒定。</div>
+          </div>
+        </div>
+
+        <div class="panel-section" id="panelBaselineOpts" style="display:none;">
+          <div class="panel-title"><span>基线调平（点击切换子功能）</span></div>
+          <div class="submode-grid">
+            <button class="submode-btn active" data-bl-mode="whole">全曲线调平</button>
+            <button class="submode-btn" data-bl-mode="region">框选抹平</button>
+          </div>
+          <div class="field-row">
+            <label for="selBlScope">作用范围</label>
+            <select id="selBlScope">
+              <option value="active">当前选中曲线（支持 Ctrl 多选）</option>
+              <option value="visible">全部可见曲线（批量调平）</option>
+            </select>
+          </div>
+          <div id="blWholeWrap">
+            <div class="field-row">
+              <label for="numBlTargetY">目标基线 Y</label>
+              <input type="number" id="numBlTargetY" step="any" placeholder="输入或吸取" />
+            </div>
+            <div class="field-row" style="gap:4px;margin-top:4px;">
+              <button class="btn btn-sm" id="btnBlPickY" style="flex:1;justify-content:center;">图上吸取 Y</button>
+              <button class="btn btn-sm" id="btnBlAutoMean" title="设为当前非峰区基线均值">基线均值</button>
+              <button class="btn btn-sm" id="btnBlSetZero" title="设为 0">归零</button>
+            </div>
+            <div class="range-wrap">
+              <div class="range-header"><span>贴合强度（保留原微起伏）</span><strong id="lblBlStrength">85%</strong></div>
+              <input type="range" id="rngBlStrength" min="10" max="100" step="5" value="85" />
+            </div>
+            <div style="font-size:11.5px;color:#475569;margin-top:7px;margin-bottom:4px;">背景拟合方式</div>
+            <div class="submode-grid" style="margin-bottom:6px;">
+              <button class="submode-btn active" data-bl-model="smooth">分段平滑</button>
+              <button class="submode-btn" data-bl-model="linear">线性趋势</button>
+              <button class="submode-btn" data-bl-model="poly2">2 次多项式</button>
+              <button class="submode-btn" data-bl-model="poly3">3 次多项式</button>
+            </div>
+            <div style="font-size:11.5px;color:#475569;margin-top:4px;margin-bottom:4px;">峰区保护方式</div>
+            <div class="submode-grid" style="margin-bottom:4px;">
+              <button class="submode-btn active" data-bl-protect="shift">随基线落位</button>
+              <button class="submode-btn" data-bl-protect="lock">锁定原坐标</button>
+            </div>
+            <div class="range-wrap" id="blFeatherWrap" style="display:none;">
+              <div class="range-header"><span>外侧羽化点数</span><strong id="lblBlFeather">10</strong></div>
+              <input type="range" id="rngBlFeather" min="2" max="30" step="1" value="10" />
+            </div>
+            <div style="margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);">
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:#475569;margin-bottom:4px;">
+                <span>不调平保护区（图上拖选可多选）</span>
+                <button class="btn btn-xs" id="btnBlClearZones">清空</button>
+              </div>
+              <div id="blZoneList" style="max-height:92px;overflow-y:auto;display:flex;flex-direction:column;gap:3px;"></div>
+            </div>
+            <div class="field-row" style="margin-top:8px;">
+              <button class="btn btn-sm btn-primary" id="btnApplyBaseline" style="width:100%;justify-content:center;">应用基线调平</button>
+            </div>
+          </div>
+          <div id="blRegionWrap" style="display:none;margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);">
+            <div style="font-size:11.5px;color:#475569;margin-bottom:4px;">框选抹平方式</div>
+            <div class="submode-grid" style="margin-bottom:6px;">
+              <button class="submode-btn active" data-bl-region-sub="auto">松手自动抹平</button>
+              <button class="submode-btn" data-bl-region-sub="align">框选压平 / 对齐</button>
+            </div>
+            <div id="blRegionAutoWrap">
+              <div class="range-wrap">
+                <div class="range-header"><span>微起伏幅度（不压成死直线）</span><strong id="lblBlRegionRipple">0.30%</strong></div>
+                <input type="range" id="rngBlRegionRipple" min="0.05" max="2.0" step="0.05" value="0.30" />
+              </div>
+            </div>
+            <div id="blRegionAlignWrap" style="display:none;">
+              <div class="range-wrap">
+                <div class="range-header"><span>压向基线程度（保留微起伏）</span><strong id="lblCompressScale">70%</strong></div>
+                <input type="range" id="rngCompressScale" min="0" max="100" step="5" value="70" />
+              </div>
+              <div class="field-row" style="margin-top:4px;">
+                <button class="btn btn-sm btn-primary" id="btnApplyCompress" disabled style="width:100%;justify-content:center;">应用压向基线</button>
+              </div>
+              <div class="field-row" style="margin-top:6px;">
+                <label for="numTargetBaseY">目标基线 Y</label>
+                <input type="number" id="numTargetBaseY" step="any" placeholder="吸取或输入" />
+              </div>
+              <div class="field-row" style="margin-top:6px;gap:4px;">
+                <button class="btn btn-sm" id="btnPickBaseY" style="flex:1;justify-content:center;" title="点击后在图上点选另一侧参考基线">吸取参考 Y</button>
+                <button class="btn btn-sm btn-primary" id="btnAlignBaseY" disabled style="flex:1;justify-content:center;" title="将框选段整体平移到目标 Y 高度">齐平对齐</button>
+                <button class="btn btn-sm" id="btnClearMoveSel" disabled>清除</button>
+              </div>
+            </div>
+            <div class="range-wrap" style="margin-top:6px;">
+              <div class="range-header"><span>边界羽化过渡（点数）</span><strong id="lblBlRegionFeather">5</strong></div>
+              <input type="range" id="rngBlRegionFeather" min="0" max="30" step="1" value="5" />
+            </div>
+            <div class="field-row">
+              <label for="selBlRegionDensify">加密插点</label>
+              <select id="selBlRegionDensify">
+                <option value="1" selected>关闭（保持原点数）</option>
+                <option value="2">2× 加密插点 (PCHIP)</option>
+                <option value="3">3× 加密插点 (PCHIP)</option>
+                <option value="4">4× 加密插点 (PCHIP)</option>
+                <option value="5">5× 加密插点 (PCHIP)</option>
+              </select>
+            </div>
+            <div id="blRegionHintText" style="font-size:11px;color:var(--text-muted);margin-top:6px;line-height:1.45;">
+              横向框选区域，松手自动将区内数据强制抹平至区外曲线处 Y 高度，连成平滑横线（纵坐标略有微差，不完全相同）。
+            </div>
+          </div>
+        </div>
+
+        <!-- 统计模式参数 -->
+        <div class="panel-section stat-theme" id="panelStatOpts" style="display:none;">
+          <div class="panel-title" style="color:var(--stat-color);"><span>寻峰统计设置</span></div>
+          <div class="field-row"><label for="txtPeakGroupName">峰组名称</label><input type="text" id="txtPeakGroupName" placeholder="自动: 峰1" autocomplete="off" /></div>
+          <label class="checkbox-row"><input type="checkbox" id="chkStatAllVisible" checked /><span>框选时同时统计所有可见曲线</span></label>
+          <label class="checkbox-row"><input type="checkbox" id="chkShowPeakMarkers" checked /><span>在图中标注统计峰点</span></label>
+          <div class="field-row" style="margin-top:8px;">
+            <button class="btn btn-sm btn-danger" id="btnClearAllStats" style="width:100%;justify-content:center;">清空全部统计记录</button>
+          </div>
+        </div>
+
+        <div class="panel-section stat-theme" id="panelStatSimOpts" style="display:none;">
+          <div class="panel-title" style="color:var(--stat-color);"><span>误差仿真测试</span></div>
+          <div style="margin-bottom:6px;padding-bottom:6px;border-bottom:1px dashed var(--border);">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:#475569;margin-bottom:4px;">
+              <span>选择基准曲线（可多选）</span>
+              <span style="display:flex;gap:3px;">
+                <button class="btn btn-xs" id="btnSimSelectAll">全选</button>
+                <button class="btn btn-xs" id="btnSimSelectActive">全不选</button>
+              </span>
+            </div>
+            <div id="simSourceList" style="max-height:90px;overflow-y:auto;display:flex;flex-direction:column;gap:2px;background:#f8fafc;border:1px solid var(--border);border-radius:6px;padding:4px 6px;"></div>
+          </div>
+          <div class="field-row"><label for="numSimCount">每组生成数 (1~20)</label><input type="number" id="numSimCount" min="1" max="20" value="3" /></div>
+          <div class="field-row"><label for="numSimPeakRsd">框选区波动 (0~100%)</label><input type="number" id="numSimPeakRsd" min="0" max="100" step="0.5" value="2.0" /></div>
+          <div class="field-row"><label for="numSimShiftX">峰位微漂 (ΔX)</label><input type="number" id="numSimShiftX" min="0" step="any" value="0" /></div>
+          <div class="field-row"><label for="numSimFwhmSpread" title="同一基准曲线的各条平行样采用互斥槽位分配不同半峰宽偏移，保证同组内各条胖瘦互不相同">半峰宽差异 (±%)</label><input type="number" id="numSimFwhmSpread" min="0" max="40" step="1" value="8" /></div>
+          <div class="field-row"><label for="numSimSkewSpread" title="同一基准曲线的各条平行样采用互斥槽位分配不同左右拖尾/不对称度，保证同组内各条峰形互不相同">左右拖尾差异 (±%)</label><input type="number" id="numSimSkewSpread" min="0" max="45" step="1" value="15" /></div>
+          <div class="field-row">
+            <label for="numSimBaseNoise" title="控制全曲线平滑基线分离带宽；宽窗空白曲线推荐选 nA / μA 绝对带宽，避免受 -1.1V/+2V 边缘翘尾放大干扰">基线分离度</label>
+            <div style="display:flex;gap:4px;flex:1;min-width:0;">
+              <input type="number" id="numSimBaseNoise" min="0" max="1000" step="any" value="0.8" style="flex:1;min-width:0;" />
+              <select id="selSimBaseUnit" style="width:62px;flex-shrink:0;" title="跨度%：按整条曲线Y跨度比例；nA/μA/A：固定绝对波动带宽（宽窗空白曲线推荐）">
+                <option value="pct">%</option>
+                <option value="nA">nA</option>
+                <option value="uA">μA</option>
+                <option value="A">A</option>
+              </select>
+            </div>
+          </div>
+          <div class="field-row"><label for="numSimBaseWave" title="独立控制平行基线的弯曲波浪与交错程度：0% 接近纯平缓偏移，35%~55% 温和独立缓弧，>65% 强起伏交错">基线起伏度 (0~100%)</label><input type="number" id="numSimBaseWave" min="0" max="100" step="5" value="45" /></div>
+          <div style="margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:#475569;margin-bottom:4px;">
+              <span>重点微扰峰区（目标自动 / 手动拖选）</span>
+              <span style="display:flex;gap:3px;">
+                <button type="button" class="btn btn-xs" id="btnSimAutoAllEps" title="一键按「计算 σ」中的目标电位清单全部生成微扰区">全选目标</button>
+                <button type="button" class="btn btn-xs" id="btnSimClearZones">清空</button>
+              </span>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;color:#475569;margin-bottom:5px;">
+              <label for="numSimEpHalfWidth" style="white-space:nowrap;" title="以目标电位 Ep 为中心，自动生成 [Ep - ΔE, Ep + ΔE] 微扰区（相邻重叠时自动按中点防重叠截断）">目标半宽 ±ΔE (V)</label>
+              <input type="number" id="numSimEpHalfWidth" min="0.002" max="0.5" step="0.005" value="0.02" style="width:74px;padding:2px 5px;font-size:11.5px;border:1px solid var(--border-strong);border-radius:4px;text-align:right;" />
+            </div>
+            <div id="simAutoTargetChips" style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:5px;"></div>
+            <div id="simZoneList" style="max-height:150px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;"></div>
+          </div>
+          <label class="checkbox-row" style="margin-top:6px;font-size:11.5px;color:#0f766e;font-weight:600;" title="开启后，点击「覆盖重算所选」或单条「重算」时，仅重算上方选中的微扰峰区并 C1 平滑衔接，区外其他目标物的峰与误差棒 100% 锁死不动">
+            <input type="checkbox" id="chkSimZoneOnlyResim" />
+            <span>仅重算所选微扰峰区（锁死其他峰）</span>
+          </label>
+          <div class="field-row" style="margin-top:6px;gap:4px;">
+            <button class="btn btn-sm btn-stat" id="btnRunSim" style="flex:1;justify-content:center;" title="为勾选的基准曲线追加生成新的[平行]曲线">新增生成</button>
+            <button class="btn btn-sm btn-primary" id="btnResimSelected" style="flex:1;justify-content:center;" title="仅覆盖重算所选基准曲线的[平行]曲线，其他曲线不变并自动级联更新峰统计/σ/LOD/误差棒">覆盖重算所选</button>
+            <button class="btn btn-sm btn-danger" id="btnClearSimSeries" title="删除当前数据集全部带[平行]标识的曲线">清空</button>
+          </div>
+        </div>
+
+        <!-- 计算模式：计算 σ 面板 -->
+        <div class="panel-section calc-theme" id="panelCalcSigma" style="display:none;">
+          <div class="panel-title" style="color:var(--calc-color);"><span>空白标准偏差 σ 计算</span></div>
+          <div class="field-row">
+            <label for="selSigmaPickMode">取数方式</label>
+            <select id="selSigmaPickMode">
+              <option value="box_max">框选区间取最高点</option>
+              <option value="click_x">点击定电位取全部曲线</option>
+              <option value="click_pt">逐点手动点击取点</option>
+              <option value="multi_ep">多目标电位批量（宽窗推荐）</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <label for="txtSigmaUnit">Y 轴单位</label>
+            <input type="text" id="txtSigmaUnit" value="A" placeholder="如 A / uA" />
+          </div>
+          <div id="sigmaMultiEpWrap" style="display:none;margin:6px 0;padding:6px 7px;background:#faf5ff;border:1px solid #e9d5ff;border-radius:6px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:#5b21b6;font-weight:600;margin-bottom:5px;">
+              <span>目标电位清单 (V)</span>
+              <span style="display:flex;gap:3px;">
+                <button class="btn btn-xs" id="btnSyncEpFromProject" title="自动扫描本工程其他已寻峰数据集的平均实测峰电位并回填">同步实测Ep</button>
+                <button class="btn btn-xs" id="btnAddSigmaTargetEp" title="新增一个目标检测物电位">+ 新增</button>
+              </span>
+            </div>
+            <div id="sigmaTargetEpList" style="max-height:135px;overflow-y:auto;display:flex;flex-direction:column;gap:3px;margin-bottom:6px;"></div>
+            <div class="field-row" style="gap:4px;">
+              <button class="btn btn-sm btn-calc" id="btnExtractMultiSigma" style="flex:1;justify-content:center;">一键提取全部 σ</button>
+              <button class="btn btn-sm btn-primary" id="btnSaveAllMultiSigma" disabled title="将所有已提取目标 σ 一键批量存入 σ 库并云同步">全部入库</button>
+            </div>
+          </div>
+          <div class="metric-card" id="sigmaLiveCard">
+            <div>样本数 N: <strong>0</strong></div>
+            <div>均值 ȳ: --</div>
+            <div>标准偏差 σ: <span class="big-val">--</span></div>
+          </div>
+          <div class="field-row" style="margin-top:8px;">
+            <button class="btn btn-sm btn-calc" id="btnSaveSigma" disabled style="flex:1;justify-content:center;">命名并保存 σ</button>
+            <button class="btn btn-sm" id="btnClearSigmaPts">清空点</button>
+          </div>
+          <label class="checkbox-row" style="margin-top:6px;" title="开启后，在当前空白数据集修改曲线或剔除空白点时，σ 实时同步推送到 LOD 与文献对标分级">
+            <input type="checkbox" id="chkBindLiveSigma" />
+            <span>绑定为 LOD 实时 σ 源（跨数据集联动）</span>
+          </label>
+
+          <div class="panel-title" style="margin-top:12px; margin-bottom:4px; color:var(--calc-color);">
+            <span id="lblSavedSigmaTitle">已保存 σ 库</span>
+            <span style="display:flex; gap:4px;">
+              <button class="btn btn-xs" id="btnExportSigmaJson" title="备份保存库为 JSON">备份</button>
+              <button class="btn btn-xs" id="btnImportSigmaJson" title="导入 JSON 备份">导入</button>
+              <button class="btn btn-xs btn-danger" id="btnClearSigmaLib" title="清空全部已保存 σ 记录并同步更新云端">清空</button>
+            </span>
+          </div>
+          <div class="series-list" id="savedSigmaList"></div>
+        </div>
+
+        <!-- 计算模式：LOD 计算面板 -->
+        <div class="panel-section calc-theme" id="panelCalcLod" style="display:none;">
+          <div class="panel-title" style="color:var(--calc-color);"><span>LOD 拟合与计算（带误差棒）</span></div>
+          <div style="display:flex; flex-direction:column; gap:5px;">
+            <div style="display:flex; gap:5px;">
+              <button class="btn btn-sm btn-primary" id="btnAutoCalcProjectLod" style="flex:1.4;justify-content:center;background:#6d28d9;border-color:#6d28d9;" title="一键扫描大项目内全部可算子项目，按「电极 × 目标物」自动匹配 σ 并批量计算 LOD、导出全过程 Excel 与入库">一键算全项目 LOD</button>
+              <button class="btn btn-sm" id="btnTopLodLib" style="flex:0.9;justify-content:center;" title="打开全局 LOD 库与跨大项目/多电极横向对比工作台">LOD 对比库</button>
+            </div>
+            <button class="btn btn-sm btn-calc" id="btnImportLodFromErrBar" style="width:100%;justify-content:center;" title="直接读取「误差棒计算」表的 Mean ± SD 并保持自动联动">从误差棒导入 (Mean ± SD)</button>
+            <div style="display:flex; gap:5px;">
+              <button class="btn btn-sm" id="btnImportFromStats" style="flex:1;justify-content:center;" title="按条件自动归并平行曲线算 Mean ± SD，同步写入误差棒与 LOD">从峰统计导入</button>
+              <button class="btn btn-sm" id="btnPasteLodData">粘贴 C,Y,SD</button>
+            </div>
+          </div>
+          <div class="field-row" style="margin-top:8px;">
+            <label for="selLodSigma">选择已存 σ</label>
+            <select id="selLodSigma"></select>
+          </div>
+          <div class="field-row">
+            <label for="numLodManualSigma">当前 σ 值</label>
+            <input type="number" id="numLodManualSigma" step="any" placeholder="手填或选已存" />
+          </div>
+          <div class="field-row">
+            <label for="selLodFactor">判据系数</label>
+            <select id="selLodFactor">
+              <option value="3">3σ / S (IUPAC S/N=3)</option>
+              <option value="3.3">3.3σ / S (ICH)</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <label for="txtConcUnit">浓度 C 单位</label>
+            <input type="text" id="txtConcUnit" value="μM" placeholder="如 μM / nM" />
+          </div>
+          <div style="font-size:11.5px;color:#475569;margin-top:6px;margin-bottom:4px;">线性拟合模式</div>
+          <div class="submode-grid" style="margin-bottom:5px;">
+            <button class="submode-btn active" data-lod-fit-mode="single">单段线性</button>
+            <button class="submode-btn" data-lod-fit-mode="piecewise">双段线性</button>
+          </div>
+          <div class="field-row" id="lodSplitConcWrap" style="display:none;">
+            <label for="selLodSplitConc">分界浓度 C</label>
+            <select id="selLodSplitConc">
+              <option value="auto">自动最优分界</option>
+            </select>
+          </div>
+          <div class="metric-card" id="lodLiveCard">
+            <div>拟合方程: --</div>
+            <div>斜率 S: -- | R²: --</div>
+            <div>LOD: <span class="big-val">--</span></div>
+            <div>LOQ (10σ/S): --</div>
+          </div>
+          <div class="field-row" style="margin-top:8px;gap:4px;">
+            <button class="btn btn-sm btn-calc" id="btnSaveLod" disabled style="flex:1;justify-content:center;">保存 LOD</button>
+            <button class="btn btn-sm btn-primary" id="btnCopyLodOriginCols" title="复制 C / Mean / SD 三列，粘贴到 Origin 画带误差棒线性拟合图">Origin 3列</button>
+            <button class="btn btn-sm" id="btnCopyLodSummary" title="复制拟合方程与 LOD 结论">复制结论</button>
+          </div>
+
+          <div style="margin-top:10px;padding-top:8px;border-top:1px dashed #c4b5fd;">
+            <div class="panel-title" style="color:var(--calc-color);margin-bottom:5px;">
+              <span>文献对标与性能分级</span>
+              <span id="lodBenchGradeBadge" class="lod-grade-badge grade-none">待算LOD</span>
+            </div>
+            <div class="field-row">
+              <label for="selLodAnalyte">目标分析物</label>
+              <select id="selLodAnalyte">
+                <option value="Pb2+">Pb²⁺ (铅离子 · M=207.2)</option>
+                <option value="Cd2+">Cd²⁺ (镉离子 · M=112.41)</option>
+                <option value="Cu2+">Cu²⁺ (铜离子 · M=63.55)</option>
+                <option value="Hg2+">Hg²⁺ (汞离子 · M=200.59)</option>
+                <option value="As3+">As³⁺ (砷离子 · M=74.92)</option>
+                <option value="Cr6+">Cr⁶⁺ (铬离子 · M=52.00)</option>
+                <option value="Zn2+">Zn²⁺ (锌离子 · M=65.38)</option>
+                <option value="RhB">RhB (罗丹明B · M=479.01)</option>
+                <option value="4-NP">4-NP (对硝基酚 · M=139.11)</option>
+                <option value="BPA">BPA (双酚A · M=228.29)</option>
+              </select>
+            </div>
+            <div class="metric-card" id="lodBenchCard" style="margin-top:5px;font-size:11.5px;line-height:1.55;">
+              <div>请先计算或输入 σ 以生成 LOD 并自动对标分级</div>
+            </div>
+            <div class="field-row" style="margin-top:6px;gap:4px;">
+              <button class="btn btn-sm" id="btnOpenBenchModal" style="flex:1;justify-content:center;">管理对标库</button>
+              <button class="btn btn-sm btn-primary" id="btnCopyBenchTable" style="flex:1;justify-content:center;" title="一键复制含 This work 与已录入文献的论文对比三线表">论文对比表</button>
+            </div>
+            <div style="margin-top:7px;padding:6px 8px;background:#fff;border:1px solid #e9d5ff;border-radius:6px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:#475569;margin-bottom:4px;">
+                <span>σ 预演 & 达标反推</span>
+                <select id="selLodTargetGrade" style="font-size:11px;padding:1px 4px;border:1px solid #cbd5e1;border-radius:4px;">
+                  <option value="WHO">目标: 低于WHO限值</option>
+                  <option value="A">目标: 达到 A 级</option>
+                  <option value="S">目标: 达到 S 级</option>
+                </select>
+              </div>
+              <div class="range-wrap" style="margin:2px 0 4px;">
+                <div class="range-header" style="font-size:11px;"><span>临时 σ 预演倍率（不改已存σ）</span><strong id="lblSigmaPreview">1.00×</strong></div>
+                <input type="range" id="rngSigmaPreview" min="0.1" max="3.0" step="0.05" value="1.0" />
+              </div>
+              <div id="lodWhatIfBox" style="font-size:11px;color:#64748b;line-height:1.45;">选定 σ 或拖动预演滑块即可反推达标缺口。</div>
+              <div style="margin-top:6px;padding-top:6px;border-top:1px dashed #e9d5ff;display:flex;flex-direction:column;gap:4px;">
+                <div class="field-row" style="margin:0;gap:4px;">
+                  <select id="selReverseSigmaScope" style="flex:1;font-size:11px;padding:2px 4px;border:1px solid #cbd5e1;border-radius:4px;" title="局部模式仅平滑缩放当前目标电位附近的空白离散度，不影响同一套空白曲线上其他目标物的 σ">
+                    <option value="local">仅调当前目标电位区 (±0.08V)</option>
+                    <option value="global">整条空白曲线等比缩放</option>
+                  </select>
+                </div>
+                <button class="btn btn-sm btn-calc" id="btnApplySigmaToBlank" style="width:100%;justify-content:center;" title="按上方预演倍率反向平滑缩放关联空白数据集的平行曲线，使空白数据、σ、LOD 与文献分级四者严格自洽">按预演倍率同步调优空白曲线</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-title" style="margin-top:10px; margin-bottom:4px; color:var(--calc-color);">
+            <span>已保存 LOD 库</span>
+            <span style="display:flex;align-items:center;gap:5px;">
+              <span id="lodSavedCountBadge" style="font-size:11px;color:#64748b;">0 条</span>
+              <button class="btn btn-xs btn-calc" id="btnOpenLodLibModal" title="打开跨大项目 / 多电极 LOD 对比工作台">跨项目对比</button>
+            </span>
+          </div>
+          <div class="series-list" id="savedLodList" style="max-height:130px;"></div>
+        </div>
+
+        <!-- 计算模式：误差棒计算面板 (v5.1) -->
+        <div class="panel-section calc-theme" id="panelCalcErrBar" style="display:none;">
+          <div class="panel-title" style="color:var(--calc-color);"><span>误差棒计算（Origin 绘图格式）</span></div>
+          <div style="display:flex; flex-direction:column; gap:5px;">
+            <button class="btn btn-sm btn-calc" id="btnErrImportByGroup" style="width:100%;justify-content:center;" title="自动识别曲线名称中的条件/浓度（去除[平行_k]、-1/_1/平行1等后缀），将各条件下的平行峰值分别归类汇总">从峰统计导入（自动按条件归类）</button>
+            <button class="btn btn-sm" id="btnErrAppendAsRow" style="width:100%;justify-content:center;" title="把当前全部峰统计峰值作为同一条件的平行样本追加为 1 行">追加当前峰统计为 1 行条件</button>
+            <button class="btn btn-sm" id="btnPasteErrBarData" style="width:100%;justify-content:center;">粘贴平行数据（每行: 条件 平行1 平行2...）</button>
+          </div>
+          <div class="field-row" style="margin-top:8px;">
+            <label for="selErrScale">Y 值换算</label>
+            <select id="selErrScale">
+              <option value="1">原值 (×1)</option>
+              <option value="1e6">A → μA (×10⁶)</option>
+              <option value="1e3">A → mA (×10³)</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <label for="txtErrYUnit">Y 轴单位</label>
+            <input type="text" id="txtErrYUnit" value="A" placeholder="如 μA / A" />
+          </div>
+          <div class="metric-card" id="errBarLiveCard">
+            <div>条件组数: <strong>0</strong></div>
+            <div>样本标准偏差公式: <code>STDEV.S (n-1)</code></div>
+            <div>提示: 右侧「误差棒」表含全部原始平行值与计算结果</div>
+          </div>
+          <div class="field-row" style="margin-top:8px;gap:4px;">
+            <button class="btn btn-sm btn-calc" id="btnSendErrBarToLod" style="flex:1;justify-content:center;" title="将当前误差棒表(Mean ± SD)一键送入 LOD 带误差棒线性拟合图">送入 LOD 拟合</button>
+            <button class="btn btn-sm btn-primary" id="btnCopyOriginErrCols" title="直接复制 X / Mean / SD 三列，粘贴到 Origin 设 C 列为 Y Error 即可画图">Origin 3列</button>
+            <button class="btn btn-sm btn-danger" id="btnClearErrBarRows">清空</button>
+          </div>
+        </div>
+
+        <!-- 3. 视图选项 -->
+        <div class="panel-section">
+          <div class="panel-title"><span>3. 视图与对比</span></div>
+          <label class="checkbox-row"><input type="checkbox" id="chkShowOrig" checked /><span>当前曲线原始虚线对照</span></label>
+          <label class="checkbox-row"><input type="checkbox" id="chkShowPoints" /><span>显示当前曲线所有数据点</span></label>
+          <label class="checkbox-row"><input type="checkbox" id="chkHighlightMod" checked /><span>高亮已修改数据点</span></label>
+          <label class="checkbox-row"><input type="checkbox" id="chkZoomXOnly" /><span>滚轮仅缩放 X 轴</span></label>
+          <div class="field-row" style="margin-top:7px;">
+            <button class="btn" id="btnCycleView" style="width:100%; justify-content:center;" title="连续点击循环切换 4 档视角：常规 → 原图显化 → 无平行图显化 → 所有图显化">切换视图</button>
+          </div>
+          <div id="compareFadeRow" style="display:none; margin-top:6px;">
+            <div class="range-head" style="font-size:11.5px; color:var(--text-muted);">
+              <span>淡化层不透明度</span>
+              <span class="range-val" id="lblCompareFade">22%</span>
+            </div>
+            <input type="range" id="rngCompareFade" min="0" max="100" step="1" value="22" style="width:100%;" />
+          </div>
+          <div class="field-row" style="margin-top:7px; gap:6px;">
+            <button class="btn" id="btnToggleAnnotations" style="flex:1; justify-content:center;" title="一键隐藏/恢复视图上的峰坐标、σ取样点、参考线等所有图上标注，显现完整原曲线">隐藏标注</button>
+            <button class="btn" id="btnResetView" style="flex:1; justify-content:center;">重置视图</button>
+          </div>
+        </div>
+      </aside>
+
+      <div class="resizer" id="resizerLeft" style="display:none;" title="左右拖动调整控制栏宽度"></div>
+
+      <!-- 中间画布（曲线视图 / LOD 散点拟合视图自动切换） -->
+      <main class="canvas-area" id="dropZone">
+        <div class="canvas-subbar">
+          <div class="seg-tabs" id="plotViewTabs" style="flex-shrink:0;">
+            <button class="seg-tab active" data-pview="curve" id="btnViewCurve" title="查看原始/编辑曲线图">曲线图</button>
+            <button class="seg-tab" data-pview="split" id="btnViewSplit" title="左曲线图 + 右实时 LOD 拟合图同屏联动（边调曲线边看 R²，右图支持直拖散点调峰高）">分屏联动</button>
+            <button class="seg-tab" data-pview="lod" id="btnViewLod" title="查看 LOD 校准散点与线性拟合图">LOD拟合图</button>
+            <button class="seg-tab" data-pview="errbar" id="btnViewErrBar" title="查看 Mean ± SD 误差棒图">误差棒图</button>
+          </div>
+          <div class="canvas-subbar-right">
+            <div class="canvas-nav-tools" id="canvasNavTools">
+              <button type="button" class="canvas-tool-btn" id="btnQuickPan" title="平移视图（再次点击自动切回原工具；也可右键或按住空格拖动）">平移</button>
+              <button type="button" class="canvas-tool-btn canvas-tool-icon" id="btnZoomIn" title="放大视图">+</button>
+              <button type="button" class="canvas-tool-btn canvas-tool-icon" id="btnZoomOut" title="缩小视图">−</button>
+              <button type="button" class="canvas-tool-btn" id="btnQuickResetView" title="重置视图 / 适应窗口">复位</button>
+            </div>
+            <div class="canvas-help-wrap">
+              <button type="button" class="canvas-help-btn" id="btnCanvasHelp" aria-label="视图操作提示">?</button>
+              <div class="canvas-help-popover" id="canvasSubHint">滚轮缩放 · 右键/空格平移视图 · Ctrl+Z 撤销 · Ctrl+Y 恢复</div>
+            </div>
+          </div>
+        </div>
+        <div id="plotGroupFilterBar" style="display:none;align-items:center;gap:5px;padding:4px 12px;background:#f8fafc;border-bottom:1px solid var(--border);flex-wrap:wrap;font-size:11.5px;"></div>
+        <div id="pointBloatBanner" style="display:none;align-items:center;justify-content:space-between;gap:8px;padding:5px 12px;background:#fff7ed;border-bottom:1px solid #fdba74;color:#9a3412;font-size:11.5px;flex-wrap:wrap;">
+          <span id="pointBloatText"></span>
+          <span style="display:flex;gap:5px;align-items:center;">
+            <button type="button" class="btn btn-xs" id="btnDecimateBloated" style="border-color:#ea580c;background:#ea580c;color:#fff;font-weight:600;">一键保峰抽稀提速</button>
+            <button type="button" class="btn btn-xs" id="btnDismissBloat">暂不提醒</button>
+          </span>
+        </div>
+        <div class="canvas-wrap" id="canvasWrap">
+          <div class="canvas-pane-main" id="canvasPaneMain">
+            <canvas id="plotCanvas"></canvas>
+            <div class="canvas-coord-tooltip" id="canvasCoordTooltip"></div>
+          </div>
+          <div class="split-plot-resizer" id="splitPlotResizer" title="左右拖动调整分屏比例"></div>
+          <div class="split-lod-pane" id="splitLodPane">
+            <div class="split-lod-hdr">
+              <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                <strong style="color:#6d28d9;">LOD 实时拟合</strong>
+                <span class="r2-badge r2-none" id="splitR2Badge">R² = --</span>
+                <span class="lod-grade-badge grade-none" id="splitLodBadge" title="当前 LOD 与文献对标分级">LOD --</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-xs btn-primary" data-lod-drag-mode="single" title="按住紫点上下拖仅调整该单浓度曲线（用于修正 R²）">单点微调</button>
+                <button type="button" class="btn btn-xs" data-lod-drag-mode="lock_r2" title="按住任意紫点上下拖，所有浓度曲线同步等比例拉伸斜率 S，R² 严格不变、LOD 实时下降">保R²调斜率</button>
+                <button type="button" class="btn btn-xs" id="btnSplitTogglePiecewise" title="切换单段 / 双段线性拟合">单段</button>
+              </div>
+            </div>
+            <canvas id="splitLodCanvas"></canvas>
+            <div class="split-lod-rankbar" id="splitLodRankBar">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                <span id="splitRankSummary" style="color:#334155;font-weight:600;">文献对标尺：待计算 LOD</span>
+                <span id="splitRankGap" style="color:#7c3aed;font-size:10.5px;"></span>
+              </div>
+              <div class="rank-track" id="splitRankTrack" style="margin-bottom:14px;"></div>
+            </div>
+          </div>
+          <div class="drop-overlay" id="dropOverlay">释放文件以导入曲线数据</div>
+        </div>
+      </main>
+
+      <div class="resizer" id="resizerRight" style="display:none;" title="左右拖动调整实时数据表宽度"></div>
+
+      <!-- 右侧实时数据表（默认收起，呈现纯净画布） -->
+      <aside class="sidebar-right collapsed" id="sidebarRight">
+        <div class="table-header-bar">
+          <div class="seg-tabs">
+            <button class="seg-tab active" id="tabDataTable" data-rtab="data">曲线数据</button>
+            <button class="seg-tab" id="tabStatTable" data-rtab="stats">峰统计(0)</button>
+            <button class="seg-tab" id="tabSigmaTable" data-rtab="sigma">σ计算(0)</button>
+            <button class="seg-tab" id="tabLodTable" data-rtab="lod">LOD(0)</button>
+            <button class="seg-tab" id="tabErrBarTable" data-rtab="errbar">误差棒(0)</button>
+          </div>
+          <span style="font-size:11.5px; color:var(--text-muted);" id="tableStats">0 行</span>
+        </div>
+
+        <!-- 曲线数据表控制条 -->
+        <div class="table-header-bar" id="dataTableControls" style="padding:4px 10px; background:#fff; gap:6px; flex-wrap:wrap;">
+          <div style="display:flex; align-items:center; gap:9px; flex-wrap:wrap;">
+            <label class="checkbox-row" style="margin:0;"><input type="checkbox" id="chkShowOrigCols" checked /><span>显示原始</span></label>
+            <label class="checkbox-row" style="margin:0;"><input type="checkbox" id="chkShowEditCols" checked /><span>显示修改</span></label>
+            <label class="checkbox-row" style="margin:0;"><input type="checkbox" id="chkOnlyModified" /><span>仅变动行</span></label>
+          </div>
+          <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-xs" id="btnTblAddRow" title="在选中行下方插入新数据点（未选则在末尾追加；Shift+点击可指定行数）">+增行</button>
+            <button type="button" class="btn btn-xs" id="btnTblCopy" title="复制选中的单元格/行/列（Ctrl+C）">复制</button>
+            <button type="button" class="btn btn-xs" id="btnTblPaste" title="粘贴覆盖或追加数据（Ctrl+V，支持 Excel/Origin 多列）">粘贴</button>
+            <button type="button" class="btn btn-xs" id="btnTblDelete" title="删除选中行/单元格的数据点（行选默认仅删当前激活/选中曲线）或折叠选中列（Delete）" style="color:var(--danger);">删除</button>
+          </div>
+        </div>
+
+        <!-- 峰统计表控制条 -->
+        <div class="table-header-bar" id="statTableControls" style="padding:4px 10px; background:var(--stat-soft); display:none;">
+          <span style="font-size:11.5px; color:var(--stat-color);">按曲线顺序记录 · 右键表头可复制选中列</span>
+          <button class="btn btn-xs" id="btnCopyStatTable">复制整表</button>
+        </div>
+
+        <!-- σ 计算表控制条 -->
+        <div class="table-header-bar" id="sigmaTableControls" style="padding:4px 10px; background:var(--calc-soft); display:none;">
+          <span style="font-size:11.5px; color:var(--calc-color);">空白样本点与 σ 实时汇总 · 右键表头可复制</span>
+          <button class="btn btn-xs" id="btnCopySigmaTable">复制 σ 表</button>
+        </div>
+
+        <!-- LOD 计算表控制条 -->
+        <div class="table-header-bar" id="lodTableControls" style="padding:4px 10px; background:var(--calc-soft); display:none;">
+          <span style="font-size:11.5px; color:var(--calc-color);">勾选参与拟合的点，直接修改 C 或 Y 实时重算</span>
+          <span style="display:flex; gap:4px;">
+            <button class="btn btn-xs" id="btnAddLodRow">+加行</button>
+            <button class="btn btn-xs" id="btnCopyLodTable">复制 LOD 表</button>
+          </span>
+        </div>
+
+        <!-- 误差棒计算表控制条 (v5.1) -->
+        <div class="table-header-bar" id="errBarTableControls" style="padding:4px 10px; background:var(--calc-soft); display:none;">
+          <span style="font-size:11.5px; color:var(--calc-color);">含各平行峰值 + Mean + SD(yEr±) + RSD%</span>
+          <span style="display:flex; gap:4px;">
+            <button class="btn btn-xs" id="btnAddErrRow">+加行</button>
+            <button class="btn btn-xs" id="btnCopyErrOrigin">复制 Origin 3列</button>
+            <button class="btn btn-xs" id="btnCopyErrFull">复制完整表</button>
+          </span>
+        </div>
+
+        <div class="table-scroll" id="tableScroll">
+          <table class="data-table">
+            <thead id="dataTableHead"></thead>
+            <tbody id="dataTableBody"></tbody>
+          </table>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="statusbar">
+      <span id="statusMsg">WK-DataProc v4.0 就绪：支持曲线编辑、寻峰统计、空白 σ 保存库与 LOD 自动线性拟合。</span>
+      <span id="fileInfo">未加载文件</span>
+    </footer>
+  </div>
+
+  <!-- 仿 Excel 表头右键菜单 -->
+  <div class="ctx-menu" id="colCtxMenu">
+    <button class="dropdown-item" id="ctxCopyWithHeader">复制选中列（含表头）<span class="shortcut">Ctrl+C</span></button>
+    <button class="dropdown-item" id="ctxCopyValuesOnly">复制选中列（仅数值）</button>
+    <div class="dropdown-sep" id="ctxEditSep"></div>
+    <button class="dropdown-item" id="ctxPasteCol">粘贴覆盖到选中修改列</button>
+    <button class="dropdown-item" id="ctxCutResetCol">剪切（复制并还原为原始值）</button>
+    <div class="dropdown-sep"></div>
+    <button class="dropdown-item" id="ctxSelectGroup">选中该组全部可见列</button>
+    <button class="dropdown-item" id="ctxSelectAllCols">全选所有列</button>
+    <button class="dropdown-item" id="ctxClearSel">取消选区</button>
+  </div>
+
+  <!-- 曲线列表右键菜单 -->
+  <div class="ctx-menu" id="seriesCtxMenu">
+    <button class="dropdown-item" id="ctxSeriesCopy">复制选中曲线</button>
+    <button class="dropdown-item" id="ctxSeriesPaste" disabled>粘贴曲线到当前子项目</button>
+    <div class="dropdown-sep"></div>
+    <button class="dropdown-item" id="ctxSeriesRename">重命名曲线<span class="shortcut">双击</span></button>
+    <div class="dropdown-sep"></div>
+    <button class="dropdown-item" id="ctxSeriesUndo" disabled>单独撤销此曲线<span class="shortcut">Alt+Z</span></button>
+    <button class="dropdown-item" id="ctxSeriesRedo" disabled>单独恢复此曲线<span class="shortcut">Alt+Y</span></button>
+    <button class="dropdown-item" id="ctxSeriesDecimate">保峰抽稀减负（提速）</button>
+    <div class="dropdown-sep"></div>
+    <button class="dropdown-item" id="ctxSeriesArchive">折叠删除选中曲线（可恢复）</button>
+    <button class="dropdown-item" id="ctxSeriesDelete" style="color:var(--danger);">彻底删除选中曲线及数据</button>
+  </div>
+
+  <!-- 子项目（数据集）标签右键菜单 -->
+  <div class="ctx-menu" id="dsCtxMenu">
+    <button class="dropdown-item" id="ctxDsRename">重命名子项目<span class="shortcut">双击</span></button>
+    <button class="dropdown-item" id="ctxDsDuplicate">一键生成副本（紧随其后）</button>
+    <div class="dropdown-sep"></div>
+    <button class="dropdown-item" id="ctxDsCopy">复制子项目</button>
+    <button class="dropdown-item" id="ctxDsPaste" disabled>在此后粘贴副本</button>
+    <div class="dropdown-sep"></div>
+    <button class="dropdown-item" id="ctxDsToggleRef">设为参照子项目（工作流跳过）</button>
+    <div class="dropdown-sep"></div>
+    <button class="dropdown-item" id="ctxDsDelete" style="color:var(--danger);">删除该子项目</button>
+  </div>
+
+  <!-- 从 .wkdp 导入指定子项目弹窗 -->
+  <div class="modal-backdrop" id="importDsModal">
+    <div class="modal-card" style="width:min(520px,94vw);">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <h3 id="importDsModalTitle" style="margin:0;">从 .wkdp 工程导入子项目</h3>
+        <button type="button" class="btn btn-sm" id="btnCloseImportDsModal">关闭</button>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:#475569;flex-wrap:wrap;">
+        <span id="importDsSourceHint">请勾选要导入到当前工程的子项目（不会覆盖当前数据，默认标为参照）：</span>
+        <span style="display:flex;gap:4px;">
+          <button type="button" class="btn btn-xs" id="btnImportDsAll">全选</button>
+          <button type="button" class="btn btn-xs" id="btnImportDsNone">全不选</button>
+        </span>
+      </div>
+      <input type="text" id="importDsFilterInput" placeholder="输入关键字筛选子项目..." style="width:100%;padding:5px 8px;border:1px solid var(--border-strong);border-radius:var(--radius);font-size:12px;" />
+      <div id="importDsCheckList" style="max-height:300px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;border:1px solid var(--border);border-radius:6px;padding:8px;background:#f8fafc;"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn" id="btnCancelImportDs">取消</button>
+        <button type="button" class="btn btn-primary" id="btnConfirmImportDs">导入所选子项目</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 粘贴数据弹窗 -->
+  <div class="modal-backdrop" id="pasteModal">
+    <div class="modal-card">
+      <h3 id="pasteModalTitle">粘贴数据（支持 Excel / Origin 多行表头与多组 XY 列）</h3>
+      <div id="pasteModalHint" style="font-size:12px; color:var(--text-muted);">
+        自动保留顶部多行表头与每列的小数位数/科学计数法格式，并自动识别成对 XY 或共享 X。
+      </div>
+      <textarea id="pasteTextarea" wrap="off" placeholder="直接在此按 Ctrl+V 粘贴..."></textarea>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <label class="checkbox-row" id="rowPasteOverwrite" style="margin:0;">
+          <input type="checkbox" id="chkPasteOverwrite" />
+          <span>覆盖当前数据集（取消则新建数据集标签，保留原数据）</span>
+        </label>
+        <div class="modal-actions" style="margin:0;">
+          <button class="btn" id="btnCancelPaste">取消</button>
+          <button class="btn btn-primary" id="btnConfirmPaste">导入粘贴数据</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 导出选项弹窗（选格式后再选数据范围 + 统计/σ/LOD 附加表） -->
+  <div class="modal-backdrop" id="exportModal">
+    <div class="modal-card narrow">
+      <h3 id="exportModalTitle">导出选项</h3>
+      <div style="display:flex; flex-direction:column; gap:7px;">
+        <label class="radio-card">
+          <input type="radio" name="exportScope" value="edited" checked style="margin-top:2px;" />
+          <div><strong>仅导出修改后数据</strong><div style="font-size:11.5px; color:var(--text-muted);">保持原表多行表头结构，输出修改后的 XY</div></div>
+        </label>
+        <label class="radio-card">
+          <input type="radio" name="exportScope" value="original" style="margin-top:2px;" />
+          <div><strong>仅导出原始数据</strong><div style="font-size:11.5px; color:var(--text-muted);">原样导出导入时的原始 XY 数据</div></div>
+        </label>
+        <label class="radio-card">
+          <input type="radio" name="exportScope" value="both" style="margin-top:2px;" />
+          <div><strong>全部导出（原 XY + 副 XY 并排对比）</strong><div style="font-size:11.5px; color:var(--text-muted);">每组并排 4 列，便于对照</div></div>
+        </label>
+      </div>
+      <div style="border-top:1px solid var(--border); padding-top:6px; display:flex; flex-direction:column; gap:4px;">
+        <label class="checkbox-row" id="rowExpAllDatasets" style="margin:0;"><input type="checkbox" id="chkExpAllDatasets" checked /><span id="lblExpAllDatasets">导出全部数据集（每个数据集独立工作表）</span></label>
+        <label class="checkbox-row" id="rowExpStats" style="margin:0;"><input type="checkbox" id="chkExpStats" checked /><span id="lblExpStats">包含峰统计表</span></label>
+        <label class="checkbox-row" id="rowExpSigma" style="margin:0;"><input type="checkbox" id="chkExpSigma" checked /><span id="lblExpSigma">包含 σ 计算表与保存库</span></label>
+        <label class="checkbox-row" id="rowExpLod" style="margin:0;"><input type="checkbox" id="chkExpLod" checked /><span id="lblExpLod">包含 LOD 校准拟合表与结果</span></label>
+        <label class="checkbox-row" id="rowExpErrBar" style="margin:0;"><input type="checkbox" id="chkExpErrBar" checked /><span id="lblExpErrBar">包含误差棒汇总表（Origin 绘图格式）</span></label>
+      </div>
+      <div class="modal-actions">
+        <button class="btn" id="btnCancelExport">取消</button>
+        <button class="btn btn-primary" id="btnConfirmExport">确认导出</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GitHub 私有 Gist 云同步弹窗 (v5.0.3) -->
+  <!-- LOD 文献对标数据库管理弹窗 (v6.4) -->
+  <div class="modal-backdrop" id="benchModal">
+    <div class="modal-card" style="width:min(840px, 95vw);max-height:86vh;display:flex;flex-direction:column;gap:10px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--border);padding-bottom:8px;">
+        <h3 style="margin:0;">LOD 文献对标数据库管理（自动接入 GitHub 云同步）</h3>
+        <button class="btn btn-xs" id="btnCloseBenchModal">关闭</button>
+      </div>
+      <div style="overflow-y:auto;flex:1;min-height:0;padding-right:2px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <label style="font-size:12px;color:#475569;">查看分析物:</label>
+            <select id="selBenchModalAnalyte" style="padding:3px 8px;border:1px solid #cbd5e1;border-radius:5px;font-size:12px;"></select>
+            <span id="benchModalCount" style="font-size:11.5px;color:#64748b;">0 条记录</span>
+          </div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
+            <button class="btn btn-xs" id="btnBenchPasteBatch" title="每行 Tab 分隔：材料  方法  线性范围  LOD数值  单位(nM/μM/ppb)  来源文献">批量粘贴文献</button>
+            <button class="btn btn-xs" id="btnBenchImportJson">导入 JSON</button>
+            <button class="btn btn-xs" id="btnBenchExportJson">导出 JSON</button>
+            <button class="btn btn-xs btn-primary" id="btnBenchCopyPaper">复制论文三线表</button>
+          </div>
+        </div>
+        <div style="background:#f8fafc;border:1px solid var(--border);border-radius:6px;padding:8px 10px;margin-bottom:10px;">
+          <div style="font-size:11.5px;font-weight:600;color:#334155;margin-bottom:6px;">+ 新增一条文献/标准对标记录</div>
+          <div style="display:grid;grid-template-columns:1.4fr 0.8fr 1.2fr;gap:6px;margin-bottom:6px;">
+            <input type="text" id="inpBenchMaterial" placeholder="电极材料 (如 Bi2WO6/GCE)" style="padding:5px 7px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;background:#fff;" />
+            <input type="text" id="inpBenchMethod" placeholder="方法 (SWASV)" value="SWASV" style="padding:5px 7px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;background:#fff;" />
+            <input type="text" id="inpBenchRange" placeholder="线性范围 (如 0.1–10 μM)" style="padding:5px 7px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;background:#fff;" />
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 0.65fr 1.8fr auto;gap:6px;align-items:center;">
+            <input type="number" id="inpBenchLod" step="any" placeholder="LOD 数值" style="padding:5px 7px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;background:#fff;" />
+            <select id="selBenchUnit" style="padding:5px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;background:#fff;">
+              <option value="nM">nM</option>
+              <option value="μM">μM</option>
+              <option value="μg/L">μg/L</option>
+              <option value="pM">pM</option>
+            </select>
+            <input type="text" id="inpBenchSource" placeholder="文献/期刊年份 (如 Sens. Actuators B 2026)" style="padding:5px 7px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;background:#fff;" />
+            <button class="btn btn-sm btn-calc" id="btnAddBenchRow" style="padding:5px 14px;">添加</button>
+          </div>
+        </div>
+        <div id="benchTableWrap" style="overflow-x:auto;background:#fff;"></div>
+        <input type="file" id="benchJsonInput" accept=".json" style="display:none;" />
+      </div>
+    </div>
+  </div>
+
+  <!-- 全项目一键自动计算 LOD 工作台弹窗 (v6.14.0) -->
+  <div class="modal-backdrop" id="autoLodModal">
+    <div class="modal-card" style="width:min(1140px, 96vw);max-height:88vh;display:flex;flex-direction:column;gap:10px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--border);padding-bottom:8px;">
+        <div>
+          <h3 style="margin:0;color:#5b21b6;">全项目一键自动计算 LOD 工作台</h3>
+          <div style="font-size:11.5px;color:#64748b;margin-top:2px;">自动按「电极材料 × 目标物」双键匹配 σ（含已存 σ 库与当前工程空白子项目），支持逐行改选 σ 并记忆绑定、导出完整计算过程 Excel 及一键入库对比</div>
+        </div>
+        <button class="btn btn-xs" id="btnCloseAutoLodModal">关闭</button>
+      </div>
+      <div id="autoLodKpiStrip" class="kpi-strip">正在扫描当前大项目...</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <label class="checkbox-row" style="margin:0;"><input type="checkbox" id="chkAutoLodSelectAll" checked /><span>全选可算项</span></label>
+          <label class="checkbox-row" style="margin:0;"><input type="checkbox" id="chkAutoLodIncludeRef" /><span>包含复制/参考子项目</span></label>
+          <span style="display:inline-flex;align-items:center;gap:4px;">
+            <span style="color:#475569;">判据系数:</span>
+            <select id="selAutoLodFactor" style="padding:2px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+              <option value="3">3σ / S (IUPAC)</option>
+              <option value="3.3">3.3σ / S (ICH)</option>
+            </select>
+          </span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button class="btn btn-xs" id="btnRescanAutoLod">重新扫描</button>
+          <button class="btn btn-xs" id="btnAutoLodOpenLib">打开 LOD 对比库</button>
+        </div>
+      </div>
+      <div id="autoLodTableWrap" style="overflow:auto;flex:1;min-height:180px;background:#fff;border:1px solid var(--border);border-radius:6px;"></div>
+      <details id="autoLodSkippedBox" style="background:#f8fafc;border:1px solid var(--border);border-radius:6px;padding:6px 10px;font-size:11.5px;color:#475569;">
+        <summary style="cursor:pointer;font-weight:600;user-select:none;">查看跳过的子项目与原因（0 个）</summary>
+        <div id="autoLodSkippedList" style="margin-top:6px;max-height:110px;overflow-y:auto;line-height:1.6;"></div>
+      </details>
+      <div class="modal-actions" style="margin-top:2px;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+        <div style="font-size:11.5px;color:#64748b;" id="autoLodFooterHint">提示：下拉修改某行匹配的 σ 后会自动记忆到该子项目，下次一键计算直接沿用。</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-sm" id="btnAutoLodWriteBack" title="将自动补齐的 LOD 表与匹配的 σ 写回当前大项目对应子项目">写回各子项目 LOD</button>
+          <button class="btn btn-sm btn-primary" id="btnAutoLodExportXlsx" title="导出含「LOD汇总对比 / 拟合计算明细 / 引用Sigma溯源」三张完整工作表的 Excel (.xlsx)">导出计算全过程 Excel (.xlsx)</button>
+          <button class="btn btn-sm btn-calc" id="btnAutoLodSaveToLib" title="将已勾选的 LOD 计算结果批量存入全局 LOD 库（自动防重覆盖并同步云端）">一键存入全局 LOD 库</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 全局 LOD 库与跨大项目对比弹窗 (v6.14.0) -->
+  <div class="modal-backdrop" id="lodLibModal">
+    <div class="modal-card" style="width:min(1160px, 96vw);max-height:88vh;display:flex;flex-direction:column;gap:10px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--border);padding-bottom:8px;">
+        <div>
+          <h3 style="margin:0;color:#5b21b6;">全局 LOD 库与跨大项目对比工作台</h3>
+          <div style="font-size:11.5px;color:#64748b;margin-top:2px;">跨 .wkdp 大项目持久保存与云同步，支持按电极材料 / 目标物 / 来源项目多维筛选、矩阵透视找最优电极及导出对比表</div>
+        </div>
+        <button class="btn btn-xs" id="btnCloseLodLibModal">关闭</button>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-xs lod-lib-tab-btn active" id="btnLodLibViewList" data-lodlib-view="list">明细列表</button>
+          <button class="btn btn-xs lod-lib-tab-btn" id="btnLodLibViewMatrix" data-lodlib-view="matrix">电极 × 目标物矩阵透视</button>
+          <span style="color:#cbd5e1;">|</span>
+          <select id="selLodLibAnalyte" style="padding:3px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;"><option value="ALL">全部目标物</option></select>
+          <select id="selLodLibProject" style="padding:3px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;max-width:200px;"><option value="ALL">全部大项目</option></select>
+          <input type="search" id="inpLodLibSearch" name="wkdp_lod_filter_q" autocomplete="off" data-lpignore="true" placeholder="筛选电极 / 子项目..." style="padding:3px 8px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;width:150px;" />
+          <button class="btn btn-xs" id="btnLodLibResetFilter" title="清空所有筛选条件">重置</button>
+          <select id="selLodLibSort" style="padding:3px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+            <option value="lod_asc">按 LOD (nM) 最优优先</option>
+            <option value="lod_desc">按 LOD (nM) 从高到低</option>
+            <option value="slope_desc">按灵敏度斜率 S 降序</option>
+            <option value="r2_desc">按 R² 降序</option>
+            <option value="time_desc">按保存时间最新</option>
+          </select>
+        </div>
+        <span id="lodLibStatsBadge" style="font-size:11.5px;color:#64748b;">共 0 条记录</span>
+      </div>
+      <!-- 全库 σ 预演、达标反推与非破坏性空白实验调优栏 (v6.15.0) -->
+      <div class="lod-lib-preview-bar" id="lodLibPreviewBar">
+        <div class="lod-lib-preview-row">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <strong style="color:#6d28d9;">σ 预演调优:</strong>
+            <select id="selLodLibPreviewScope" style="padding:2px 6px;border:1px solid #c4b5fd;border-radius:4px;font-size:11.5px;background:#fff;">
+              <option value="cell">选中格 (电极×目标物)</option>
+              <option value="analyte">按当前目标物</option>
+              <option value="all">全库统一倍率</option>
+            </select>
+            <span id="lblLodLibPreviewTarget" style="font-size:11.5px;color:#5b21b6;background:#ede9fe;padding:2px 7px;border-radius:4px;font-weight:600;" title="单击下方表格任意单元格可快速切换预演对象">点击下方格选中</span>
+            <input type="range" id="rngLodLibPreviewMul" min="0.01" max="3.00" step="0.01" value="1.00" style="width:118px;accent-color:#7c3aed;" />
+            <input type="number" id="numLodLibPreviewMul" min="0.0001" max="10" step="any" value="1.00" style="width:64px;padding:2px 4px;border:1px solid #c4b5fd;border-radius:4px;font-size:11.5px;font-family:Consolas,monospace;" title="输入预演倍率（支持最低 0.0001×）后按 Enter 确认" />
+            <span style="color:#64748b;font-size:11px;">×</span>
+            <button class="btn btn-xs" id="btnLodLibResetMul" title="将全部预演倍率重置为 1.00×">重置 1× </button>
+          </div>
+          <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+            <span style="color:#64748b;font-size:11.5px;">目标:</span>
+            <select id="selLodLibTargetGrade" style="padding:2px 5px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;background:#fff;">
+              <option value="WHO">WHO 限值</option>
+              <option value="A">文献 A 级</option>
+              <option value="S">文献 S 级</option>
+            </select>
+            <button class="btn btn-xs" id="btnLodLibAutoMul" style="border-color:#c4b5fd;color:#6d28d9;" title="按当前目标自动反推选中对象达到目标所需的最大允许 σ 倍率">反推达标倍率</button>
+          </div>
+        </div>
+        <div class="lod-lib-preview-row" style="border-top:1px dashed #ddd6fe;padding-top:5px;">
+          <div id="lodLibReachSummary" style="font-size:11.5px;color:#334155;">WHO 达标 --</div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <select id="selLodLibBlankScope" style="padding:2px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;background:#fff;" title="仅调目标电位区不会干扰同空白电极上的其他离子">
+              <option value="local">仅调对应目标电位区 (±0.08V)</option>
+              <option value="full">整条空白曲线同步缩放</option>
+            </select>
+            <button class="btn btn-xs btn-calc" id="btnLodLibApplyBlank" title="保留原空白曲线，在当前工程新建/更新本次会话的空白实验数据集（如 _第2次），并联动刷新跨项目 LOD 库">按预演倍率同步调优空白曲线</button>
+            <button class="btn btn-xs" id="btnLodLibBlankRuns" title="查看、切换或删除各电极的空白实验记录（第1次原始 / 第2次…）">空白实验管理 (0)</button>
+          </div>
+        </div>
+      </div>
+      <div id="lodLibPendingPlanBanner" style="display:none;padding:6px 10px;border-radius:6px;background:#fef3c7;border:1px solid #fcd34d;color:#92400e;font-size:11.5px;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;"></div>
+      <div id="lodLibBlankRunsDrawer" class="lod-blank-drawer" style="display:none;"></div>
+      <div id="lodLibFeedbackBar" style="display:none;padding:6px 10px;border-radius:6px;background:#ecfdf5;border:1px solid #86efac;color:#166534;font-size:11.5px;font-weight:600;"></div>
+      <div id="lodLibTableWrap" style="overflow:auto;flex:1;min-height:220px;background:#fff;border:1px solid var(--border);border-radius:6px;"></div>
+      <div class="modal-actions" style="margin-top:2px;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-xs btn-danger" id="btnLodLibDeleteSelected">删除所选</button>
+          <button class="btn btn-xs" id="btnLodLibExportJson">导出库 JSON</button>
+          <button class="btn btn-xs" id="btnLodLibImportJson">导入库 JSON</button>
+          <input type="file" id="lodLibJsonInput" accept=".json" style="display:none;" />
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-sm" id="btnLodLibCopyTable" title="复制当前视图对比表（可直接粘贴到 Excel / Word / Origin）">复制对比表</button>
+          <button class="btn btn-sm btn-primary" id="btnLodLibExportXlsx" title="导出含「明细对比表 / 电极×目标物矩阵 / 各记录散点明细」的多工作表 Excel (.xlsx)">导出对比 Excel (.xlsx)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="cloudAuthModal">
+    <div class="modal-card" style="width:min(540px,94vw);max-height:86vh;overflow-y:auto;">
+      <h3>GitHub 私有云同步</h3>
+      <div id="cloudStatusBox" style="font-size:12px; background:var(--bg-subtle); border:1px solid var(--border); border-radius:6px; padding:10px 12px; color:var(--text-main); line-height:1.6;">
+        当前状态：未登录
+      </div>
+      <div class="field-row" style="flex-direction:column; align-items:stretch; gap:4px; margin-top:4px;">
+        <label for="txtGitHubToken" style="font-size:12px; font-weight:600;">GitHub Personal Access Token（仅需勾选 <code>gist</code> 权限）</label>
+        <input type="password" id="txtGitHubToken" name="wkdp_gh_pat_token" placeholder="粘贴 ghp_... 或 github_pat_..." autocomplete="new-password" data-lpignore="true" />
+      </div>
+      <div style="font-size:11.5px; color:var(--text-muted); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+        <a href="https://github.com/settings/tokens/new?scopes=gist&description=WK-DataProc-Sync" target="_blank" rel="noopener noreferrer" style="color:var(--primary); text-decoration:none; font-weight:600;">点此一键前往 GitHub 生成仅 gist 权限 Token ↗</a>
+        <span id="cloudSyncSpinner" style="color:var(--primary); font-weight:600;"></span>
+      </div>
+      <div class="modal-actions" style="margin-top:6px;">
+        <button class="btn" id="btnCancelCloudAuth">关闭</button>
+        <button class="btn" id="btnCloudPullNow" style="display:none;" title="从 GitHub 私有云强制拉取最新参数与记录并覆盖回填到本机界面">从云端拉取</button>
+        <button class="btn btn-primary" id="btnConfirmCloudLogin">验证并同步登录</button>
+      </div>
+    </div>
+  </div>
+
+  <script>

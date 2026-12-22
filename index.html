@@ -489,7 +489,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.15.1</span>
+        <span class="ver">v6.16.0</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -3519,14 +3519,68 @@
       return true;
     }
 
-    function saveLocalAutoDraft(preSerializedJson = null) {
+    /* 原生 IndexedDB 自动草稿引擎 (v6.16.0)：突破 localStorage 5MB 静默截断瓶颈，支持百 MB 多数据集工程，同时兼容旧 localStorage 降级回退 */
+    const AUTODRAFT_IDB_NAME = 'WK_DataProc_DraftDB_v1';
+    const AUTODRAFT_IDB_STORE = 'drafts';
+    const AUTODRAFT_IDB_KEY = 'latest_project_draft';
+    function openAutoDraftDb() {
+      return new Promise((resolve, reject) => {
+        if (typeof indexedDB === 'undefined') { reject(new Error('NO_IDB')); return; }
+        const req = indexedDB.open(AUTODRAFT_IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(AUTODRAFT_IDB_STORE)) db.createObjectStore(AUTODRAFT_IDB_STORE);
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error || new Error('IDB_OPEN_FAIL'));
+      });
+    }
+    async function writeAutoDraftToIdb(jsonStr) {
+      const db = await openAutoDraftDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(AUTODRAFT_IDB_STORE, 'readwrite');
+        tx.objectStore(AUTODRAFT_IDB_STORE).put({ savedAt: Date.now(), json: jsonStr }, AUTODRAFT_IDB_KEY);
+        tx.oncomplete = () => { db.close(); resolve(true); };
+        tx.onerror = () => { db.close(); reject(tx.error || new Error('IDB_WRITE_FAIL')); };
+      });
+    }
+    async function readAutoDraftFromIdb() {
       try {
-        const str = preSerializedJson || JSON.stringify(serializeProjectObject());
-        localStorage.setItem(AUTODRAFT_STORAGE_KEY, str);
-        return true;
+        const db = await openAutoDraftDb();
+        return await new Promise((resolve) => {
+          const tx = db.transaction(AUTODRAFT_IDB_STORE, 'readonly');
+          const req = tx.objectStore(AUTODRAFT_IDB_STORE).get(AUTODRAFT_IDB_KEY);
+          req.onsuccess = () => { db.close(); resolve(req.result && req.result.json ? req.result.json : null); };
+          req.onerror = () => { db.close(); resolve(null); };
+        });
       } catch {
-        return false; // 数据过大超出 localStorage 配额时静默跳过
+        return null;
       }
+    }
+    async function loadLocalAutoDraft() {
+      const idbRaw = await readAutoDraftFromIdb();
+      if (idbRaw) return idbRaw;
+      try { return localStorage.getItem(AUTODRAFT_STORAGE_KEY) || null; } catch { return null; }
+    }
+    async function hasLocalAutoDraft() {
+      try { if (localStorage.getItem(AUTODRAFT_STORAGE_KEY)) return true; } catch {}
+      const idbRaw = await readAutoDraftFromIdb();
+      return Boolean(idbRaw);
+    }
+
+    async function saveLocalAutoDraft(preSerializedJson = null) {
+      const str = preSerializedJson || JSON.stringify(serializeProjectObject());
+      let ok = false;
+      try {
+        ok = await writeAutoDraftToIdb(str);
+      } catch {}
+      // 体积 < 2.5MB 时顺手镜像一份到 localStorage 以兼容旧版读取；超大工程仅存 IndexedDB 防配额溢出
+      if (str.length < 2500000) {
+        try { localStorage.setItem(AUTODRAFT_STORAGE_KEY, str); ok = true; } catch {}
+      } else if (ok) {
+        try { localStorage.removeItem(AUTODRAFT_STORAGE_KEY); } catch {}
+      }
+      return ok;
     }
 
     let _autoSaveInFlight = false;
@@ -3536,7 +3590,7 @@
       _autoSaveInFlight = true;
       try {
         const jsonStr = JSON.stringify(serializeProjectObject());
-        const draftOk = saveLocalAutoDraft(jsonStr);
+        const draftOk = await saveLocalAutoDraft(jsonStr);
         const tStr = new Date().toLocaleTimeString();
         if (AppState.projectFileHandle) {
           const hasPerm = await ensureHandleWritePermission(AppState.projectFileHandle, false);
@@ -10422,7 +10476,7 @@
       sigmaLiveCard: document.getElementById('sigmaLiveCard'), btnSaveSigma: document.getElementById('btnSaveSigma'), btnClearSigmaPts: document.getElementById('btnClearSigmaPts'), chkBindLiveSigma: document.getElementById('chkBindLiveSigma'),
       savedSigmaList: document.getElementById('savedSigmaList'), btnExportSigmaJson: document.getElementById('btnExportSigmaJson'), btnImportSigmaJson: document.getElementById('btnImportSigmaJson'),
 
-      panelCalcLod: document.getElementById('panelCalcLod'), btnTopAutoLod: document.getElementById('btnTopAutoLod'), btnTopLodLib: document.getElementById('btnTopLodLib'), btnAutoCalcProjectLod: document.getElementById('btnAutoCalcProjectLod'), btnOpenLodLibModal: document.getElementById('btnOpenLodLibModal'), btnImportLodFromErrBar: document.getElementById('btnImportLodFromErrBar'), btnImportFromStats: document.getElementById('btnImportFromStats'), btnPasteLodData: document.getElementById('btnPasteLodData'),
+      panelCalcLod: document.getElementById('panelCalcLod'), btnTopLodLib: document.getElementById('btnTopLodLib'), btnAutoCalcProjectLod: document.getElementById('btnAutoCalcProjectLod'), btnOpenLodLibModal: document.getElementById('btnOpenLodLibModal'), btnImportLodFromErrBar: document.getElementById('btnImportLodFromErrBar'), btnImportFromStats: document.getElementById('btnImportFromStats'), btnPasteLodData: document.getElementById('btnPasteLodData'),
       autoLodModal: document.getElementById('autoLodModal'), btnCloseAutoLodModal: document.getElementById('btnCloseAutoLodModal'), autoLodKpiStrip: document.getElementById('autoLodKpiStrip'), chkAutoLodSelectAll: document.getElementById('chkAutoLodSelectAll'), chkAutoLodIncludeRef: document.getElementById('chkAutoLodIncludeRef'), selAutoLodFactor: document.getElementById('selAutoLodFactor'), btnRescanAutoLod: document.getElementById('btnRescanAutoLod'), btnAutoLodOpenLib: document.getElementById('btnAutoLodOpenLib'), autoLodTableWrap: document.getElementById('autoLodTableWrap'), autoLodSkippedBox: document.getElementById('autoLodSkippedBox'), autoLodSkippedList: document.getElementById('autoLodSkippedList'), btnAutoLodWriteBack: document.getElementById('btnAutoLodWriteBack'), btnAutoLodExportXlsx: document.getElementById('btnAutoLodExportXlsx'), btnAutoLodSaveToLib: document.getElementById('btnAutoLodSaveToLib'),
       lodLibModal: document.getElementById('lodLibModal'), btnCloseLodLibModal: document.getElementById('btnCloseLodLibModal'), btnLodLibViewList: document.getElementById('btnLodLibViewList'), btnLodLibViewMatrix: document.getElementById('btnLodLibViewMatrix'), selLodLibAnalyte: document.getElementById('selLodLibAnalyte'), selLodLibProject: document.getElementById('selLodLibProject'), inpLodLibSearch: document.getElementById('inpLodLibSearch'), btnLodLibResetFilter: document.getElementById('btnLodLibResetFilter'), selLodLibSort: document.getElementById('selLodLibSort'), lodLibStatsBadge: document.getElementById('lodLibStatsBadge'), selLodLibPreviewScope: document.getElementById('selLodLibPreviewScope'), lblLodLibPreviewTarget: document.getElementById('lblLodLibPreviewTarget'), rngLodLibPreviewMul: document.getElementById('rngLodLibPreviewMul'), numLodLibPreviewMul: document.getElementById('numLodLibPreviewMul'), btnLodLibResetMul: document.getElementById('btnLodLibResetMul'), selLodLibTargetGrade: document.getElementById('selLodLibTargetGrade'), btnLodLibAutoMul: document.getElementById('btnLodLibAutoMul'), lodLibReachSummary: document.getElementById('lodLibReachSummary'), selLodLibBlankScope: document.getElementById('selLodLibBlankScope'), btnLodLibApplyBlank: document.getElementById('btnLodLibApplyBlank'), btnLodLibBlankRuns: document.getElementById('btnLodLibBlankRuns'), lodLibPendingPlanBanner: document.getElementById('lodLibPendingPlanBanner'), lodLibBlankRunsDrawer: document.getElementById('lodLibBlankRunsDrawer'), lodLibFeedbackBar: document.getElementById('lodLibFeedbackBar'), lodLibTableWrap: document.getElementById('lodLibTableWrap'), btnLodLibDeleteSelected: document.getElementById('btnLodLibDeleteSelected'), btnLodLibExportJson: document.getElementById('btnLodLibExportJson'), btnLodLibImportJson: document.getElementById('btnLodLibImportJson'), lodLibJsonInput: document.getElementById('lodLibJsonInput'), btnLodLibCopyTable: document.getElementById('btnLodLibCopyTable'), btnLodLibExportXlsx: document.getElementById('btnLodLibExportXlsx'),
       selLodSigma: document.getElementById('selLodSigma'), numLodManualSigma: document.getElementById('numLodManualSigma'), selLodFactor: document.getElementById('selLodFactor'), txtConcUnit: document.getElementById('txtConcUnit'),
@@ -12041,6 +12095,230 @@
 
     function closeAllPopups() { dom.ddImport.classList.remove('open'); dom.ddSave.classList.remove('open'); dom.ddExport.classList.remove('open'); dom.ddAccount.classList.remove('open'); dom.colCtxMenu.classList.remove('open'); if (dom.dsCtxMenu) dom.dsCtxMenu.classList.remove('open'); if (dom.seriesCtxMenu) dom.seriesCtxMenu.classList.remove('open'); }
 
+    /* 提升至顶层作用域的基线调平与重点微扰区核心函数 (v6.16.0 O-1 消除跨作用域 ReferenceError 风险) */
+    const SIM_EP_PALETTE = ['#7c3aed', '#0369a1', '#047857', '#b45309', '#be123c', '#0d9488', '#4338ca'];
+
+    function autoFillBaselineMeanY() {
+      const s = getActiveSeries(); if (!s || s.curY.length === 0) return;
+      let sum = 0, cnt = 0;
+      for (let i = 0; i < s.curY.length; i++) {
+        const xv = s.curX[i], yv = s.curY[i];
+        if (Number.isNaN(xv) || Number.isNaN(yv)) continue;
+        let excl = false;
+        for (const z of AppState.blZones) if (xv >= z.xMin && xv <= z.xMax) { excl = true; break; }
+        if (!excl) { sum += yv; cnt++; }
+      }
+      if (cnt > 0) {
+        AppState.blTargetY = sum / cnt;
+        if (dom.numBlTargetY) dom.numBlTargetY.value = Number(AppState.blTargetY.toPrecision(6));
+      }
+    }
+
+    function renderBlZoneList() {
+      if (!dom.blZoneList) return;
+      dom.blZoneList.innerHTML = '';
+      if (AppState.blZones.length === 0) {
+        dom.blZoneList.innerHTML = '<div style="font-size:11px;color:#94a3b8;padding:4px 2px;">未框选保护区（将对整条曲线调平）</div>';
+        return;
+      }
+      AppState.blZones.forEach((z, idx) => {
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;font-size:11px;background:#fffbeb;border:1px solid #fde68a;border-radius:5px;padding:3px 6px;color:#92400e;';
+        row.innerHTML = `<span>保护区${idx + 1}: [${formatTick(z.xMin)}, ${formatTick(z.xMax)}]</span><button class="btn btn-xs btn-danger" data-del-blz="${z.uid}">删</button>`;
+        row.querySelector('[data-del-blz]').addEventListener('click', () => {
+          AppState.blZones = AppState.blZones.filter(x => x.uid !== z.uid);
+          renderBlZoneList(); renderPlot();
+        });
+        dom.blZoneList.appendChild(row);
+      });
+    }
+
+    function hitTestSimZone(pxX, pr) {
+      const zones = Array.isArray(AppState.simZones) ? AppState.simZones : [];
+      const edgeTol = 6;
+      for (let i = zones.length - 1; i >= 0; i--) {
+        const z = zones[i];
+        const pxL = dataToPx(z.xMin, 0, pr).x, pxR = dataToPx(z.xMax, 0, pr).x;
+        const l = Math.min(pxL, pxR), r = Math.max(pxL, pxR);
+        const distL = Math.abs(pxX - l), distR = Math.abs(pxX - r);
+        if (distL <= edgeTol || distR <= edgeTol) {
+          return { zone: z, part: distL <= distR ? 'left' : 'right' };
+        }
+      }
+      for (let i = zones.length - 1; i >= 0; i--) {
+        const z = zones[i];
+        const pxL = dataToPx(z.xMin, 0, pr).x, pxR = dataToPx(z.xMax, 0, pr).x;
+        const l = Math.min(pxL, pxR), r = Math.max(pxL, pxR);
+        if (pxX >= l && pxX <= r) return { zone: z, part: 'body' };
+      }
+      return null;
+    }
+
+    function getSimCurveXBounds() {
+      let minX = Infinity, maxX = -Infinity;
+      for (const s of (AppState.series || [])) {
+        if (!s || !s.curX || s.curX.length === 0) continue;
+        for (let i = 0; i < s.curX.length; i++) {
+          const v = s.curX[i];
+          if (Number.isFinite(v)) { if (v < minX) minX = v; if (v > maxX) maxX = v; }
+        }
+      }
+      return (minX < maxX) ? { minX, maxX } : null;
+    }
+
+    function renderSimAutoTargetChips() {
+      if (!dom.simAutoTargetChips) return;
+      const eps = Array.isArray(AppState.sigmaTargetEps) ? AppState.sigmaTargetEps : [];
+      const selSet = new Set(Array.isArray(AppState.simAutoTargetLabels) ? AppState.simAutoTargetLabels : []);
+      dom.simAutoTargetChips.innerHTML = '';
+      if (eps.length === 0) {
+        dom.simAutoTargetChips.innerHTML = '<span style="font-size:10.5px;color:#94a3b8;">暂无目标电位（可在「计算 σ → 多目标电位批量」中添加）</span>';
+        return;
+      }
+      eps.forEach((item, idx) => {
+        const lbl = String(item.label || `目标${idx + 1}`).trim();
+        const ep = Number(item.ep);
+        const active = selSet.has(lbl);
+        const col = SIM_EP_PALETTE[idx % SIM_EP_PALETTE.length];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-xs';
+        btn.style.cssText = active
+          ? `padding:2px 6px;font-size:10.5px;border-color:${col};background:${col};color:#fff;font-weight:600;`
+          : `padding:2px 6px;font-size:10.5px;border-color:#cbd5e1;background:#fff;color:#334155;`;
+        btn.title = `${lbl} (${Number.isFinite(ep) ? (ep >= 0 ? '+' : '') + ep + 'V' : '--'})：点击${active ? '取消' : '自动生成'}重点微扰区`;
+        btn.textContent = `${active ? '✓ ' : ''}${lbl}`;
+        btn.addEventListener('click', () => {
+          const next = new Set(Array.isArray(AppState.simAutoTargetLabels) ? AppState.simAutoTargetLabels : []);
+          if (next.has(lbl)) next.delete(lbl); else next.add(lbl);
+          AppState.simAutoTargetLabels = Array.from(next);
+          syncAutoTargetSimZones(true);
+          saveUserPreferences(true);
+        });
+        dom.simAutoTargetChips.appendChild(btn);
+      });
+    }
+
+    function syncAutoTargetSimZones(announce = false) {
+      const halfW = Math.max(0.002, Math.min(0.5, Number(AppState.simAutoEpHalfWidth) || 0.02));
+      const eps = Array.isArray(AppState.sigmaTargetEps) ? AppState.sigmaTargetEps : [];
+      const selSet = new Set(Array.isArray(AppState.simAutoTargetLabels) ? AppState.simAutoTargetLabels : []);
+      const manualZones = (AppState.simZones || []).filter(z => !z.autoTarget);
+      const bounds = getSimCurveXBounds();
+      const picked = [];
+      let skippedOut = 0;
+      eps.forEach((item, idx) => {
+        const lbl = String(item.label || `目标${idx + 1}`).trim();
+        const ep = Number(item.ep);
+        if (!selSet.has(lbl) || !Number.isFinite(ep)) return;
+        if (bounds && (ep + halfW < bounds.minX || ep - halfW > bounds.maxX)) {
+          skippedOut++;
+          return;
+        }
+        picked.push({
+          label: lbl,
+          ep,
+          color: SIM_EP_PALETTE[idx % SIM_EP_PALETTE.length],
+          xMin: ep - halfW,
+          xMax: ep + halfW
+        });
+      });
+      picked.sort((a, b) => a.ep - b.ep);
+      for (let i = 0; i < picked.length - 1; i++) {
+        const cur = picked[i], nxt = picked[i + 1];
+        if (cur.xMax > nxt.xMin) {
+          const mid = (cur.ep + nxt.ep) / 2;
+          const gap = Math.min(0.0005, Math.abs(nxt.ep - cur.ep) * 0.02);
+          cur.xMax = Math.max(cur.ep, mid - gap);
+          nxt.xMin = Math.min(nxt.ep, mid + gap);
+        }
+      }
+      const autoZones = [];
+      const overrides = (AppState.simZoneOverrides && typeof AppState.simZoneOverrides === 'object') ? AppState.simZoneOverrides : {};
+      for (const p of picked) {
+        const ov = overrides[p.label];
+        let xMin = (ov && Number.isFinite(Number(ov.xMin))) ? Number(ov.xMin) : p.xMin;
+        let xMax = (ov && Number.isFinite(Number(ov.xMax))) ? Number(ov.xMax) : p.xMax;
+        if (xMin > xMax) { const tmp = xMin; xMin = xMax; xMax = tmp; }
+        if (bounds) {
+          xMin = Math.max(bounds.minX, xMin);
+          xMax = Math.min(bounds.maxX, xMax);
+        }
+        if (xMax > xMin) {
+          autoZones.push({
+            uid: AppState.simZoneUidCounter++,
+            xMin, xMax,
+            autoTarget: true,
+            label: p.label,
+            ep: p.ep,
+            color: p.color
+          });
+        }
+      }
+      AppState.simZones = [...autoZones, ...manualZones];
+      renderSimAutoTargetChips();
+      renderSimZoneList();
+      renderPlot();
+      if (announce) {
+        const skipTip = skippedOut > 0 ? `（已跳过 ${skippedOut} 个超出当前曲线电位范围的目标）` : '';
+        setStatus(autoZones.length > 0
+          ? `已按目标电位自动生成 ${autoZones.length} 个重点微扰区（半宽 ±${halfW} V）${skipTip}。`
+          : `已更新目标微扰区（当前无自动微扰区）${skipTip}。`);
+      }
+    }
+
+    function renderSimZoneList() {
+      if (!dom.simZoneList) return;
+      dom.simZoneList.innerHTML = '';
+      if (AppState.simZones.length === 0) {
+        dom.simZoneList.innerHTML = '<div style="font-size:11px;color:#94a3b8;padding:4px 2px;">未选微扰区（可点击上方目标标签一键生成，或在图上手动拖选）</div>';
+        return;
+      }
+      AppState.simZones.forEach((z, idx) => {
+        const row = document.createElement('div');
+        const title = z.label ? `${escapeHtml(z.label)}` : `微扰区${idx + 1}`;
+        const col = z.autoTarget ? (z.color || '#0d9488') : '#0f766e';
+        row.style.cssText = 'display:flex;align-items:center;gap:4px;font-size:11px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:5px;padding:3px 5px;color:#115e59;';
+        row.innerHTML = `<span style="font-weight:700;color:${col};min-width:34px;max-width:48px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${title}（支持改数字或直接在图上推拉边界/整体拖动）">${title}</span>`
+          + `<input type="number" step="0.005" data-simz-min="${z.uid}" value="${Number(z.xMin.toFixed(4))}" style="width:54px;padding:1px 3px;font-size:11px;border:1px solid #cbd5e1;border-radius:3px;text-align:right;background:#fff;" title="左边界电位 (V)" />`
+          + `<span style="color:#64748b;">~</span>`
+          + `<input type="number" step="0.005" data-simz-max="${z.uid}" value="${Number(z.xMax.toFixed(4))}" style="width:54px;padding:1px 3px;font-size:11px;border:1px solid #cbd5e1;border-radius:3px;text-align:right;background:#fff;" title="右边界电位 (V)" />`
+          + `<button type="button" class="btn btn-xs btn-danger" data-del-simz="${z.uid}" style="margin-left:auto;padding:1px 5px;">删</button>`;
+        const inpMin = row.querySelector('[data-simz-min]');
+        const inpMax = row.querySelector('[data-simz-max]');
+        const commitRange = () => {
+          const vMin = Number(inpMin.value), vMax = Number(inpMax.value);
+          if (!Number.isFinite(vMin) || !Number.isFinite(vMax)) return;
+          z.xMin = Math.min(vMin, vMax);
+          z.xMax = Math.max(vMin, vMax);
+          if (z.xMax - z.xMin < 1e-4) z.xMax = z.xMin + 0.002;
+          inpMin.value = Number(z.xMin.toFixed(4));
+          inpMax.value = Number(z.xMax.toFixed(4));
+          if (z.autoTarget && z.label) {
+            if (!AppState.simZoneOverrides || typeof AppState.simZoneOverrides !== 'object') AppState.simZoneOverrides = {};
+            AppState.simZoneOverrides[z.label] = { xMin: z.xMin, xMax: z.xMax };
+            saveUserPreferences(true);
+          }
+          renderPlot();
+        };
+        inpMin.addEventListener('change', commitRange);
+        inpMax.addEventListener('change', commitRange);
+        row.addEventListener('mouseenter', () => { AppState.hoverSimZoneUid = z.uid; renderPlot(); });
+        row.addEventListener('mouseleave', () => { if (AppState.hoverSimZoneUid === z.uid) { AppState.hoverSimZoneUid = null; renderPlot(); } });
+        row.querySelector('[data-del-simz]').addEventListener('click', () => {
+          if (z.autoTarget && z.label) {
+            AppState.simAutoTargetLabels = (AppState.simAutoTargetLabels || []).filter(l => l !== z.label);
+            if (AppState.simZoneOverrides) delete AppState.simZoneOverrides[z.label];
+            renderSimAutoTargetChips();
+            saveUserPreferences(true);
+          }
+          AppState.simZones = AppState.simZones.filter(x => x.uid !== z.uid);
+          renderSimZoneList(); renderPlot();
+        });
+        dom.simZoneList.appendChild(row);
+      });
+    }
+
     function bindEvents() {
       document.querySelectorAll('[data-dd]').forEach(btn => {
         btn.addEventListener('click', e => {
@@ -12125,8 +12403,8 @@
       document.querySelectorAll('[data-autosave]').forEach(btn => {
         btn.addEventListener('click', () => setAutoSaveInterval(Number(btn.dataset.autosave)));
       });
-      dom.miRestoreDraft.addEventListener('click', () => {
-        const raw = localStorage.getItem(AUTODRAFT_STORAGE_KEY);
+      dom.miRestoreDraft.addEventListener('click', async () => {
+        const raw = await loadLocalAutoDraft();
         if (!raw) { alert('本地暂无可恢复的自动草稿。'); return; }
         try { restoreProjectFromObject(JSON.parse(raw), '本地自动草稿'); }
         catch { alert('本地草稿已损坏。'); }
@@ -13111,227 +13389,13 @@
       dom.rngGlobalBrushOuter.addEventListener('change', () => { reapplyLastLiveOp('peak_reshape', false); });
       dom.selGlobalBrushDensify.addEventListener('change', () => { AppState.globalBrushDensify = Number(dom.selGlobalBrushDensify.value) || 1; reapplyLastLiveOp('peak_reshape', false); });
 
-      // 基线调平 (v4.5)
-      function autoFillBaselineMeanY() {
-        const s = getActiveSeries(); if (!s || s.curY.length === 0) return;
-        let sum = 0, cnt = 0;
-        for (let i = 0; i < s.curY.length; i++) {
-          const xv = s.curX[i], yv = s.curY[i];
-          if (Number.isNaN(xv) || Number.isNaN(yv)) continue;
-          let excl = false;
-          for (const z of AppState.blZones) if (xv >= z.xMin && xv <= z.xMax) { excl = true; break; }
-          if (!excl) { sum += yv; cnt++; }
-        }
-        if (cnt > 0) {
-          AppState.blTargetY = sum / cnt;
-          dom.numBlTargetY.value = Number(AppState.blTargetY.toPrecision(6));
-        }
-      }
-      function renderBlZoneList() {
-        dom.blZoneList.innerHTML = '';
-        if (AppState.blZones.length === 0) {
-          dom.blZoneList.innerHTML = '<div style="font-size:11px;color:#94a3b8;padding:4px 2px;">未框选保护区（将对整条曲线调平）</div>';
-          return;
-        }
-        AppState.blZones.forEach((z, idx) => {
-          const row = document.createElement('div');
-          row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;font-size:11px;background:#fffbeb;border:1px solid #fde68a;border-radius:5px;padding:3px 6px;color:#92400e;';
-          row.innerHTML = `<span>保护区${idx + 1}: [${formatTick(z.xMin)}, ${formatTick(z.xMax)}]</span><button class="btn btn-xs btn-danger" data-del-blz="${z.uid}">删</button>`;
-          row.querySelector('[data-del-blz]').addEventListener('click', () => {
-            AppState.blZones = AppState.blZones.filter(x => x.uid !== z.uid);
-            renderBlZoneList(); renderPlot();
-          });
-          dom.blZoneList.appendChild(row);
-        });
-      }
-      const SIM_EP_PALETTE = ['#7c3aed', '#0369a1', '#047857', '#b45309', '#be123c', '#0d9488', '#4338ca'];
-      function hitTestSimZone(pxX, pr) {
-        const zones = Array.isArray(AppState.simZones) ? AppState.simZones : [];
-        const edgeTol = 6;
-        // 优先命中边缘拉手，再命中框内
-        for (let i = zones.length - 1; i >= 0; i--) {
-          const z = zones[i];
-          const pxL = dataToPx(z.xMin, 0, pr).x, pxR = dataToPx(z.xMax, 0, pr).x;
-          const l = Math.min(pxL, pxR), r = Math.max(pxL, pxR);
-          const distL = Math.abs(pxX - l), distR = Math.abs(pxX - r);
-          if (distL <= edgeTol || distR <= edgeTol) {
-            return { zone: z, part: distL <= distR ? 'left' : 'right' };
-          }
-        }
-        for (let i = zones.length - 1; i >= 0; i--) {
-          const z = zones[i];
-          const pxL = dataToPx(z.xMin, 0, pr).x, pxR = dataToPx(z.xMax, 0, pr).x;
-          const l = Math.min(pxL, pxR), r = Math.max(pxL, pxR);
-          if (pxX >= l && pxX <= r) return { zone: z, part: 'body' };
-        }
-        return null;
-      }
-      function getSimCurveXBounds() {
-        let minX = Infinity, maxX = -Infinity;
-        for (const s of (AppState.series || [])) {
-          if (!s || !s.curX || s.curX.length === 0) continue;
-          for (let i = 0; i < s.curX.length; i++) {
-            const v = s.curX[i];
-            if (Number.isFinite(v)) { if (v < minX) minX = v; if (v > maxX) maxX = v; }
-          }
-        }
-        return (minX < maxX) ? { minX, maxX } : null;
-      }
-      function renderSimAutoTargetChips() {
-        if (!dom.simAutoTargetChips) return;
-        const eps = Array.isArray(AppState.sigmaTargetEps) ? AppState.sigmaTargetEps : [];
-        const selSet = new Set(Array.isArray(AppState.simAutoTargetLabels) ? AppState.simAutoTargetLabels : []);
-        dom.simAutoTargetChips.innerHTML = '';
-        if (eps.length === 0) {
-          dom.simAutoTargetChips.innerHTML = '<span style="font-size:10.5px;color:#94a3b8;">暂无目标电位（可在「计算 σ → 多目标电位批量」中添加）</span>';
-          return;
-        }
-        eps.forEach((item, idx) => {
-          const lbl = String(item.label || `目标${idx + 1}`).trim();
-          const ep = Number(item.ep);
-          const active = selSet.has(lbl);
-          const col = SIM_EP_PALETTE[idx % SIM_EP_PALETTE.length];
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'btn btn-xs';
-          btn.style.cssText = active
-            ? `padding:2px 6px;font-size:10.5px;border-color:${col};background:${col};color:#fff;font-weight:600;`
-            : `padding:2px 6px;font-size:10.5px;border-color:#cbd5e1;background:#fff;color:#334155;`;
-          btn.title = `${lbl} (${Number.isFinite(ep) ? (ep >= 0 ? '+' : '') + ep + 'V' : '--'})：点击${active ? '取消' : '自动生成'}重点微扰区`;
-          btn.textContent = `${active ? '✓ ' : ''}${lbl}`;
-          btn.addEventListener('click', () => {
-            const next = new Set(Array.isArray(AppState.simAutoTargetLabels) ? AppState.simAutoTargetLabels : []);
-            if (next.has(lbl)) next.delete(lbl); else next.add(lbl);
-            AppState.simAutoTargetLabels = Array.from(next);
-            syncAutoTargetSimZones(true);
-            saveUserPreferences(true);
-          });
-          dom.simAutoTargetChips.appendChild(btn);
-        });
-      }
-      function syncAutoTargetSimZones(announce = false) {
-        const halfW = Math.max(0.002, Math.min(0.5, Number(AppState.simAutoEpHalfWidth) || 0.02));
-        const eps = Array.isArray(AppState.sigmaTargetEps) ? AppState.sigmaTargetEps : [];
-        const selSet = new Set(Array.isArray(AppState.simAutoTargetLabels) ? AppState.simAutoTargetLabels : []);
-        const manualZones = (AppState.simZones || []).filter(z => !z.autoTarget);
-        const bounds = getSimCurveXBounds();
-        const picked = [];
-        let skippedOut = 0;
-        eps.forEach((item, idx) => {
-          const lbl = String(item.label || `目标${idx + 1}`).trim();
-          const ep = Number(item.ep);
-          if (!selSet.has(lbl) || !Number.isFinite(ep)) return;
-          if (bounds && (ep + halfW < bounds.minX || ep - halfW > bounds.maxX)) {
-            skippedOut++;
-            return;
-          }
-          picked.push({
-            label: lbl,
-            ep,
-            color: SIM_EP_PALETTE[idx % SIM_EP_PALETTE.length],
-            xMin: ep - halfW,
-            xMax: ep + halfW
-          });
-        });
-        // 按电位升序排列，相邻区间若重叠自动在中点截断防互相干扰
-        picked.sort((a, b) => a.ep - b.ep);
-        for (let i = 0; i < picked.length - 1; i++) {
-          const cur = picked[i], nxt = picked[i + 1];
-          if (cur.xMax > nxt.xMin) {
-            const mid = (cur.ep + nxt.ep) / 2;
-            const gap = Math.min(0.0005, Math.abs(nxt.ep - cur.ep) * 0.02);
-            cur.xMax = Math.max(cur.ep, mid - gap);
-            nxt.xMin = Math.min(nxt.ep, mid + gap);
-          }
-        }
-        const autoZones = [];
-        const overrides = (AppState.simZoneOverrides && typeof AppState.simZoneOverrides === 'object') ? AppState.simZoneOverrides : {};
-        for (const p of picked) {
-          const ov = overrides[p.label];
-          let xMin = (ov && Number.isFinite(Number(ov.xMin))) ? Number(ov.xMin) : p.xMin;
-          let xMax = (ov && Number.isFinite(Number(ov.xMax))) ? Number(ov.xMax) : p.xMax;
-          if (xMin > xMax) { const tmp = xMin; xMin = xMax; xMax = tmp; }
-          if (bounds) {
-            xMin = Math.max(bounds.minX, xMin);
-            xMax = Math.min(bounds.maxX, xMax);
-          }
-          if (xMax > xMin) {
-            autoZones.push({
-              uid: AppState.simZoneUidCounter++,
-              xMin, xMax,
-              autoTarget: true,
-              label: p.label,
-              ep: p.ep,
-              color: p.color
-            });
-          }
-        }
-        AppState.simZones = [...autoZones, ...manualZones];
-        renderSimAutoTargetChips();
-        renderSimZoneList();
-        renderPlot();
-        if (announce) {
-          const skipTip = skippedOut > 0 ? `（已跳过 ${skippedOut} 个超出当前曲线电位范围的目标）` : '';
-          setStatus(autoZones.length > 0
-            ? `已按目标电位自动生成 ${autoZones.length} 个重点微扰区（半宽 ±${halfW} V）${skipTip}。`
-            : `已更新目标微扰区（当前无自动微扰区）${skipTip}。`);
-        }
-      }
-      function renderSimZoneList() {
-        dom.simZoneList.innerHTML = '';
-        if (AppState.simZones.length === 0) {
-          dom.simZoneList.innerHTML = '<div style="font-size:11px;color:#94a3b8;padding:4px 2px;">未选微扰区（可点击上方目标标签一键生成，或在图上手动拖选）</div>';
-          return;
-        }
-        AppState.simZones.forEach((z, idx) => {
-          const row = document.createElement('div');
-          const title = z.label ? `${escapeHtml(z.label)}` : `微扰区${idx + 1}`;
-          const col = z.autoTarget ? (z.color || '#0d9488') : '#0f766e';
-          row.style.cssText = 'display:flex;align-items:center;gap:4px;font-size:11px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:5px;padding:3px 5px;color:#115e59;';
-          row.innerHTML = `<span style="font-weight:700;color:${col};min-width:34px;max-width:48px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${title}（支持改数字或直接在图上推拉边界/整体拖动）">${title}</span>`
-            + `<input type="number" step="0.005" data-simz-min="${z.uid}" value="${Number(z.xMin.toFixed(4))}" style="width:54px;padding:1px 3px;font-size:11px;border:1px solid #cbd5e1;border-radius:3px;text-align:right;background:#fff;" title="左边界电位 (V)" />`
-            + `<span style="color:#64748b;">~</span>`
-            + `<input type="number" step="0.005" data-simz-max="${z.uid}" value="${Number(z.xMax.toFixed(4))}" style="width:54px;padding:1px 3px;font-size:11px;border:1px solid #cbd5e1;border-radius:3px;text-align:right;background:#fff;" title="右边界电位 (V)" />`
-            + `<button type="button" class="btn btn-xs btn-danger" data-del-simz="${z.uid}" style="margin-left:auto;padding:1px 5px;">删</button>`;
-          const inpMin = row.querySelector('[data-simz-min]');
-          const inpMax = row.querySelector('[data-simz-max]');
-          const commitRange = () => {
-            const vMin = Number(inpMin.value), vMax = Number(inpMax.value);
-            if (!Number.isFinite(vMin) || !Number.isFinite(vMax)) return;
-            z.xMin = Math.min(vMin, vMax);
-            z.xMax = Math.max(vMin, vMax);
-            if (z.xMax - z.xMin < 1e-4) z.xMax = z.xMin + 0.002;
-            inpMin.value = Number(z.xMin.toFixed(4));
-            inpMax.value = Number(z.xMax.toFixed(4));
-            if (z.autoTarget && z.label) {
-              if (!AppState.simZoneOverrides || typeof AppState.simZoneOverrides !== 'object') AppState.simZoneOverrides = {};
-              AppState.simZoneOverrides[z.label] = { xMin: z.xMin, xMax: z.xMax };
-              saveUserPreferences(true);
-            }
-            renderPlot();
-          };
-          inpMin.addEventListener('change', commitRange);
-          inpMax.addEventListener('change', commitRange);
-          row.addEventListener('mouseenter', () => { AppState.hoverSimZoneUid = z.uid; renderPlot(); });
-          row.addEventListener('mouseleave', () => { if (AppState.hoverSimZoneUid === z.uid) { AppState.hoverSimZoneUid = null; renderPlot(); } });
-          row.querySelector('[data-del-simz]').addEventListener('click', () => {
-            if (z.autoTarget && z.label) {
-              AppState.simAutoTargetLabels = (AppState.simAutoTargetLabels || []).filter(l => l !== z.label);
-              if (AppState.simZoneOverrides) delete AppState.simZoneOverrides[z.label];
-              renderSimAutoTargetChips();
-              saveUserPreferences(true);
-            }
-            AppState.simZones = AppState.simZones.filter(x => x.uid !== z.uid);
-            renderSimZoneList(); renderPlot();
-          });
-          dom.simZoneList.appendChild(row);
-        });
-      }
+      // 基线调平与重点微扰区函数已提升至顶层作用域 (v6.16.0 O-1)，保留 window 别名以兼容外部调用
       window.autoFillBaselineMeanY = autoFillBaselineMeanY;
       window.renderBlZoneList = renderBlZoneList;
       window.renderSimZoneList = renderSimZoneList;
       window.renderSimAutoTargetChips = renderSimAutoTargetChips;
       window.syncAutoTargetSimZones = syncAutoTargetSimZones;
+      window.hitTestSimZone = hitTestSimZone;
 
       dom.blModeBtns.forEach(btn => btn.addEventListener('click', () => { AppState.blMode = btn.dataset.blMode; AppState.movePickingRefY = false; dom.btnPickBaseY.classList.remove('btn-primary'); dom.btnPickBaseY.textContent = '吸取参考 Y'; updateBlModeUI(); updateCanvasCursor(); renderPlot(); }));
       dom.blRegionSubBtns.forEach(btn => btn.addEventListener('click', () => { AppState.blRegionSub = btn.dataset.blRegionSub; AppState.movePickingRefY = false; dom.btnPickBaseY.classList.remove('btn-primary'); dom.btnPickBaseY.textContent = '吸取参考 Y'; updateBlModeUI(); updateCanvasCursor(); renderPlot(); }));
@@ -15937,7 +16001,6 @@
       }
 
       // 绑定一键自动计算 LOD 与跨项目对比库弹窗事件
-      if (dom.btnTopAutoLod) dom.btnTopAutoLod.addEventListener('click', openAutoLodModal);
       if (dom.btnAutoCalcProjectLod) dom.btnAutoCalcProjectLod.addEventListener('click', openAutoLodModal);
       if (dom.btnTopLodLib) dom.btnTopLodLib.addEventListener('click', openLodLibModal);
       if (dom.btnOpenLodLibModal) dom.btnOpenLodLibModal.addEventListener('click', openLodLibModal);
@@ -16744,6 +16807,7 @@
         savedSigmas: dedupeSavedSigmas(strategy === 'push' ? [...(localData.savedSigmas || [])] : mergeById(localData.savedSigmas, remoteData.savedSigmas)),
         savedLods: sanitizeAndDedupeSavedLods(strategy === 'push' ? [...(localData.savedLods || [])] : mergeById(localData.savedLods, remoteData.savedLods)),
         lodBenchmarks: strategy === 'push' ? [...(localData.lodBenchmarks || [])] : mergeById(localData.lodBenchmarks, remoteData.lodBenchmarks),
+        pendingBlankPlan: strategy === 'push' ? (localData.pendingBlankPlan || null) : (strategy === 'pull' ? (remoteData.pendingBlankPlan || localData.pendingBlankPlan || null) : (localData.pendingBlankPlan || remoteData.pendingBlankPlan || null)),
         preferences: mergedPrefs
       };
     }
@@ -16882,6 +16946,7 @@
           savedSigmas: AppState.savedSigmas,
           savedLods: AppState.savedLods,
           lodBenchmarks: AppState.lodBenchmarks,
+          pendingBlankPlan: loadPendingBlankPlan(),
           preferences: collectUserPreferences()
         };
         const merged = mergeCloudPayload(localData, remoteData, strategy);
@@ -16903,6 +16968,7 @@
         AppState.savedSigmas = merged.savedSigmas;
         AppState.savedLods = merged.savedLods;
         if (Array.isArray(merged.lodBenchmarks)) AppState.lodBenchmarks = merged.lodBenchmarks;
+        savePendingBlankPlan(merged.pendingBlankPlan || null);
         try {
           localStorage.setItem(SIGMA_STORAGE_KEY, JSON.stringify(AppState.savedSigmas));
           localStorage.setItem(LOD_STORAGE_KEY, JSON.stringify(AppState.savedLods));
@@ -16951,8 +17017,10 @@
     const isNewWindowLaunch = new URLSearchParams(window.location.search).has('newwin');
     if (isNewWindowLaunch) {
       setStatus('已打开新独立窗口：请导入或拖入另一个 .wkdp 工程，两窗口支持右键跨工程复制/粘贴子项目。');
-    } else if (localStorage.getItem(AUTODRAFT_STORAGE_KEY)) {
-      setStatus('检测到上次本地自动草稿：如需继续上次未完成工作，可点顶部「保存 ▾ → 恢复上次本地自动草稿」。');
+    } else {
+      hasLocalAutoDraft().then(has => {
+        if (has) setStatus('检测到上次本地自动草稿（IndexedDB 大容量缓存）：如需继续上次未完成工作，可点顶部「保存 ▾ → 恢复上次本地自动草稿」。');
+      }).catch(() => {});
     }
 
     /* 防误关闭未保存编辑提示 */
