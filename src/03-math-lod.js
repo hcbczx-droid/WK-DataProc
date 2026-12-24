@@ -412,8 +412,8 @@
     }
 
     /* =========================================================================
-       非破坏性空白实验版本化调优与跨项目 LOD 联动引擎 (v6.15.0)
-       规则：保留原始空白曲线不变；关闭当前 .wkdp 前的所有同步调优合并为同一次空白实验
+       非破坏性空白实验版本化校准与跨项目 LOD 联动引擎 (v6.15.0)
+       规则：保留原始空白曲线不变；关闭当前 .wkdp 前的所有同步校准合并为同一次空白实验
        （与原空白同级并列，如 空白__S-1:2.17_第2次）；支持按次切换/删除与跨项目同步刷新
        ========================================================================= */
     function isBlankDataset(ds) {
@@ -759,7 +759,7 @@
         seriesArr.forEach((s, i) => { if (s && s.visible && s.curX && s.curY && s.curY.length >= 2) visIdxs.push(i); });
         if (visIdxs.length < 2) continue;
 
-        if (isAct) pushHistoryBatch(`空白实验调优 (${targetBlankDs.name})`, visIdxs);
+        if (isAct) pushHistoryBatch(`空白实验校准 (${targetBlankDs.name})`, visIdxs);
         const minLen = Math.min(...visIdxs.map(i => seriesArr[i].curY.length));
         const refX = seriesArr[visIdxs[0]].curX;
 
@@ -1493,7 +1493,7 @@
         const st = AppState.peakStats.find(p => p.uid === lodRow.statUid);
         if (st) registerSeries(st.seriesIdx, st.xMinSel, st.xMaxSel, st.rowIdx);
       }
-      // 3) 兜底按条件名 / 浓度数值匹配所有同名主曲线与 [模拟_k] 平行曲线
+      // 3) 兜底按条件名 / 浓度数值匹配所有同名主曲线与 [平行_k] 平行曲线
       if (seriesMap.size === 0 && Number.isFinite(lodRow.conc)) {
         for (let i = 0; i < AppState.series.length; i++) {
           const ser = AppState.series[i];
@@ -2469,7 +2469,7 @@
       return outY;
     }
 
-    /** 误差仿真测试曲线生成器（v5.5.4：框选区内平滑峰形微变 + 框选区外有界低频基线分离，强制 [模拟] 标识） */
+    /** 平行测试曲线生成器（v5.5.4：框选区内平滑峰形微变 + 框选区外有界低频基线分离，强制 [平行] 标识） */
     /** Möbius 分式平滑重映射 + PCHIP 三次保形插值 + 可选实测微起伏：
      *  围绕真实峰顶独立调整半峰宽（FWHM）、左右不对称拖尾与上升/下降沿实测微起伏（轻度斜率顿挫与采样微折感），
      *  严格锁死峰位/峰高与左右基线端点不变。 */

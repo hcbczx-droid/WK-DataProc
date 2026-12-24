@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * WK-DataProc 零依赖单文件构建器 (v6.16.0)
+ * WK-DataProc 零依赖单文件构建器 (v6.16.1)
  * 将 src/ 下的模块化源码无损拼装为单文件 index.html，兼顾：
  *   1. 开发态按模块阅读/编辑（每次仅读 1 个模块，省 70%-85% Token）；
  *   2. 运行态单文件零外部依赖（双击 file:// 与 GitHub Pages PWA 100% 兼容）。
@@ -26,6 +26,7 @@ export const JS_MODULES = [
   '04-canvas.js',
   '05-interaction.js',
   '06-ui-tables.js',
+  '06b-lod-library.js',
   '07-cloud-sync.js',
 ];
 

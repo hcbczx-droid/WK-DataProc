@@ -257,7 +257,7 @@
       ctx.fillText('Peak Response Y', 0, 0); ctx.restore();
     }
 
-    /** 从曲线名称提取条件/浓度基准名（自动剥离 [模拟_k]、-1、_1、#1、(1)、平行1、rep1 等平行后缀） */
+    /** 从曲线名称提取条件/浓度基准名（自动剥离 [平行_k]、-1、_1、#1、(1)、平行1、rep1 等平行后缀） */
     function extractConditionNameFromSeries(name) {
       let s = String(name || '').trim();
       s = s.replace(/\[(?:平行|模拟)[_\-\s]*\d+\]$/i, '').trim();

@@ -8,7 +8,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.16.0</span>
+        <span class="ver">v6.16.1</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -169,7 +169,7 @@
           <div id="statModesGrid" class="mode-grid" style="display:none;">
             <button class="btn mode-btn" data-mode="stat_box">框选寻峰</button>
             <button class="btn mode-btn" data-mode="stat_pick">手动选点</button>
-            <button class="btn mode-btn" data-mode="stat_sim" style="grid-column:span 2;">误差仿真测试 [平行]</button>
+            <button class="btn mode-btn" data-mode="stat_sim" style="grid-column:span 2;">平行曲线测试 [平行]</button>
           </div>
 
           <div id="calcModesGrid" class="mode-grid" style="display:none;">
@@ -649,7 +649,7 @@
         </div>
 
         <div class="panel-section stat-theme" id="panelStatSimOpts" style="display:none;">
-          <div class="panel-title" style="color:var(--stat-color);"><span>误差仿真测试</span></div>
+          <div class="panel-title" style="color:var(--stat-color);"><span>平行曲线测试</span></div>
           <div style="margin-bottom:6px;padding-bottom:6px;border-bottom:1px dashed var(--border);">
             <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:#475569;margin-bottom:4px;">
               <span>选择基准曲线（可多选）</span>
@@ -863,7 +863,7 @@
                     <option value="global">整条空白曲线等比缩放</option>
                   </select>
                 </div>
-                <button class="btn btn-sm btn-calc" id="btnApplySigmaToBlank" style="width:100%;justify-content:center;" title="按上方预演倍率反向平滑缩放关联空白数据集的平行曲线，使空白数据、σ、LOD 与文献分级四者严格自洽">按预演倍率同步调优空白曲线</button>
+                <button class="btn btn-sm btn-calc" id="btnApplySigmaToBlank" style="width:100%;justify-content:center;" title="按上方预演倍率反向平滑缩放关联空白数据集的平行曲线，使空白数据、σ、LOD 与文献分级四者严格自洽">按预演倍率同步校准空白曲线</button>
               </div>
             </div>
           </div>
@@ -1311,11 +1311,11 @@
         </div>
         <span id="lodLibStatsBadge" style="font-size:11.5px;color:#64748b;">共 0 条记录</span>
       </div>
-      <!-- 全库 σ 预演、达标反推与非破坏性空白实验调优栏 (v6.15.0) -->
+      <!-- 全库 σ 预演、达标反推与非破坏性空白实验校准栏 (v6.15.0) -->
       <div class="lod-lib-preview-bar" id="lodLibPreviewBar">
         <div class="lod-lib-preview-row">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-            <strong style="color:#6d28d9;">σ 预演调优:</strong>
+            <strong style="color:#6d28d9;">σ 预演校准:</strong>
             <select id="selLodLibPreviewScope" style="padding:2px 6px;border:1px solid #c4b5fd;border-radius:4px;font-size:11.5px;background:#fff;">
               <option value="cell">选中格 (电极×目标物)</option>
               <option value="analyte">按当前目标物</option>
@@ -1344,7 +1344,7 @@
               <option value="local">仅调对应目标电位区 (±0.08V)</option>
               <option value="full">整条空白曲线同步缩放</option>
             </select>
-            <button class="btn btn-xs btn-calc" id="btnLodLibApplyBlank" title="保留原空白曲线，在当前工程新建/更新本次会话的空白实验数据集（如 _第2次），并联动刷新跨项目 LOD 库">按预演倍率同步调优空白曲线</button>
+            <button class="btn btn-xs btn-calc" id="btnLodLibApplyBlank" title="保留原空白曲线，在当前工程新建/更新本次会话的空白实验数据集（如 _第2次），并联动刷新跨项目 LOD 库">按预演倍率同步校准空白曲线</button>
             <button class="btn btn-xs" id="btnLodLibBlankRuns" title="查看、切换或删除各电极的空白实验记录（第1次原始 / 第2次…）">空白实验管理 (0)</button>
           </div>
         </div>

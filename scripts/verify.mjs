@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * WK-DataProc 0-Token 自动化发版质检与回归脚本 (v6.16.0)
+ * WK-DataProc 0-Token 自动化发版质检与回归脚本 (v6.16.1)
  * 每次改版发布前运行：node scripts/verify.mjs
  *
  * 检查项：
@@ -10,11 +10,13 @@
  *   4. 顶层作用域 → bindEvents() 内部函数跨作用域泄漏扫描（防 ReferenceError）
  *   5. index.html 版本号与 sw.js CACHE_NAME 严格一致
  *   6. 核心算法 E2E 回归（电极归并、_第N次 剥离、非破坏空白实验新建/会话复用/删除回退、跨项目最严反推）
+ *   7. MCP 服务端与无头核心（mcp/server.mjs, core/*.mjs）语法门禁
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { assembleIndexHtml } from './build.mjs';
 
@@ -35,7 +37,7 @@ if (fs.existsSync(path.join(ROOT, 'src', 'head.html'))) {
   const h1 = crypto.createHash('sha256').update(html, 'utf8').digest('hex');
   const h2 = crypto.createHash('sha256').update(built, 'utf8').digest('hex');
   if (h1 !== h2) fail('index.html 与 src/ 不同步，请先运行 node scripts/build.mjs');
-  console.log('[PASS] 1/6 src/ <-> index.html 字节级同步一致');
+  console.log('[PASS] 1/7 src/ <-> index.html 字节级同步一致');
 }
 
 // 2) <script> 语法检查
@@ -47,7 +49,7 @@ try {
 } catch (err) {
   fail(`JS 语法错误: ${err.message}`);
 }
-console.log('[PASS] 2/6 <script> 语法校验通过');
+console.log('[PASS] 2/7 <script> 语法校验通过');
 
 // 3) DOM ID 唯一性 & 零死引用检查
 const htmlPart = html.slice(html.indexOf('<body>'), html.indexOf('<script>'));
@@ -58,7 +60,7 @@ const htmlIdSet = new Set(htmlIds);
 const domRefs = [...script.matchAll(/document\.getElementById\(['"]([^'"]+)['"]\)/g)].map(m => m[1]);
 const missingDom = [...new Set(domRefs.filter(id => !htmlIdSet.has(id) && !script.includes(`id="${id}"`) && !script.includes(`id='${id}'`)))];
 if (missingDom.length > 0) fail(`JS 存在死 DOM 引用: ${missingDom.join(', ')}`);
-console.log(`[PASS] 3/6 DOM ID 完整性通过 (${htmlIds.length} 个 ID, 0 重复, 0 死引用)`);
+console.log(`[PASS] 3/7 DOM ID 完整性通过 (${htmlIds.length} 个 ID, 0 重复, 0 死引用)`);
 
 // 4) 顶层 → bindEvents() 跨作用域裸调扫描
 const bindIdx = script.indexOf('function bindEvents()');
@@ -76,7 +78,7 @@ for (const fn of bindFns) {
   if (re.test(nonCommentTop)) bareLeaks.push(fn);
 }
 if (bareLeaks.length > 0) fail(`检测到顶层跨作用域裸调 bindEvents 内部函数: ${bareLeaks.join(', ')}`);
-console.log(`[PASS] 4/6 作用域安全扫描通过 (${topFns.size} 顶层函数, 0 裸调泄漏)`);
+console.log(`[PASS] 4/7 作用域安全扫描通过 (${topFns.size} 顶层函数, 0 裸调泄漏)`);
 
 // 5) index.html 与 sw.js 版本号严格同步检查
 const verHtml = (html.match(/class="ver">(v[\d.]+)/) || [])[1];
@@ -84,7 +86,7 @@ const verSw = (sw.match(/CACHE_NAME\s*=\s*'wk-dataproc-(v[\d.]+)'/) || [])[1];
 if (!verHtml || !verSw || verHtml !== verSw) {
   fail(`版本号不同步: index.html=${verHtml} vs sw.js=${verSw}`);
 }
-console.log(`[PASS] 5/6 版本号一致 (${verHtml})`);
+console.log(`[PASS] 5/7 版本号一致 (${verHtml})`);
 
 // 6) 核心算法 E2E 回归测试
 function extractFn(name) {
@@ -175,5 +177,18 @@ const testCode = `
 `;
 vm.runInContext(testCode, sandbox);
 sandbox.__run();
-console.log('[PASS] 6/6 核心算法与空白实验回归 E2E 通过');
+console.log('[PASS] 6/7 核心算法与空白实验回归 E2E 通过');
+
+// 7) MCP 服务端与无头核心语法门禁（防止 mcp/ 与 core/ 静默退化）
+const extraNodeFiles = ['mcp/server.mjs', 'core/dataproc-core.mjs', 'core/plot-renderer.mjs'];
+for (const rel of extraNodeFiles) {
+  const full = path.join(ROOT, rel);
+  if (!fs.existsSync(full)) fail(`缺失核心/MCP 文件: ${rel}`);
+  try {
+    execFileSync(process.execPath, ['--check', full], { stdio: 'pipe' });
+  } catch (err) {
+    fail(`${rel} 语法错误: ${err.stderr ? err.stderr.toString('utf8').trim() : err.message}`);
+  }
+}
+console.log(`[PASS] 7/7 MCP 与无头核心语法校验通过 (${extraNodeFiles.length} 个模块)`);
 console.log('ALL_VERIFY_CHECKS_PASSED');

@@ -294,7 +294,7 @@
       // 基线调平参数 (v4.5 / v5.7 支持框选抹平 / v6.2 整合压平对齐)
       blMode: 'whole', blRegionSub: 'auto', blScope: 'active', blTargetY: NaN, blModel: 'smooth', blStrength: 85,
       blProtect: 'shift', blFeather: 10, blRegionRipple: 0.30, blRegionFeather: 5, blRegionDensify: 1, blZones: [], blZoneUidCounter: 1, blPickingY: false,
-      // 误差仿真测试参数 (v4.5 / v5.1 支持多曲线选择)
+      // 平行曲线测试参数 (v4.5 / v5.1 支持多曲线选择)
       simCount: 3, simPeakRsd: 2.0, simShiftX: 0, simFwhmSpread: 8, simSkewSpread: 15, simBaseNoise: 0.8, simBaseUnit: 'pct', simBaseWave: 45, simAutoEpHalfWidth: 0.02, simAutoTargetLabels: [], simZoneOverrides: {}, simZoneOnlyResim: false, hoverSimZoneUid: null, simZones: [], simZoneUidCounter: 1, simSelectedIds: new Set(),
       // 误差棒计算状态 (v5.1)
       errBarRows: [],           // Array<{ uid, label, values: number[], source }>
@@ -407,7 +407,7 @@
       errBarLastView: null,
 
       // 工程保存与定时自动保存状态 (v4.3)
-      projectSessionId: `sess_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, // 本次打开 .wkdp 会话ID：关闭前所有空白调优合并为一次空白实验 (v6.15.0)
+      projectSessionId: `sess_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, // 本次打开 .wkdp 会话ID：关闭前所有空白校准合并为一次空白实验 (v6.15.0)
       projectFileHandle: null,  // File System Access API 句柄（用于静默覆盖保存）
       projectFileName: '',
       projectExtraMeta: {},     // 透传工作流顶层元数据（sourceDir / batchDate 等）
@@ -1202,7 +1202,7 @@
         p.yStr = getFormattedSeriesVal(s, p.rowIdx, 'y');
       }
       if (AppState.liveSigmaDatasetId === AppState.activeDatasetId) syncLiveSigmaFromBoundDataset();
-      // 按条件名建立当前峰统计实时索引（兜底重连，防止重寻峰/旧工程/新增模拟曲线后 uid 断链）
+      // 按条件名建立当前峰统计实时索引（兜底重连，防止重寻峰/旧工程/新增平行曲线后 uid 断链）
       const statsByCond = new Map();
       for (const st of AppState.peakStats) {
         const s = AppState.series[st.seriesIdx];
@@ -1211,7 +1211,7 @@
         statsByCond.get(cond).push(st);
       }
 
-      // 级联更新误差棒汇总表（优先按 statUids 同步，断链或同条件新增模拟曲线时自动按条件名重拉）
+      // 级联更新误差棒汇总表（优先按 statUids 同步，断链或同条件新增平行曲线时自动按条件名重拉）
       const errByUid = new Map();
       const errByConc = new Map();
       const errScale = Number(AppState.errBarScale) || 1;
@@ -1415,7 +1415,7 @@
         if (proj[k] !== undefined) extraMeta[k] = proj[k];
       }
       AppState.projectExtraMeta = extraMeta;
-      // 每次打开/恢复 .wkdp 开启独立会话ID，确保关闭前的所有空白调优合并为一次新空白实验 (v6.15.0)
+      // 每次打开/恢复 .wkdp 开启独立会话ID，确保关闭前的所有空白校准合并为一次新空白实验 (v6.15.0)
       AppState.projectSessionId = `sess_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       const restoredDatasets = proj.datasets.map((ds, idx) => {
         const st = ds.state || {};
@@ -1813,7 +1813,7 @@
       pan:        '平移视图：左键拖动画布平移视角，滚轮缩放，双击重置视图。',
       stat_box:   '框选寻峰：横向框选区间，自动按数据表顺序找出可见曲线最高峰 (X, Y) 并记录标注。',
       stat_pick:  '手动选点：直接点击图上数据点记录 (X, Y)；也可在统计表点“重选”修改错误点。',
-      stat_sim:   '误差仿真测试：可先框选重点微扰峰区（可多选），点击生成带 [平行] 标识的平行曲线用于算法与敏感性验证。',
+      stat_sim:   '平行曲线测试：可先框选重点微扰峰区（可多选），点击生成带 [平行] 标识的平行曲线用于重复性与敏感性评估。',
       calc_sigma: '计算 σ：在空白曲线图上框选峰区间、点击固定电位或逐点取数，实时算样本标准偏差 σ 并命名永久保存。',
       calc_lod:   'LOD 计算：从峰统计表一键导入或粘贴 (浓度C, 峰高Y)，勾选线性段自动画散点拟合直线得斜率 S，选用已存 σ 即得 LOD。',
       calc_errbar:'误差棒计算：从峰统计一键导入或粘贴多组平行峰值，实时计算均值 Mean、样本标准偏差 SD (yEr±) 与 RSD%，支持预览与导出至 Origin 绘误差棒。'

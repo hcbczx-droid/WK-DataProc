@@ -2,6 +2,13 @@
 
 All notable changes to **WK-DataProc** are documented in this file.
 
+## [v6.16.1] - 2026-12-24
+- **专项体检工程加固与模块拆分（W1 ~ W4）**：
+  - **公开仓数据防泄露加固（W1）**：完善 `.gitignore`，显式忽略 `数据保存/`、`*.wkdp`、`*.xlsx`、`*.dat`，防止本地实验工程误推送至公开仓库或 GitHub Pages；
+  - **发版质检升级至 7 项门禁（W2）**：[scripts/verify.mjs](./scripts/verify.mjs) 新增第 7 项门禁，同步校验 `mcp/server.mjs`、`core/dataproc-core.mjs` 与 `core/plot-renderer.mjs` 语法完整性；
+  - **界面科研表述统一（W3）**：统一 `src/` 中 37 处面向用户的按钮、提示与状态栏文案为客观科研中性表述（完整保留 10 处历史 `.wkdp` 兼容解析规则，老工程零破坏）；
+  - **核心 UI 模块再拆解（W4）**：零闭包依赖将 `src/06-ui-tables.js` 中的全项目一键算 LOD 与全局 LOD 对比库独立拆分为 [src/06b-lod-library.js](./src/06b-lod-library.js)（1,588 行），原 `06-ui-tables.js` 缩减至 4,635 行，并同步更新 [scripts/build.mjs](./scripts/build.mjs) 与 [AI_HANDOFF.md](./AI_HANDOFF.md)。
+
 ## [v6.16.0] - 2026-12-22
 - **全量体检专项架构升级与隐患根除（O-1 ~ O-6）**：
   - **消除跨作用域崩溃隐患（O-1）**：将 `hitTestSimZone`、`autoFillBaselineMeanY`、`renderBlZoneList`、`renderSimZoneList` 及关联重点微扰区函数全部提升至顶层作用域，根除统计模式微扰区画布交互的 `ReferenceError` 定时炸弹；

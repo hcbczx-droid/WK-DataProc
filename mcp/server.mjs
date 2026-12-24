@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * WK-DataProc Headless MCP Server (v5.3)
+ * WK-DataProc Headless MCP Server (v6.16.1)
  * Zero-dependency JSON-RPC 2.0 stdio MCP Server exposing 6 compact tools
  * to operate WK-DataProc's core electrochemical/materials curve engine.
  */
@@ -8,7 +8,7 @@
 import readline from 'node:readline';
 import { DataProcSession } from '../core/dataproc-core.mjs';
 
-const SERVER_INFO = { name: 'wk-dataproc', version: '6.16.0' };
+const SERVER_INFO = { name: 'wk-dataproc', version: '6.16.1' };
 const PROTOCOL_VERSION = '2024-11-05';
 const session = new DataProcSession();
 

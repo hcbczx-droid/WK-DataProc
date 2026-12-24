@@ -489,7 +489,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.16.0</span>
+        <span class="ver">v6.16.1</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -650,7 +650,7 @@
           <div id="statModesGrid" class="mode-grid" style="display:none;">
             <button class="btn mode-btn" data-mode="stat_box">框选寻峰</button>
             <button class="btn mode-btn" data-mode="stat_pick">手动选点</button>
-            <button class="btn mode-btn" data-mode="stat_sim" style="grid-column:span 2;">误差仿真测试 [平行]</button>
+            <button class="btn mode-btn" data-mode="stat_sim" style="grid-column:span 2;">平行曲线测试 [平行]</button>
           </div>
 
           <div id="calcModesGrid" class="mode-grid" style="display:none;">
@@ -1130,7 +1130,7 @@
         </div>
 
         <div class="panel-section stat-theme" id="panelStatSimOpts" style="display:none;">
-          <div class="panel-title" style="color:var(--stat-color);"><span>误差仿真测试</span></div>
+          <div class="panel-title" style="color:var(--stat-color);"><span>平行曲线测试</span></div>
           <div style="margin-bottom:6px;padding-bottom:6px;border-bottom:1px dashed var(--border);">
             <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:#475569;margin-bottom:4px;">
               <span>选择基准曲线（可多选）</span>
@@ -1344,7 +1344,7 @@
                     <option value="global">整条空白曲线等比缩放</option>
                   </select>
                 </div>
-                <button class="btn btn-sm btn-calc" id="btnApplySigmaToBlank" style="width:100%;justify-content:center;" title="按上方预演倍率反向平滑缩放关联空白数据集的平行曲线，使空白数据、σ、LOD 与文献分级四者严格自洽">按预演倍率同步调优空白曲线</button>
+                <button class="btn btn-sm btn-calc" id="btnApplySigmaToBlank" style="width:100%;justify-content:center;" title="按上方预演倍率反向平滑缩放关联空白数据集的平行曲线，使空白数据、σ、LOD 与文献分级四者严格自洽">按预演倍率同步校准空白曲线</button>
               </div>
             </div>
           </div>
@@ -1792,11 +1792,11 @@
         </div>
         <span id="lodLibStatsBadge" style="font-size:11.5px;color:#64748b;">共 0 条记录</span>
       </div>
-      <!-- 全库 σ 预演、达标反推与非破坏性空白实验调优栏 (v6.15.0) -->
+      <!-- 全库 σ 预演、达标反推与非破坏性空白实验校准栏 (v6.15.0) -->
       <div class="lod-lib-preview-bar" id="lodLibPreviewBar">
         <div class="lod-lib-preview-row">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-            <strong style="color:#6d28d9;">σ 预演调优:</strong>
+            <strong style="color:#6d28d9;">σ 预演校准:</strong>
             <select id="selLodLibPreviewScope" style="padding:2px 6px;border:1px solid #c4b5fd;border-radius:4px;font-size:11.5px;background:#fff;">
               <option value="cell">选中格 (电极×目标物)</option>
               <option value="analyte">按当前目标物</option>
@@ -1825,7 +1825,7 @@
               <option value="local">仅调对应目标电位区 (±0.08V)</option>
               <option value="full">整条空白曲线同步缩放</option>
             </select>
-            <button class="btn btn-xs btn-calc" id="btnLodLibApplyBlank" title="保留原空白曲线，在当前工程新建/更新本次会话的空白实验数据集（如 _第2次），并联动刷新跨项目 LOD 库">按预演倍率同步调优空白曲线</button>
+            <button class="btn btn-xs btn-calc" id="btnLodLibApplyBlank" title="保留原空白曲线，在当前工程新建/更新本次会话的空白实验数据集（如 _第2次），并联动刷新跨项目 LOD 库">按预演倍率同步校准空白曲线</button>
             <button class="btn btn-xs" id="btnLodLibBlankRuns" title="查看、切换或删除各电极的空白实验记录（第1次原始 / 第2次…）">空白实验管理 (0)</button>
           </div>
         </div>
@@ -2167,7 +2167,7 @@
       // 基线调平参数 (v4.5 / v5.7 支持框选抹平 / v6.2 整合压平对齐)
       blMode: 'whole', blRegionSub: 'auto', blScope: 'active', blTargetY: NaN, blModel: 'smooth', blStrength: 85,
       blProtect: 'shift', blFeather: 10, blRegionRipple: 0.30, blRegionFeather: 5, blRegionDensify: 1, blZones: [], blZoneUidCounter: 1, blPickingY: false,
-      // 误差仿真测试参数 (v4.5 / v5.1 支持多曲线选择)
+      // 平行曲线测试参数 (v4.5 / v5.1 支持多曲线选择)
       simCount: 3, simPeakRsd: 2.0, simShiftX: 0, simFwhmSpread: 8, simSkewSpread: 15, simBaseNoise: 0.8, simBaseUnit: 'pct', simBaseWave: 45, simAutoEpHalfWidth: 0.02, simAutoTargetLabels: [], simZoneOverrides: {}, simZoneOnlyResim: false, hoverSimZoneUid: null, simZones: [], simZoneUidCounter: 1, simSelectedIds: new Set(),
       // 误差棒计算状态 (v5.1)
       errBarRows: [],           // Array<{ uid, label, values: number[], source }>
@@ -2280,7 +2280,7 @@
       errBarLastView: null,
 
       // 工程保存与定时自动保存状态 (v4.3)
-      projectSessionId: `sess_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, // 本次打开 .wkdp 会话ID：关闭前所有空白调优合并为一次空白实验 (v6.15.0)
+      projectSessionId: `sess_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, // 本次打开 .wkdp 会话ID：关闭前所有空白校准合并为一次空白实验 (v6.15.0)
       projectFileHandle: null,  // File System Access API 句柄（用于静默覆盖保存）
       projectFileName: '',
       projectExtraMeta: {},     // 透传工作流顶层元数据（sourceDir / batchDate 等）
@@ -3075,7 +3075,7 @@
         p.yStr = getFormattedSeriesVal(s, p.rowIdx, 'y');
       }
       if (AppState.liveSigmaDatasetId === AppState.activeDatasetId) syncLiveSigmaFromBoundDataset();
-      // 按条件名建立当前峰统计实时索引（兜底重连，防止重寻峰/旧工程/新增模拟曲线后 uid 断链）
+      // 按条件名建立当前峰统计实时索引（兜底重连，防止重寻峰/旧工程/新增平行曲线后 uid 断链）
       const statsByCond = new Map();
       for (const st of AppState.peakStats) {
         const s = AppState.series[st.seriesIdx];
@@ -3084,7 +3084,7 @@
         statsByCond.get(cond).push(st);
       }
 
-      // 级联更新误差棒汇总表（优先按 statUids 同步，断链或同条件新增模拟曲线时自动按条件名重拉）
+      // 级联更新误差棒汇总表（优先按 statUids 同步，断链或同条件新增平行曲线时自动按条件名重拉）
       const errByUid = new Map();
       const errByConc = new Map();
       const errScale = Number(AppState.errBarScale) || 1;
@@ -3288,7 +3288,7 @@
         if (proj[k] !== undefined) extraMeta[k] = proj[k];
       }
       AppState.projectExtraMeta = extraMeta;
-      // 每次打开/恢复 .wkdp 开启独立会话ID，确保关闭前的所有空白调优合并为一次新空白实验 (v6.15.0)
+      // 每次打开/恢复 .wkdp 开启独立会话ID，确保关闭前的所有空白校准合并为一次新空白实验 (v6.15.0)
       AppState.projectSessionId = `sess_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       const restoredDatasets = proj.datasets.map((ds, idx) => {
         const st = ds.state || {};
@@ -3686,7 +3686,7 @@
       pan:        '平移视图：左键拖动画布平移视角，滚轮缩放，双击重置视图。',
       stat_box:   '框选寻峰：横向框选区间，自动按数据表顺序找出可见曲线最高峰 (X, Y) 并记录标注。',
       stat_pick:  '手动选点：直接点击图上数据点记录 (X, Y)；也可在统计表点“重选”修改错误点。',
-      stat_sim:   '误差仿真测试：可先框选重点微扰峰区（可多选），点击生成带 [平行] 标识的平行曲线用于算法与敏感性验证。',
+      stat_sim:   '平行曲线测试：可先框选重点微扰峰区（可多选），点击生成带 [平行] 标识的平行曲线用于重复性与敏感性评估。',
       calc_sigma: '计算 σ：在空白曲线图上框选峰区间、点击固定电位或逐点取数，实时算样本标准偏差 σ 并命名永久保存。',
       calc_lod:   'LOD 计算：从峰统计表一键导入或粘贴 (浓度C, 峰高Y)，勾选线性段自动画散点拟合直线得斜率 S，选用已存 σ 即得 LOD。',
       calc_errbar:'误差棒计算：从峰统计一键导入或粘贴多组平行峰值，实时计算均值 Mean、样本标准偏差 SD (yEr±) 与 RSD%，支持预览与导出至 Origin 绘误差棒。'
@@ -4935,8 +4935,8 @@
     }
 
     /* =========================================================================
-       非破坏性空白实验版本化调优与跨项目 LOD 联动引擎 (v6.15.0)
-       规则：保留原始空白曲线不变；关闭当前 .wkdp 前的所有同步调优合并为同一次空白实验
+       非破坏性空白实验版本化校准与跨项目 LOD 联动引擎 (v6.15.0)
+       规则：保留原始空白曲线不变；关闭当前 .wkdp 前的所有同步校准合并为同一次空白实验
        （与原空白同级并列，如 空白__S-1:2.17_第2次）；支持按次切换/删除与跨项目同步刷新
        ========================================================================= */
     function isBlankDataset(ds) {
@@ -5282,7 +5282,7 @@
         seriesArr.forEach((s, i) => { if (s && s.visible && s.curX && s.curY && s.curY.length >= 2) visIdxs.push(i); });
         if (visIdxs.length < 2) continue;
 
-        if (isAct) pushHistoryBatch(`空白实验调优 (${targetBlankDs.name})`, visIdxs);
+        if (isAct) pushHistoryBatch(`空白实验校准 (${targetBlankDs.name})`, visIdxs);
         const minLen = Math.min(...visIdxs.map(i => seriesArr[i].curY.length));
         const refX = seriesArr[visIdxs[0]].curX;
 
@@ -6016,7 +6016,7 @@
         const st = AppState.peakStats.find(p => p.uid === lodRow.statUid);
         if (st) registerSeries(st.seriesIdx, st.xMinSel, st.xMaxSel, st.rowIdx);
       }
-      // 3) 兜底按条件名 / 浓度数值匹配所有同名主曲线与 [模拟_k] 平行曲线
+      // 3) 兜底按条件名 / 浓度数值匹配所有同名主曲线与 [平行_k] 平行曲线
       if (seriesMap.size === 0 && Number.isFinite(lodRow.conc)) {
         for (let i = 0; i < AppState.series.length; i++) {
           const ser = AppState.series[i];
@@ -6992,7 +6992,7 @@
       return outY;
     }
 
-    /** 误差仿真测试曲线生成器（v5.5.4：框选区内平滑峰形微变 + 框选区外有界低频基线分离，强制 [模拟] 标识） */
+    /** 平行测试曲线生成器（v5.5.4：框选区内平滑峰形微变 + 框选区外有界低频基线分离，强制 [平行] 标识） */
     /** Möbius 分式平滑重映射 + PCHIP 三次保形插值 + 可选实测微起伏：
      *  围绕真实峰顶独立调整半峰宽（FWHM）、左右不对称拖尾与上升/下降沿实测微起伏（轻度斜率顿挫与采样微折感），
      *  严格锁死峰位/峰高与左右基线端点不变。 */
@@ -8043,7 +8043,7 @@
       ctx.fillText('Peak Response Y', 0, 0); ctx.restore();
     }
 
-    /** 从曲线名称提取条件/浓度基准名（自动剥离 [模拟_k]、-1、_1、#1、(1)、平行1、rep1 等平行后缀） */
+    /** 从曲线名称提取条件/浓度基准名（自动剥离 [平行_k]、-1、_1、#1、(1)、平行1、rep1 等平行后缀） */
     function extractConditionNameFromSeries(name) {
       let s = String(name || '').trim();
       s = s.replace(/\[(?:平行|模拟)[_\-\s]*\d+\]$/i, '').trim();
@@ -10713,7 +10713,7 @@
         const badgeText = addedPts > 0 ? `改${modCnt}/+${addedPts}点` : `改${modCnt}`;
         const div = document.createElement('div'); div.className = 'series-item' + (isAct ? ' active' : '');
         const resimBtnHtml = s.isSimulated ? `<button class="btn btn-xs" data-resim-one="${idx}" title="原地重算此条平行曲线并自动更新关联表" style="padding:1px 5px;font-size:10px;">重算</button>` : '';
-        const renameBtnHtml = s.isSimulated ? `<button class="btn btn-xs" data-rename-one="${idx}" title="改名并转为独立真实测试曲线（数据表切为 原X/原Y，可再执行平行仿真）" style="padding:1px 5px;font-size:10px;">改名</button>` : '';
+        const renameBtnHtml = s.isSimulated ? `<button class="btn btn-xs" data-rename-one="${idx}" title="改名并转为独立真实测试曲线（数据表切为 原X/原Y，可再执行平行测试）" style="padding:1px 5px;font-size:10px;">改名</button>` : '';
         div.innerHTML = `<input type="checkbox" ${s.visible ? 'checked' : ''} title="显隐" /><span class="series-swatch" style="background:${s.color};"></span><span class="series-name" title="${escapeHtml(s.name)}（单击单选，双击改名${s.isSimulated ? '/转正为真实曲线' : ''}，Ctrl多选，Shift连选）">${escapeHtml(s.name)}</span>${modCnt > 0 ? `<span class="series-badge">${badgeText}</span>` : ''}${renameBtnHtml}${resimBtnHtml}`;
         div.querySelector('input').addEventListener('click', e => { e.stopPropagation(); s.visible = e.target.checked; renderPlot(); });
         const rb = div.querySelector('[data-resim-one]');
@@ -10770,7 +10770,7 @@
       if (window.renderSimSourceList) window.renderSimSourceList();
       refreshAll();
       setStatus(promoted
-        ? `已将平行曲线改名为「${clean}」并转为独立真实曲线（数据表已切为 原X/原Y 结构，可对其再次执行误差仿真）。`
+        ? `已将平行曲线改名为「${clean}」并转为独立真实曲线（数据表已切为 原X/原Y 结构，可对其再次执行平行测试）。`
         : `已将曲线重命名为「${clean}」（数据表与图例已同步更新）。`);
       return true;
     }
@@ -13445,7 +13445,7 @@
         refreshAll();
       });
 
-      // 误差仿真测试 (v4.5 / v5.1 支持多曲线同时选择 / v5.9.1 支持全不选与单击仅选当前)
+      // 平行曲线测试 (v4.5 / v5.1 支持多曲线同时选择 / v5.9.1 支持全不选与单击仅选当前)
       function renderSimSourceList(allowEmpty = false) {
         if (!dom.simSourceList) return;
         const realSeries = AppState.series.filter(ser => !ser.isSimulated);
@@ -14282,7 +14282,7 @@
             }
           }
           if (!found.activeDs) {
-            alert('当前工程未找到关联的空白数据集：请先打开包含对应空白子项目的 .wkdp 工程后再执行调优。');
+            alert('当前工程未找到关联的空白数据集：请先打开包含对应空白子项目的 .wkdp 工程后再执行空白校准。');
             return;
           }
 
@@ -14291,7 +14291,7 @@
           const nextDesc = found.sessionDs
             ? `复用本次会话已建的空白实验「${found.sessionDs.name}」`
             : `保留原空白不变，克隆并列新建「${getBlankRunMeta(found.activeDs).baseName}_第${found.runs.reduce((m, r) => Math.max(m, r.runNo), 1) + 1}次」`;
-          if (!confirm(`确定按 ${mul.toFixed(2)}× 同步调优 ${canonicalizeElectrodeDisplay(elecRaw)} (${anCanon.label}) 的空白曲线吗？\n• 空白实验处理：${nextDesc}\n• 联动刷新：σ 库 + 当前工程相关子项目 + 全局 LOD 库跨大项目同电极记录`)) return;
+          if (!confirm(`确定按 ${mul.toFixed(2)}× 同步校准 ${canonicalizeElectrodeDisplay(elecRaw)} (${anCanon.label}) 的空白曲线吗？\n• 空白实验处理：${nextDesc}\n• 联动刷新：σ 库 + 当前工程相关子项目 + 全局 LOD 库跨大项目同电极记录`)) return;
 
           const res = applyBlankTuningBatch([{
             electrodeRaw: elecRaw,
@@ -14315,7 +14315,7 @@
           const runInfo = res.appliedRuns[0];
           const newSigObj = runInfo.computedMap ? runInfo.computedMap.get(anCanon.key) : null;
           const scopeTxt = (scope === 'local' && Number.isFinite(targetEp)) ? `局部电位 ${targetEp >= 0 ? '+' : ''}${targetEp}V ±0.08V` : '整条空白曲线';
-          setStatus(`已保留原空白不变，在「${runInfo.blankDsName}」完成 ${mul.toFixed(2)}× 调优（${scopeTxt}${newSigObj ? `，新 σ = ${formatScientificNice(newSigObj.sigma)}` : ''}），并联动刷新 ${runInfo.updatedLods} 条跨项目 LOD 记录。`);
+          setStatus(`已保留原空白不变，在「${runInfo.blankDsName}」完成 ${mul.toFixed(2)}× 校准（${scopeTxt}${newSigObj ? `，新 σ = ${formatScientificNice(newSigObj.sigma)}` : ''}），并联动刷新 ${runInfo.updatedLods} 条跨项目 LOD 记录。`);
         });
       }
 
@@ -14543,6 +14543,524 @@
         setStatus(`已${existIdx >= 0 ? '原地更新' : '同步存入'}全局 LOD 库「${rec.name}」（来源大项目：${projName}，后续子项目修改将自动实时更新）。`);
       });
 
+      // SECTION 8.5: 全项目一键自动计算 LOD & 全局跨项目 LOD 对比库（拆分至 src/06b-lod-library.js）
+      bindLodLibraryEvents();
+
+      dom.btnCopyLodOriginCols.addEventListener('click', () => {
+        const valid = AppState.lodRows.filter(r => r.enabled && !Number.isNaN(r.conc) && !Number.isNaN(r.yVal));
+        if (valid.length === 0) { alert('暂无有效 LOD 数据行。'); return; }
+        const lines = [`C (${AppState.lodConcUnit})\tMean\tSD [yEr±]`];
+        for (const r of valid) {
+          lines.push(`${r.conc}\t${formatScientificNice(r.yVal)}\t${Number.isFinite(r.sd) ? formatScientificNice(r.sd) : ''}`);
+        }
+        copyToClipboard(lines.join('\r\n'), `已复制 ${valid.length} 行 Origin 3 列 (C / Mean / SD)，粘贴后设第3列为 Y Error 并画 Scatter → Linear Fit。`);
+      });
+      dom.btnCopyLodSummary.addEventListener('click', () => {
+        const fit = AppState.lodFitResult; if (!fit) { alert('暂无有效拟合结果。'); return; }
+        const sign = fit.intercept >= 0 ? '+' : '-';
+        const txt = `Y = ${formatScientificNice(fit.slope)} C ${sign} ${formatScientificNice(Math.abs(fit.intercept))}, R² = ${fit.r2.toFixed(5)} (N = ${fit.n}), σ = ${formatScientificNice(fit.sigmaUsed)}, LOD = ${formatScientificNice(fit.lod)} ${AppState.lodConcUnit} (S/N = ${AppState.lodFactor}), LOQ = ${formatScientificNice(fit.loq)} ${AppState.lodConcUnit}`;
+        copyToClipboard(txt, '已复制拟合方程与 LOD 计算结论。');
+      });
+
+      function updateHideAnnotationsBtn() {
+        if (!dom.btnToggleAnnotations) return;
+        const hidden = Boolean(AppState.hideAnnotations);
+        dom.btnToggleAnnotations.textContent = hidden ? '显示标注' : '隐藏标注';
+        dom.btnToggleAnnotations.classList.toggle('btn-primary', hidden);
+      }
+      dom.chkShowOrig.addEventListener('change', () => { AppState.showOrig = dom.chkShowOrig.checked; renderPlot(); });
+      dom.chkShowPoints.addEventListener('change', () => { AppState.showPoints = dom.chkShowPoints.checked; renderPlot(); });
+      dom.chkHighlightMod.addEventListener('change', () => { AppState.highlightMod = dom.chkHighlightMod.checked; renderPlot(); });
+      dom.chkZoomXOnly.addEventListener('change', () => { AppState.zoomXOnly = dom.chkZoomXOnly.checked; });
+      if (dom.btnCycleView) {
+        dom.btnCycleView.addEventListener('click', () => {
+          if (window.cycleCompareViewMode) window.cycleCompareViewMode();
+        });
+      }
+      if (dom.rngCompareFade) {
+        dom.rngCompareFade.addEventListener('input', () => {
+          AppState.compareFadeOpacity = Number(dom.rngCompareFade.value);
+          if (dom.lblCompareFade) dom.lblCompareFade.textContent = `${AppState.compareFadeOpacity}%`;
+          renderPlot();
+        });
+      }
+      if (dom.btnToggleAnnotations) {
+        dom.btnToggleAnnotations.addEventListener('click', () => {
+          AppState.hideAnnotations = !AppState.hideAnnotations;
+          updateHideAnnotationsBtn();
+          renderPlot();
+          setStatus(AppState.hideAnnotations ? '已一键隐藏图上峰坐标等标注，显现干净曲线。' : '已恢复显示图上峰坐标等标注。');
+        });
+      }
+      dom.btnResetView.addEventListener('click', () => { fitViewToData(); renderPlot(); });
+      if (dom.btnQuickPan) {
+        dom.btnQuickPan.addEventListener('click', () => {
+          if (AppState.mode === 'pan') {
+            setMode(_prevModeBeforePan || 'erase');
+          } else {
+            _prevModeBeforePan = AppState.mode;
+            setMode('pan');
+          }
+        });
+      }
+      if (dom.btnZoomIn) dom.btnZoomIn.addEventListener('click', () => zoomViewByCenter(0.78));
+      if (dom.btnZoomOut) dom.btnZoomOut.addEventListener('click', () => zoomViewByCenter(1.28));
+      if (dom.btnQuickResetView) dom.btnQuickResetView.addEventListener('click', () => { fitViewToData(); renderPlot(); });
+
+      // 右侧 4 标签切换与快捷复制
+      [dom.tabDataTable, dom.tabStatTable, dom.tabSigmaTable, dom.tabLodTable, dom.tabErrBarTable].forEach(t => t.addEventListener('click', () => switchRightTab(t.dataset.rtab)));
+      if (dom.plotViewTabs) {
+        dom.plotViewTabs.querySelectorAll('[data-pview]').forEach(btn => btn.addEventListener('click', () => setPlotView(btn.dataset.pview, true)));
+      }
+
+      // 误差棒计算面板与表格事件 (v5.1.1 自动按曲线条件名归类平行组)
+      dom.btnErrImportByGroup.addEventListener('click', () => {
+        const sorted = getSortedPeakStats();
+        if (sorted.length === 0) { alert('峰统计表为空：请先在「统计模式 → 框选寻峰」中框选各组曲线的峰值。'); return; }
+        const distinctPeakGroups = new Set(sorted.map(st => st.groupName || `峰${st.groupOrder}`));
+        const multiPeakGroup = distinctPeakGroups.size > 1;
+        const groups = new Map();
+        for (const st of sorted) {
+          const ser = AppState.series[st.seriesIdx];
+          const cond = ser ? extractConditionNameFromSeries(ser.name) : (st.groupName || `峰${st.groupOrder}`);
+          const pGroup = st.groupName || `峰${st.groupOrder}`;
+          const label = multiPeakGroup ? `${cond} (${pGroup})` : cond;
+          const key = multiPeakGroup ? `${pGroup}__${cond}` : cond;
+          if (!groups.has(key)) groups.set(key, { label, group: pGroup, cond, concNum: parseConcNumber(cond), vals: [], uids: [] });
+          groups.get(key).vals.push(st.yVal);
+          groups.get(key).uids.push(st.uid);
+        }
+        const gOrder = Array.from(distinctPeakGroups);
+        const orderedEntries = Array.from(groups.values()).sort((a, b) => {
+          const ga = gOrder.indexOf(a.group), gb = gOrder.indexOf(b.group);
+          if (ga !== gb) return ga - gb;
+          if (Number.isFinite(a.concNum) && Number.isFinite(b.concNum)) return a.concNum - b.concNum;
+          return 0;
+        });
+        AppState.errBarRows = orderedEntries.map(g => ({
+          uid: AppState.errBarUidCounter++, label: g.label, group: g.group, condLabel: g.cond, concNum: g.concNum,
+          values: g.vals, statUids: g.uids, source: '峰统计自动归类'
+        }));
+        AppState.activeCalcGroup = 'ALL';
+        switchRightTab('errbar');
+        setStatus(multiPeakGroup
+          ? `已按 ${gOrder.length} 个目标物分组导入 ${AppState.errBarRows.length} 组条件（组内已按浓度升序排列，各目标物独立分色绘制误差棒）。`
+          : `已自动归类导入 ${AppState.errBarRows.length} 组条件至误差棒表（共 ${sorted.length} 个峰值），曲线变动时将自动联动更新。`);
+        refreshAll();
+      });
+      dom.btnErrAppendAsRow.addEventListener('click', () => {
+        const sorted = getSortedPeakStats();
+        if (sorted.length === 0) { alert('当前数据集峰统计表为空，请先框选寻峰。'); return; }
+        const curDs = AppState.datasets.find(d => d.id === AppState.activeDatasetId);
+        const defName = (curDs && curDs.name) ? curDs.name : `条件${AppState.errBarRows.length + 1}`;
+        const label = prompt(`将当前 ${sorted.length} 个寻峰结果作为同一条件的平行样本，请输入该条件/浓度名称：`, defName);
+        if (!label || !label.trim()) return;
+        AppState.errBarRows.push({ uid: AppState.errBarUidCounter++, label: label.trim(), values: sorted.map(st => st.yVal), statUids: sorted.map(st => st.uid), source: '峰统计追加' });
+        switchRightTab('errbar');
+        setStatus(`已将 ${sorted.length} 个平行峰值追加为条件「${label.trim()}」（已绑定自动联动更新）。`);
+        refreshAll();
+      });
+      dom.btnPasteErrBarData.addEventListener('click', () => {
+        AppState.pasteTarget = 'errbar';
+        dom.pasteModalTitle.textContent = '粘贴平行实验峰值数据（每行：条件 平行1 平行2 平行3...）';
+        dom.pasteModalHint.textContent = '支持从 Excel 直接复制宽表粘贴，每行第一列为条件/浓度，后面各列为多次平行峰值。';
+        dom.rowPasteOverwrite.style.display = 'none';
+        dom.pasteTextarea.value = '';
+        dom.pasteModal.classList.add('open');
+        dom.pasteTextarea.focus();
+      });
+      dom.selErrScale.addEventListener('change', () => {
+        AppState.errBarScale = Number(dom.selErrScale.value) || 1;
+        if (AppState.errBarScale === 1e6) { AppState.errBarYUnit = 'μA'; dom.txtErrYUnit.value = 'μA'; }
+        else if (AppState.errBarScale === 1e3) { AppState.errBarYUnit = 'mA'; dom.txtErrYUnit.value = 'mA'; }
+        else { AppState.errBarYUnit = 'A'; dom.txtErrYUnit.value = 'A'; }
+        refreshAll();
+      });
+      dom.txtErrYUnit.addEventListener('input', () => { AppState.errBarYUnit = dom.txtErrYUnit.value.trim() || 'A'; renderErrBarLiveCard(); if (AppState.rightTab === 'errbar') renderErrBarTable(); renderPlot(); });
+      const copyOrigin3Cols = () => {
+        if (AppState.errBarRows.length === 0) { alert('当前没有误差棒数据。'); return; }
+        const m = buildErrBarOriginMatrix();
+        copyToClipboard([...m.headerMatrix.map(r => r.join('\t')), ...m.strMatrix.map(r => r.join('\t'))].join('\r\n'), '已复制 Origin 绘图 3 列（X / Mean / SD），粘入 Origin 设第3列为 Y Error 即可画误差棒。');
+      };
+      dom.btnCopyOriginErrCols.addEventListener('click', copyOrigin3Cols);
+      dom.btnCopyErrOrigin.addEventListener('click', copyOrigin3Cols);
+      dom.btnCopyErrFull.addEventListener('click', () => {
+        if (AppState.errBarRows.length === 0) { alert('当前没有误差棒数据。'); return; }
+        const m = buildErrBarMatrix();
+        copyToClipboard([...m.headerMatrix.map(r => r.join('\t')), ...m.strMatrix.map(r => r.join('\t'))].join('\r\n'), '已复制完整误差棒数据表（含各平行峰值、Mean、SD、RSD%）。');
+      });
+      dom.btnClearErrBarRows.addEventListener('click', () => { AppState.errBarRows = []; refreshAll(); });
+      dom.btnAddErrRow.addEventListener('click', () => {
+        const repCnt = Math.max(3, ...AppState.errBarRows.map(r => (r.values || []).length));
+        AppState.errBarRows.push({ uid: AppState.errBarUidCounter++, label: `条件${AppState.errBarRows.length + 1}`, values: Array(repCnt).fill(NaN), source: '手动' });
+        refreshAll();
+      });
+      dom.dataTableBody.addEventListener('change', e => {
+        if (e.target.dataset.errLabel) {
+          const uid = Number(e.target.dataset.errLabel);
+          const row = AppState.errBarRows.find(r => r.uid === uid);
+          if (row) { row.label = e.target.value; renderErrBarLiveCard(); renderPlot(); }
+        } else if (e.target.dataset.errVal) {
+          const uid = Number(e.target.dataset.errVal), k = Number(e.target.dataset.errK);
+          const row = AppState.errBarRows.find(r => r.uid === uid);
+          if (row) {
+            const v = e.target.value.trim() === '' ? NaN : Number(e.target.value) / (Number(AppState.errBarScale) || 1);
+            while (row.values.length <= k) row.values.push(NaN);
+            row.values[k] = v;
+            if (Array.isArray(row.statUids)) row.statUids[k] = null;
+            syncStatsWithCurves(); recomputeLodFit();
+            renderErrBarLiveCard(); renderErrBarTable(); renderPlot();
+          }
+        }
+      });
+      dom.dataTableBody.addEventListener('click', e => {
+        const delErr = e.target.closest('[data-err-del]');
+        if (delErr) {
+          const uid = Number(delErr.dataset.errDel);
+          AppState.errBarRows = AppState.errBarRows.filter(r => r.uid !== uid);
+          refreshAll();
+        }
+      });
+      dom.chkShowOrigCols.addEventListener('change', () => { AppState.showOrigCols = dom.chkShowOrigCols.checked; AppState.selectedTableCols.clear(); AppState.tableCellSel = null; renderDataTable(); });
+      dom.chkShowEditCols.addEventListener('change', () => { AppState.showEditCols = dom.chkShowEditCols.checked; AppState.selectedTableCols.clear(); AppState.tableCellSel = null; renderDataTable(); });
+      dom.chkOnlyModified.addEventListener('change', () => { AppState.onlyModifiedRows = dom.chkOnlyModified.checked; renderDataTable(); });
+      if (dom.btnTblAddRow) {
+        dom.btnTblAddRow.addEventListener('click', e => {
+          if (e.shiftKey) {
+            const inp = prompt('请输入要新增的数据行数（1–500）：', '5');
+            if (inp === null) return;
+            const cnt = Math.floor(Number(inp));
+            if (!Number.isFinite(cnt) || cnt < 1) { alert('请输入有效正整数。'); return; }
+            addTableRows(cnt);
+          } else {
+            addTableRows(1);
+          }
+        });
+      }
+      if (dom.btnTblCopy) dom.btnTblCopy.addEventListener('click', () => copyTableSelection());
+      if (dom.btnTblPaste) dom.btnTblPaste.addEventListener('click', () => pasteTableSelection());
+      if (dom.btnTblDelete) dom.btnTblDelete.addEventListener('click', () => deleteTableSelection());
+      dom.btnCopyStatTable.addEventListener('click', () => { const m = buildStatsMatrix(); copyToClipboard([...m.headerMatrix.map(r => r.join('\t')), ...m.strMatrix.map(r => r.join('\t'))].join('\r\n'), '已复制完整峰统计表。'); });
+      dom.btnCopySigmaTable.addEventListener('click', () => { const m = buildSigmaMatrix(); copyToClipboard([...m.headerMatrix.map(r => r.join('\t')), ...m.strMatrix.map(r => r.join('\t'))].join('\r\n'), '已复制完整 σ 计算表。'); });
+      dom.btnCopyLodTable.addEventListener('click', () => { const m = buildLodMatrix(); copyToClipboard([...m.headerMatrix.map(r => r.join('\t')), ...m.strMatrix.map(r => r.join('\t'))].join('\r\n'), '已复制完整 LOD 计算表。'); });
+      dom.btnAddLodRow.addEventListener('click', () => { AppState.lodRows.push({ uid: AppState.lodUidCounter++, enabled: true, conc: NaN, yVal: NaN, yStr: '', source: '手动' }); refreshAll(); });
+
+      // 表头选列 & 右键菜单
+      dom.dataTableHead.addEventListener('click', e => {
+        const gTh = e.target.closest('th[data-gidx]');
+        if (gTh) {
+          const sIdx = Number(gTh.dataset.gidx); if (!e.ctrlKey && !e.metaKey) AppState.selectedTableCols.clear();
+          AppState.selectedTableRows.clear(); AppState.tableCellSel = null;
+          AppState.tableCols.forEach((tc, ci) => { if (tc.sIdx === sIdx) AppState.selectedTableCols.add(ci); });
+          renderDataTable(); return;
+        }
+        const th = e.target.closest('th[data-tcol]'); if (!th) return;
+        AppState.selectedTableRows.clear(); AppState.tableCellSel = null;
+        const total = AppState.tableCols.length;
+        if (th.dataset.tcol === 'all') {
+          if (AppState.selectedTableCols.size === total) AppState.selectedTableCols.clear();
+          else for (let c = 0; c < total; c++) AppState.selectedTableCols.add(c);
+          AppState.lastClickedTableCol = -1; renderDataTable(); return;
+        }
+        const col = Number(th.dataset.tcol);
+        if (e.shiftKey && AppState.lastClickedTableCol >= 0) {
+          const a = Math.min(AppState.lastClickedTableCol, col), b = Math.max(AppState.lastClickedTableCol, col);
+          if (!e.ctrlKey && !e.metaKey) AppState.selectedTableCols.clear();
+          for (let c = a; c <= b; c++) AppState.selectedTableCols.add(c);
+        } else if (e.ctrlKey || e.metaKey) {
+          if (AppState.selectedTableCols.has(col)) AppState.selectedTableCols.delete(col); else AppState.selectedTableCols.add(col);
+          AppState.lastClickedTableCol = col;
+        } else {
+          if (AppState.selectedTableCols.size === 1 && AppState.selectedTableCols.has(col)) AppState.selectedTableCols.clear();
+          else { AppState.selectedTableCols.clear(); AppState.selectedTableCols.add(col); }
+          AppState.lastClickedTableCol = col;
+        }
+        renderDataTable();
+      });
+      dom.dataTableHead.addEventListener('dblclick', e => {
+        const th = e.target.closest('th[data-tcol]'); if (!th || th.dataset.tcol === 'all') return;
+        const col = Number(th.dataset.tcol); AppState.selectedTableCols.clear(); AppState.selectedTableCols.add(col);
+        renderDataTable(); copyTableCols([col], true);
+      });
+      dom.dataTableHead.addEventListener('contextmenu', e => {
+        const th = e.target.closest('th[data-tcol], th[data-gidx]'); if (!th) return;
+        e.preventDefault(); closeAllPopups();
+        if (th.dataset.gidx !== undefined) {
+          const sIdx = Number(th.dataset.gidx); AppState.selectedTableCols.clear();
+          AppState.tableCols.forEach((tc, ci) => { if (tc.sIdx === sIdx) AppState.selectedTableCols.add(ci); });
+          AppState.ctxTargetTableCol = AppState.tableCols.findIndex(tc => tc.sIdx === sIdx); renderDataTable();
+        } else if (th.dataset.tcol !== 'all') {
+          const col = Number(th.dataset.tcol); AppState.ctxTargetTableCol = col;
+          if (!AppState.selectedTableCols.has(col)) { AppState.selectedTableCols.clear(); AppState.selectedTableCols.add(col); AppState.lastClickedTableCol = col; renderDataTable(); }
+        }
+        const isDataTab = AppState.rightTab === 'data';
+        const hasEditCol = isDataTab && Array.from(AppState.selectedTableCols).some(ci => AppState.tableCols[ci] && !AppState.tableCols[ci].isOrig);
+        dom.ctxPasteCol.style.display = isDataTab ? '' : 'none'; dom.ctxCutResetCol.style.display = isDataTab ? '' : 'none';
+        dom.ctxEditSep.style.display = isDataTab ? '' : 'none'; dom.ctxSelectGroup.style.display = isDataTab ? '' : 'none';
+        dom.ctxPasteCol.disabled = !hasEditCol; dom.ctxCutResetCol.disabled = !hasEditCol;
+        const menu = dom.colCtxMenu; menu.classList.add('open');
+        menu.style.left = `${Math.min(e.clientX, window.innerWidth - menu.offsetWidth - 6)}px`;
+        menu.style.top = `${Math.min(e.clientY, window.innerHeight - menu.offsetHeight - 6)}px`;
+      });
+
+      dom.ctxCopyWithHeader.addEventListener('click', () => copyTableCols(AppState.selectedTableCols, true));
+      dom.ctxCopyValuesOnly.addEventListener('click', () => copyTableCols(AppState.selectedTableCols, false));
+      dom.ctxPasteCol.addEventListener('click', pasteIntoSelectedEditCol);
+      dom.ctxCutResetCol.addEventListener('click', cutAndResetSelectedCols);
+      dom.ctxSelectGroup.addEventListener('click', () => {
+        const tc = AppState.tableCols[AppState.ctxTargetTableCol]; if (!tc) return;
+        AppState.selectedTableCols.clear(); AppState.tableCols.forEach((c, ci) => { if (c.sIdx === tc.sIdx) AppState.selectedTableCols.add(ci); }); renderDataTable();
+      });
+      dom.ctxSelectAllCols.addEventListener('click', () => { for (let c = 0; c < AppState.tableCols.length; c++) AppState.selectedTableCols.add(c); renderDataTable(); });
+      dom.ctxClearSel.addEventListener('click', () => { AppState.selectedTableCols.clear(); renderDataTable(); });
+
+      window.addEventListener('keydown', e => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+          e.preventDefault();
+          saveProjectFile(false);
+          return;
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
+          if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+          const selText = window.getSelection ? window.getSelection().toString() : '';
+          if (!selText && AppState.rightTab === 'data' && (AppState.tableCellSel || AppState.selectedTableRows.size > 0 || AppState.selectedTableCols.size > 0)) {
+            e.preventDefault(); copyTableSelection();
+          } else if (!selText && AppState.selectedTableCols.size > 0) {
+            e.preventDefault(); copyTableCols(AppState.selectedTableCols, true);
+          }
+        }
+        if (e.key === 'Delete' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+          if (AppState.rightTab === 'data' && (AppState.selectedTableRows.size > 0 || AppState.tableCellSel || AppState.selectedTableCols.size > 0)) {
+            e.preventDefault(); deleteTableSelection();
+          }
+        }
+      });
+
+      window.addEventListener('paste', e => {
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+        if (AppState.rightTab !== 'data') return;
+        if (!AppState.tableCellSel && AppState.selectedTableRows.size === 0 && AppState.selectedTableCols.size === 0) return;
+        const clipText = e.clipboardData && e.clipboardData.getData('text');
+        if (!clipText || !clipText.trim()) return;
+        e.preventDefault();
+        pasteTableSelection(clipText);
+      });
+
+      // 全局底层输入确认架构（v6.6.8）：所有单行/数值输入框按 Enter 默认立即提交生效
+      const ENTER_SUBMIT_BTN_MAP = {
+        numPeakShiftX: 'btnApplyPeakShift',
+        numMoveDx: 'btnApplyMove',
+        numMoveDy: 'btnApplyMove',
+        numBrushTargetPeakY: 'btnApplyBrushTargetY',
+        numTargetBaseY: 'btnAlignBaseY',
+        numBlTargetY: 'btnApplyBaseline'
+      };
+      document.addEventListener('keydown', e => {
+        if (e.key !== 'Enter' || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+        const el = e.target;
+        if (!el || el.tagName !== 'INPUT') return;
+        const type = (el.type || 'text').toLowerCase();
+        if (['button', 'submit', 'reset', 'checkbox', 'radio', 'file', 'range', 'color', 'hidden', 'image'].includes(type)) return;
+        if (el.readOnly || el.disabled) return;
+        e.preventDefault();
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+        const mappedBtnId = el.id ? ENTER_SUBMIT_BTN_MAP[el.id] : '';
+        if (mappedBtnId) {
+          const btn = document.getElementById(mappedBtnId);
+          if (btn && !btn.disabled && btn.offsetParent !== null) btn.click();
+        } else {
+          const modal = el.closest('.modal-backdrop.open, .modal-overlay.show, .modal-box');
+          if (modal) {
+            const primaryBtn = modal.querySelector('.modal-actions .btn-primary, .modal-footer .btn-primary, .btn-primary[data-enter-confirm]');
+            if (primaryBtn && !primaryBtn.disabled && primaryBtn.offsetParent !== null) primaryBtn.click();
+          }
+        }
+        el.blur();
+      });
+
+      // 表格内交互（统计表重选/删、σ表删、LOD表勾选/编辑/删、曲线表双击手改）
+      dom.dataTableBody.addEventListener('click', e => {
+        const delStat = e.target.closest('[data-stat-del]');
+        if (delStat) { const uid = Number(delStat.dataset.statDel); AppState.peakStats = AppState.peakStats.filter(r => r.uid !== uid); if (AppState.editingStatUid === uid) AppState.editingStatUid = null; refreshAll(); return; }
+        const repick = e.target.closest('[data-stat-repick]');
+        if (repick) {
+          const uid = Number(repick.dataset.statRepick), rec = AppState.peakStats.find(r => r.uid === uid); if (!rec) return;
+          AppState.editingStatUid = uid; AppState.activeSeriesIdx = rec.seriesIdx; setWorkGroup('stat'); setMode('stat_pick');
+          setStatus(`请在图上点击「${AppState.series[rec.seriesIdx].name}」上的正确峰点。`); refreshAll(); return;
+        }
+        const delSigma = e.target.closest('[data-sigma-del]');
+        if (delSigma) { const uid = Number(delSigma.dataset.sigmaDel); AppState.sigmaPoints = AppState.sigmaPoints.filter(p => p.uid !== uid); refreshAll(); return; }
+        const delLod = e.target.closest('[data-lod-del]');
+        if (delLod) { const uid = Number(delLod.dataset.lodDel); AppState.lodRows = AppState.lodRows.filter(r => r.uid !== uid); refreshAll(); return; }
+        // 点击曲线数据表某行/行号/单元格：支持行号多选与画布点高亮
+        if (AppState.rightTab === 'data') {
+          const tdIdx = e.target.closest('td.td-idx[data-idx-row]');
+          if (tdIdx) {
+            const rNum = Number(tdIdx.dataset.idxRow);
+            AppState.selectedTableCols.clear();
+            AppState.tableCellSel = null;
+            if (e.shiftKey && AppState.lastClickedTableRow >= 0) {
+              const a = Math.min(AppState.lastClickedTableRow, rNum), b = Math.max(AppState.lastClickedTableRow, rNum);
+              if (!e.ctrlKey && !e.metaKey) AppState.selectedTableRows.clear();
+              for (let r = a; r <= b; r++) AppState.selectedTableRows.add(r);
+            } else if (e.ctrlKey || e.metaKey) {
+              if (AppState.selectedTableRows.has(rNum)) AppState.selectedTableRows.delete(rNum);
+              else AppState.selectedTableRows.add(rNum);
+              AppState.lastClickedTableRow = rNum;
+            } else {
+              if (AppState.selectedTableRows.size === 1 && AppState.selectedTableRows.has(rNum)) AppState.selectedTableRows.clear();
+              else { AppState.selectedTableRows.clear(); AppState.selectedTableRows.add(rNum); }
+              AppState.lastClickedTableRow = rNum;
+            }
+            AppState.selectedTableRow = rNum;
+            renderDataTable(); renderPlot(); return;
+          }
+          const tdCell = e.target.closest('td[data-trow][data-tcol]');
+          if (tdCell) {
+            AppState.selectedTableRow = Number(tdCell.dataset.trow);
+            const sIdx = Number(tdCell.dataset.sidx);
+            if (Number.isFinite(sIdx) && sIdx >= 0 && sIdx < AppState.series.length) AppState.activeSeriesIdx = sIdx;
+            renderPlot();
+          }
+        }
+      });
+
+      // 曲线数据表鼠标拖选单元格区域 (v6.10.0)
+      dom.dataTableBody.addEventListener('mousedown', e => {
+        if (AppState.rightTab !== 'data' || e.button !== 0) return;
+        const td = e.target.closest('td[data-trow][data-tcol]');
+        if (!td) return;
+        const r = Number(td.dataset.trow), c = Number(td.dataset.tcol);
+        AppState.selectedTableCols.clear();
+        AppState.selectedTableRows.clear();
+        if (e.shiftKey && AppState.tableDragAnchor) {
+          AppState.tableCellSel = { r1: AppState.tableDragAnchor.r, c1: AppState.tableDragAnchor.c, r2: r, c2: c };
+        } else {
+          AppState.tableDragAnchor = { r, c };
+          AppState.tableCellSel = { r1: r, c1: c, r2: r, c2: c };
+          AppState.isDraggingTableCells = true;
+        }
+        applyTableCellSelVisuals();
+      });
+      dom.dataTableBody.addEventListener('mousemove', e => {
+        if (!AppState.isDraggingTableCells || AppState.rightTab !== 'data' || !AppState.tableDragAnchor) return;
+        const td = e.target.closest('td[data-trow][data-tcol]');
+        if (!td) return;
+        const r = Number(td.dataset.trow), c = Number(td.dataset.tcol);
+        if (!AppState.tableCellSel || AppState.tableCellSel.r2 !== r || AppState.tableCellSel.c2 !== c) {
+          AppState.tableCellSel = { r1: AppState.tableDragAnchor.r, c1: AppState.tableDragAnchor.c, r2: r, c2: c };
+          applyTableCellSelVisuals();
+        }
+      });
+      window.addEventListener('mouseup', () => { AppState.isDraggingTableCells = false; });
+
+      dom.dataTableBody.addEventListener('change', e => {
+        const enChk = e.target.closest('[data-lod-en]');
+        if (enChk) {
+          const row = AppState.lodRows.find(r => r.uid === Number(enChk.dataset.lodEn));
+          if (row) { row.enabled = enChk.checked; recomputeLodFit(); renderPlot(); renderDataTable(); }
+          return;
+        }
+        const cInp = e.target.closest('[data-lod-c]');
+        if (cInp) {
+          const row = AppState.lodRows.find(r => r.uid === Number(cInp.dataset.lodC));
+          if (row) { row.conc = cInp.value === '' ? NaN : Number(cInp.value); recomputeLodFit(); renderPlot(); renderDataTable(); }
+          return;
+        }
+        const yInp = e.target.closest('[data-lod-y]');
+        if (yInp) {
+          const row = AppState.lodRows.find(r => r.uid === Number(yInp.dataset.lodY));
+          if (row) { row.yStr = yInp.value.trim(); row.yVal = isNumericToken(row.yStr) ? Number(row.yStr) : NaN; recomputeLodFit(); renderPlot(); renderDataTable(); }
+          return;
+        }
+        const sdInp = e.target.closest('[data-lod-sd]');
+        if (sdInp) {
+          const row = AppState.lodRows.find(r => r.uid === Number(sdInp.dataset.lodSd));
+          if (row) { const t = sdInp.value.trim(); row.sd = (t !== '' && isNumericToken(t)) ? Math.max(0, Number(t)) : NaN; renderPlot(); }
+        }
+      });
+
+      dom.dataTableBody.addEventListener('dblclick', e => {
+        const td = e.target.closest('td.td-edit'); if (!td) return;
+        const r = Number(td.dataset.row), sIdx = Number(td.dataset.sidx), axis = td.dataset.axis, s = AppState.series[sIdx];
+        const input = prompt(`修改「${s.name}」第 #${r + 1} 行的 ${axis.toUpperCase()} 值：`, getFormattedSeriesVal(s, r, axis));
+        if (input === null) return; const val = Number(input.trim()); if (Number.isNaN(val)) { alert('请输入有效数字'); return; }
+        pushHistory(`手改 ${s.name} #${r + 1}`, sIdx);
+        if (axis === 'x') s.curX[r] = val; else s.curY[r] = val;
+        AppState.activeSeriesIdx = sIdx; refreshAll();
+      });
+
+      window.addEventListener('resize', () => renderPlot());
+
+      // 自动记忆所有个人习惯参数（任意输入框/滑块/复选框/平铺模式按钮变更后防抖落盘并触发云同步）
+      let prefSaveTimer = null;
+      const schedulePrefSave = () => {
+        if (prefSaveTimer) clearTimeout(prefSaveTimer);
+        prefSaveTimer = setTimeout(() => saveUserPreferences(true), 350);
+      };
+      const onPrefControlChange = e => {
+        if (!e.target || e.target.id === 'txtGitHubToken' || e.target.id === 'pasteTextarea') return;
+        schedulePrefSave();
+      };
+      const onPrefButtonClick = e => {
+        const btn = e.target && e.target.closest('button');
+        if (!btn) return;
+        if (btn.classList.contains('submode-btn') || btn.id === 'btnToggleAnnotations' || btn.id === 'btnPeakSymReseed' || btn.id === 'btnPeakSymReset' || btn.hasAttribute('data-lod-drag-mode') || btn.id === 'btnSplitTogglePiecewise') {
+          schedulePrefSave();
+        }
+      };
+      dom.sidebarLeft.addEventListener('change', onPrefControlChange);
+      dom.sidebarRight.addEventListener('change', onPrefControlChange);
+      dom.sidebarLeft.addEventListener('click', onPrefButtonClick);
+      if (dom.splitLodPane) dom.splitLodPane.addEventListener('click', onPrefButtonClick);
+
+      // GitHub 私有 Gist 云同步菜单与弹窗交互 (v5.0)
+      dom.miCloudLogin.addEventListener('click', () => {
+        updateCloudUI();
+        dom.txtGitHubToken.value = AppState.cloudAuth.token || '';
+        dom.cloudSyncSpinner.textContent = '';
+        dom.cloudAuthModal.classList.add('open');
+      });
+      dom.btnCancelCloudAuth.addEventListener('click', () => dom.cloudAuthModal.classList.remove('open'));
+      if (dom.btnCloudPullNow) {
+        dom.btnCloudPullNow.addEventListener('click', async () => {
+          dom.cloudSyncSpinner.textContent = '正在从云端拉取...';
+          await syncCloudNow('pull', false);
+          dom.cloudSyncSpinner.textContent = '已从云端拉取并应用';
+        });
+      }
+      dom.btnConfirmCloudLogin.addEventListener('click', async () => {
+        const token = dom.txtGitHubToken.value.trim();
+        if (!token) { alert('请粘贴 GitHub Personal Access Token（勾选 gist 权限）。'); return; }
+        if (AppState.cloudAuth && AppState.cloudAuth.token === token && AppState.cloudAuth.user) {
+          saveUserPreferences(false);
+          dom.cloudSyncSpinner.textContent = '正在同步...';
+          await syncCloudNow('merge', false);
+          dom.cloudSyncSpinner.textContent = '已同步';
+        } else {
+          await loginWithGitHubToken(token);
+        }
+      });
+      dom.miCloudSyncNow.addEventListener('click', () => syncCloudNow('merge', false));
+      dom.miCloudPush.addEventListener('click', () => syncCloudNow('push', false));
+      dom.miCloudPull.addEventListener('click', () => syncCloudNow('pull', false));
+      dom.miCloudLogout.addEventListener('click', () => {
+        if (!confirm('确认退出云同步登录？（本地已保存的 σ、LOD 与个人设置不会删除）')) return;
+        AppState.cloudAuth = { token: '', user: '', gistId: '', lastSyncAt: '' };
+        persistCloudAuth();
+        updateCloudUI();
+        setStatus('已退出云同步登录。');
+      });
+    }
+
+
+    /* =========================================================================
+       MODULE 06b: 全项目一键自动计算 LOD & 全局跨项目 LOD 对比库
+       （从 06-ui-tables.js 拆出以降低单文件体量与维护读码开销）
+       ========================================================================= */
+    function bindLodLibraryEvents() {
       /* =========================================================================
          SECTION 8.5: 全项目一键自动计算 LOD & 全局跨项目 LOD 对比库 (v6.14.0)
          ========================================================================= */
@@ -15333,7 +15851,7 @@
         }
         if (dom.btnLodLibBlankRuns) {
           dom.btnLodLibBlankRuns.textContent = extraRuns > 0
-            ? `空白实验管理 (${totalRuns}·含${extraRuns}次调优)`
+            ? `空白实验管理 (${totalRuns}·含${extraRuns}次校准)`
             : `空白实验管理 (${totalRuns})`;
         }
         renderLodLibBlankRunsDrawer(blankGroups);
@@ -15350,7 +15868,7 @@
         const readyCnt = plan.items.filter(it => Boolean(findSourceBlankDatasetForElectrode(it.electrodeDisp || it.electrodeRaw).activeDs)).length;
         dom.lodLibPendingPlanBanner.style.display = 'flex';
         dom.lodLibPendingPlanBanner.innerHTML = `
-          <span>检测到已暂存的跨工程空白调优预演方案（共 <strong>${plan.items.length}</strong> 项，当前工程已匹配空白曲线 <strong>${readyCnt}</strong> 项 · 暂存于 ${escapeHtml(plan.savedAt || '')}）</span>
+          <span>检测到已暂存的跨工程空白校准预演方案（共 <strong>${plan.items.length}</strong> 项，当前工程已匹配空白曲线 <strong>${readyCnt}</strong> 项 · 暂存于 ${escapeHtml(plan.savedAt || '')}）</span>
           <span style="display:flex;gap:6px;">
             <button class="btn btn-xs btn-calc" id="btnLoadPendingBlankPlan">载入预演倍率${readyCnt > 0 ? '并预览' : ''}</button>
             <button class="btn btn-xs" id="btnClearPendingBlankPlan">清除暂存</button>
@@ -15373,14 +15891,14 @@
             }
             if (dom.selLodLibBlankScope && plan.scope) dom.selLodLibBlankScope.value = plan.scope;
             renderLodLibModal();
-            showLodLibFeedback(`已载入 ${plan.items.length} 项暂存预演倍率（当前工程已匹配 ${readyCnt} 项空白曲线，确认后点「按预演倍率同步调优空白曲线」即可落地）。`, readyCnt === 0);
+            showLodLibFeedback(`已载入 ${plan.items.length} 项暂存预演倍率（当前工程已匹配 ${readyCnt} 项空白曲线，确认后点「按预演倍率同步校准空白曲线」即可落地）。`, readyCnt === 0);
           });
         }
         if (btnClr) {
           btnClr.addEventListener('click', () => {
             savePendingBlankPlan(null);
             renderLodLibPendingPlanBanner();
-            showLodLibFeedback('已清除暂存的跨工程空白调优方案。');
+            showLodLibFeedback('已清除暂存的跨工程空白校准方案。');
           });
         }
       }
@@ -15391,7 +15909,7 @@
         if (!LodLibUIState.showBlankDrawer) return;
         const groups = blankGroupsInput || listBlankRunsByElectrode();
         if (groups.size === 0) {
-          dom.lodLibBlankRunsDrawer.innerHTML = '<div style="color:#64748b;text-align:center;padding:8px;">当前打开的 .wkdp 工程中暂无空白实验数据集。打开含空白曲线的工程（如 <code>2026.12.16_混合离子与空白.wkdp</code>）后即可管理并同步调优。</div>';
+          dom.lodLibBlankRunsDrawer.innerHTML = '<div style="color:#64748b;text-align:center;padding:8px;">当前打开的 .wkdp 工程中暂无空白实验数据集。打开含空白曲线的工程（如 <code>2026.12.16_混合离子与空白.wkdp</code>）后即可管理并同步校准。</div>';
           return;
         }
         const blocks = [];
@@ -15542,7 +16060,7 @@
           }
           LodLibUIState.cellMuls[selKey] = agg.mul;
           renderLodLibModal();
-          showLodLibFeedback(`已反推「${sel.electrode} · ${sel.analyteLabel}」${agg.count > 1 ? `（兼顾 ${agg.count} 个大项目取最严）` : ''}达到 ${tgtName} 所需倍率：${formatPreviewMulNum(agg.mul)}×（仅预演，点右侧按钮可同步调优空白曲线）。`);
+          showLodLibFeedback(`已反推「${sel.electrode} · ${sel.analyteLabel}」${agg.count > 1 ? `（兼顾 ${agg.count} 个大项目取最严）` : ''}达到 ${tgtName} 所需倍率：${formatPreviewMulNum(agg.mul)}×（仅预演，点右侧按钮可同步校准空白曲线）。`);
           return;
         }
 
@@ -15589,7 +16107,7 @@
         }
         const tasks = Array.from(taskMap.values());
         if (tasks.length === 0) {
-          showLodLibFeedback('当前所有项预演倍率均为 1.00×，请先拖滑块或点「反推达标倍率」后再执行空白调优。', true);
+          showLodLibFeedback('当前所有项预演倍率均为 1.00×，请先拖滑块或点「反推达标倍率」后再执行空白校准。', true);
           return;
         }
         const scope = dom.selLodLibBlankScope ? dom.selLodLibBlankScope.value : 'local';
@@ -15599,13 +16117,13 @@
         if (readyTasks.length === 0) {
           const elecList = [...new Set(missingTasks.map(t => t.electrodeDisp))].join('、');
           const okSave = confirm(
-            `当前打开的工程中未找到电极【${elecList}】的空白曲线，无法直接调优空白数据（系统绝不脱离真实空白单独修改 LOD）。\n\n` +
-            `是否将这 ${missingTasks.length} 项预演倍率方案暂存？\n打开含对应空白的 .wkdp 工程后进入本弹窗即可一键载入并同步调优空白曲线。`
+            `当前打开的工程中未找到电极【${elecList}】的空白曲线，无法直接校准空白数据（系统绝不脱离真实空白单独修改 LOD）。\n\n` +
+            `是否将这 ${missingTasks.length} 项预演倍率方案暂存？\n打开含对应空白的 .wkdp 工程后进入本弹窗即可一键载入并同步校准空白曲线。`
           );
           if (okSave) {
             savePendingBlankPlan({ savedAt: new Date().toLocaleString(), scope, items: missingTasks });
             renderLodLibPendingPlanBanner();
-            showLodLibFeedback(`已暂存 ${missingTasks.length} 项空白调优预演方案；打开含【${elecList}】空白的 .wkdp 后可一键落地。`, true);
+            showLodLibFeedback(`已暂存 ${missingTasks.length} 项空白校准预演方案；打开含【${elecList}】空白的 .wkdp 后可一键落地。`, true);
           }
           return;
         }
@@ -15630,7 +16148,7 @@
           : '';
         const scopeLabel = scope === 'local' ? '仅调对应目标电位区 (±0.08V，互不干扰其他离子)' : '整条空白曲线';
         if (!confirm(
-          `确认执行「按预演倍率同步调优空白曲线」？\n调优范围：${scopeLabel}\n\n${elecSummaryLines.join('\n')}\n\n` +
+          `确认执行「按预演倍率同步校准空白曲线」？\n校准范围：${scopeLabel}\n\n${elecSummaryLines.join('\n')}\n\n` +
           `联动效果：重算真实 σ → 更新 σ 库 → 一起刷新当前工程及全局 LOD 库中所有跨大项目的同电极记录。${missNote}`
         )) return;
 
@@ -15654,7 +16172,7 @@
         }
         renderLodLibModal();
         const runNames = res.appliedRuns.map(r => r.blankDsName).join('、');
-        showLodLibFeedback(`✓ 已保留原空白不变，同步调优写入「${runNames}」（本次会话合并为同一次空白实验），并联动刷新 ${res.totalUpdatedLods} 条跨项目 LOD 记录${missingTasks.length > 0 ? `；另暂存 ${missingTasks.length} 项待打开空白工程后执行` : ''}。`);
+        showLodLibFeedback(`✓ 已保留原空白不变，同步校准写入「${runNames}」（本次会话合并为同一次空白实验），并联动刷新 ${res.totalUpdatedLods} 条跨项目 LOD 记录${missingTasks.length > 0 ? `；另暂存 ${missingTasks.length} 项待打开空白工程后执行` : ''}。`);
       }
 
       function renderLodLibModal() {
@@ -16124,515 +16642,7 @@
           });
         });
       }
-      dom.btnCopyLodOriginCols.addEventListener('click', () => {
-        const valid = AppState.lodRows.filter(r => r.enabled && !Number.isNaN(r.conc) && !Number.isNaN(r.yVal));
-        if (valid.length === 0) { alert('暂无有效 LOD 数据行。'); return; }
-        const lines = [`C (${AppState.lodConcUnit})\tMean\tSD [yEr±]`];
-        for (const r of valid) {
-          lines.push(`${r.conc}\t${formatScientificNice(r.yVal)}\t${Number.isFinite(r.sd) ? formatScientificNice(r.sd) : ''}`);
-        }
-        copyToClipboard(lines.join('\r\n'), `已复制 ${valid.length} 行 Origin 3 列 (C / Mean / SD)，粘贴后设第3列为 Y Error 并画 Scatter → Linear Fit。`);
-      });
-      dom.btnCopyLodSummary.addEventListener('click', () => {
-        const fit = AppState.lodFitResult; if (!fit) { alert('暂无有效拟合结果。'); return; }
-        const sign = fit.intercept >= 0 ? '+' : '-';
-        const txt = `Y = ${formatScientificNice(fit.slope)} C ${sign} ${formatScientificNice(Math.abs(fit.intercept))}, R² = ${fit.r2.toFixed(5)} (N = ${fit.n}), σ = ${formatScientificNice(fit.sigmaUsed)}, LOD = ${formatScientificNice(fit.lod)} ${AppState.lodConcUnit} (S/N = ${AppState.lodFactor}), LOQ = ${formatScientificNice(fit.loq)} ${AppState.lodConcUnit}`;
-        copyToClipboard(txt, '已复制拟合方程与 LOD 计算结论。');
-      });
-
-      function updateHideAnnotationsBtn() {
-        if (!dom.btnToggleAnnotations) return;
-        const hidden = Boolean(AppState.hideAnnotations);
-        dom.btnToggleAnnotations.textContent = hidden ? '显示标注' : '隐藏标注';
-        dom.btnToggleAnnotations.classList.toggle('btn-primary', hidden);
-      }
-      dom.chkShowOrig.addEventListener('change', () => { AppState.showOrig = dom.chkShowOrig.checked; renderPlot(); });
-      dom.chkShowPoints.addEventListener('change', () => { AppState.showPoints = dom.chkShowPoints.checked; renderPlot(); });
-      dom.chkHighlightMod.addEventListener('change', () => { AppState.highlightMod = dom.chkHighlightMod.checked; renderPlot(); });
-      dom.chkZoomXOnly.addEventListener('change', () => { AppState.zoomXOnly = dom.chkZoomXOnly.checked; });
-      if (dom.btnCycleView) {
-        dom.btnCycleView.addEventListener('click', () => {
-          if (window.cycleCompareViewMode) window.cycleCompareViewMode();
-        });
-      }
-      if (dom.rngCompareFade) {
-        dom.rngCompareFade.addEventListener('input', () => {
-          AppState.compareFadeOpacity = Number(dom.rngCompareFade.value);
-          if (dom.lblCompareFade) dom.lblCompareFade.textContent = `${AppState.compareFadeOpacity}%`;
-          renderPlot();
-        });
-      }
-      if (dom.btnToggleAnnotations) {
-        dom.btnToggleAnnotations.addEventListener('click', () => {
-          AppState.hideAnnotations = !AppState.hideAnnotations;
-          updateHideAnnotationsBtn();
-          renderPlot();
-          setStatus(AppState.hideAnnotations ? '已一键隐藏图上峰坐标等标注，显现干净曲线。' : '已恢复显示图上峰坐标等标注。');
-        });
-      }
-      dom.btnResetView.addEventListener('click', () => { fitViewToData(); renderPlot(); });
-      if (dom.btnQuickPan) {
-        dom.btnQuickPan.addEventListener('click', () => {
-          if (AppState.mode === 'pan') {
-            setMode(_prevModeBeforePan || 'erase');
-          } else {
-            _prevModeBeforePan = AppState.mode;
-            setMode('pan');
-          }
-        });
-      }
-      if (dom.btnZoomIn) dom.btnZoomIn.addEventListener('click', () => zoomViewByCenter(0.78));
-      if (dom.btnZoomOut) dom.btnZoomOut.addEventListener('click', () => zoomViewByCenter(1.28));
-      if (dom.btnQuickResetView) dom.btnQuickResetView.addEventListener('click', () => { fitViewToData(); renderPlot(); });
-
-      // 右侧 4 标签切换与快捷复制
-      [dom.tabDataTable, dom.tabStatTable, dom.tabSigmaTable, dom.tabLodTable, dom.tabErrBarTable].forEach(t => t.addEventListener('click', () => switchRightTab(t.dataset.rtab)));
-      if (dom.plotViewTabs) {
-        dom.plotViewTabs.querySelectorAll('[data-pview]').forEach(btn => btn.addEventListener('click', () => setPlotView(btn.dataset.pview, true)));
-      }
-
-      // 误差棒计算面板与表格事件 (v5.1.1 自动按曲线条件名归类平行组)
-      dom.btnErrImportByGroup.addEventListener('click', () => {
-        const sorted = getSortedPeakStats();
-        if (sorted.length === 0) { alert('峰统计表为空：请先在「统计模式 → 框选寻峰」中框选各组曲线的峰值。'); return; }
-        const distinctPeakGroups = new Set(sorted.map(st => st.groupName || `峰${st.groupOrder}`));
-        const multiPeakGroup = distinctPeakGroups.size > 1;
-        const groups = new Map();
-        for (const st of sorted) {
-          const ser = AppState.series[st.seriesIdx];
-          const cond = ser ? extractConditionNameFromSeries(ser.name) : (st.groupName || `峰${st.groupOrder}`);
-          const pGroup = st.groupName || `峰${st.groupOrder}`;
-          const label = multiPeakGroup ? `${cond} (${pGroup})` : cond;
-          const key = multiPeakGroup ? `${pGroup}__${cond}` : cond;
-          if (!groups.has(key)) groups.set(key, { label, group: pGroup, cond, concNum: parseConcNumber(cond), vals: [], uids: [] });
-          groups.get(key).vals.push(st.yVal);
-          groups.get(key).uids.push(st.uid);
-        }
-        const gOrder = Array.from(distinctPeakGroups);
-        const orderedEntries = Array.from(groups.values()).sort((a, b) => {
-          const ga = gOrder.indexOf(a.group), gb = gOrder.indexOf(b.group);
-          if (ga !== gb) return ga - gb;
-          if (Number.isFinite(a.concNum) && Number.isFinite(b.concNum)) return a.concNum - b.concNum;
-          return 0;
-        });
-        AppState.errBarRows = orderedEntries.map(g => ({
-          uid: AppState.errBarUidCounter++, label: g.label, group: g.group, condLabel: g.cond, concNum: g.concNum,
-          values: g.vals, statUids: g.uids, source: '峰统计自动归类'
-        }));
-        AppState.activeCalcGroup = 'ALL';
-        switchRightTab('errbar');
-        setStatus(multiPeakGroup
-          ? `已按 ${gOrder.length} 个目标物分组导入 ${AppState.errBarRows.length} 组条件（组内已按浓度升序排列，各目标物独立分色绘制误差棒）。`
-          : `已自动归类导入 ${AppState.errBarRows.length} 组条件至误差棒表（共 ${sorted.length} 个峰值），曲线变动时将自动联动更新。`);
-        refreshAll();
-      });
-      dom.btnErrAppendAsRow.addEventListener('click', () => {
-        const sorted = getSortedPeakStats();
-        if (sorted.length === 0) { alert('当前数据集峰统计表为空，请先框选寻峰。'); return; }
-        const curDs = AppState.datasets.find(d => d.id === AppState.activeDatasetId);
-        const defName = (curDs && curDs.name) ? curDs.name : `条件${AppState.errBarRows.length + 1}`;
-        const label = prompt(`将当前 ${sorted.length} 个寻峰结果作为同一条件的平行样本，请输入该条件/浓度名称：`, defName);
-        if (!label || !label.trim()) return;
-        AppState.errBarRows.push({ uid: AppState.errBarUidCounter++, label: label.trim(), values: sorted.map(st => st.yVal), statUids: sorted.map(st => st.uid), source: '峰统计追加' });
-        switchRightTab('errbar');
-        setStatus(`已将 ${sorted.length} 个平行峰值追加为条件「${label.trim()}」（已绑定自动联动更新）。`);
-        refreshAll();
-      });
-      dom.btnPasteErrBarData.addEventListener('click', () => {
-        AppState.pasteTarget = 'errbar';
-        dom.pasteModalTitle.textContent = '粘贴平行实验峰值数据（每行：条件 平行1 平行2 平行3...）';
-        dom.pasteModalHint.textContent = '支持从 Excel 直接复制宽表粘贴，每行第一列为条件/浓度，后面各列为多次平行峰值。';
-        dom.rowPasteOverwrite.style.display = 'none';
-        dom.pasteTextarea.value = '';
-        dom.pasteModal.classList.add('open');
-        dom.pasteTextarea.focus();
-      });
-      dom.selErrScale.addEventListener('change', () => {
-        AppState.errBarScale = Number(dom.selErrScale.value) || 1;
-        if (AppState.errBarScale === 1e6) { AppState.errBarYUnit = 'μA'; dom.txtErrYUnit.value = 'μA'; }
-        else if (AppState.errBarScale === 1e3) { AppState.errBarYUnit = 'mA'; dom.txtErrYUnit.value = 'mA'; }
-        else { AppState.errBarYUnit = 'A'; dom.txtErrYUnit.value = 'A'; }
-        refreshAll();
-      });
-      dom.txtErrYUnit.addEventListener('input', () => { AppState.errBarYUnit = dom.txtErrYUnit.value.trim() || 'A'; renderErrBarLiveCard(); if (AppState.rightTab === 'errbar') renderErrBarTable(); renderPlot(); });
-      const copyOrigin3Cols = () => {
-        if (AppState.errBarRows.length === 0) { alert('当前没有误差棒数据。'); return; }
-        const m = buildErrBarOriginMatrix();
-        copyToClipboard([...m.headerMatrix.map(r => r.join('\t')), ...m.strMatrix.map(r => r.join('\t'))].join('\r\n'), '已复制 Origin 绘图 3 列（X / Mean / SD），粘入 Origin 设第3列为 Y Error 即可画误差棒。');
-      };
-      dom.btnCopyOriginErrCols.addEventListener('click', copyOrigin3Cols);
-      dom.btnCopyErrOrigin.addEventListener('click', copyOrigin3Cols);
-      dom.btnCopyErrFull.addEventListener('click', () => {
-        if (AppState.errBarRows.length === 0) { alert('当前没有误差棒数据。'); return; }
-        const m = buildErrBarMatrix();
-        copyToClipboard([...m.headerMatrix.map(r => r.join('\t')), ...m.strMatrix.map(r => r.join('\t'))].join('\r\n'), '已复制完整误差棒数据表（含各平行峰值、Mean、SD、RSD%）。');
-      });
-      dom.btnClearErrBarRows.addEventListener('click', () => { AppState.errBarRows = []; refreshAll(); });
-      dom.btnAddErrRow.addEventListener('click', () => {
-        const repCnt = Math.max(3, ...AppState.errBarRows.map(r => (r.values || []).length));
-        AppState.errBarRows.push({ uid: AppState.errBarUidCounter++, label: `条件${AppState.errBarRows.length + 1}`, values: Array(repCnt).fill(NaN), source: '手动' });
-        refreshAll();
-      });
-      dom.dataTableBody.addEventListener('change', e => {
-        if (e.target.dataset.errLabel) {
-          const uid = Number(e.target.dataset.errLabel);
-          const row = AppState.errBarRows.find(r => r.uid === uid);
-          if (row) { row.label = e.target.value; renderErrBarLiveCard(); renderPlot(); }
-        } else if (e.target.dataset.errVal) {
-          const uid = Number(e.target.dataset.errVal), k = Number(e.target.dataset.errK);
-          const row = AppState.errBarRows.find(r => r.uid === uid);
-          if (row) {
-            const v = e.target.value.trim() === '' ? NaN : Number(e.target.value) / (Number(AppState.errBarScale) || 1);
-            while (row.values.length <= k) row.values.push(NaN);
-            row.values[k] = v;
-            if (Array.isArray(row.statUids)) row.statUids[k] = null;
-            syncStatsWithCurves(); recomputeLodFit();
-            renderErrBarLiveCard(); renderErrBarTable(); renderPlot();
-          }
-        }
-      });
-      dom.dataTableBody.addEventListener('click', e => {
-        const delErr = e.target.closest('[data-err-del]');
-        if (delErr) {
-          const uid = Number(delErr.dataset.errDel);
-          AppState.errBarRows = AppState.errBarRows.filter(r => r.uid !== uid);
-          refreshAll();
-        }
-      });
-      dom.chkShowOrigCols.addEventListener('change', () => { AppState.showOrigCols = dom.chkShowOrigCols.checked; AppState.selectedTableCols.clear(); AppState.tableCellSel = null; renderDataTable(); });
-      dom.chkShowEditCols.addEventListener('change', () => { AppState.showEditCols = dom.chkShowEditCols.checked; AppState.selectedTableCols.clear(); AppState.tableCellSel = null; renderDataTable(); });
-      dom.chkOnlyModified.addEventListener('change', () => { AppState.onlyModifiedRows = dom.chkOnlyModified.checked; renderDataTable(); });
-      if (dom.btnTblAddRow) {
-        dom.btnTblAddRow.addEventListener('click', e => {
-          if (e.shiftKey) {
-            const inp = prompt('请输入要新增的数据行数（1–500）：', '5');
-            if (inp === null) return;
-            const cnt = Math.floor(Number(inp));
-            if (!Number.isFinite(cnt) || cnt < 1) { alert('请输入有效正整数。'); return; }
-            addTableRows(cnt);
-          } else {
-            addTableRows(1);
-          }
-        });
-      }
-      if (dom.btnTblCopy) dom.btnTblCopy.addEventListener('click', () => copyTableSelection());
-      if (dom.btnTblPaste) dom.btnTblPaste.addEventListener('click', () => pasteTableSelection());
-      if (dom.btnTblDelete) dom.btnTblDelete.addEventListener('click', () => deleteTableSelection());
-      dom.btnCopyStatTable.addEventListener('click', () => { const m = buildStatsMatrix(); copyToClipboard([...m.headerMatrix.map(r => r.join('\t')), ...m.strMatrix.map(r => r.join('\t'))].join('\r\n'), '已复制完整峰统计表。'); });
-      dom.btnCopySigmaTable.addEventListener('click', () => { const m = buildSigmaMatrix(); copyToClipboard([...m.headerMatrix.map(r => r.join('\t')), ...m.strMatrix.map(r => r.join('\t'))].join('\r\n'), '已复制完整 σ 计算表。'); });
-      dom.btnCopyLodTable.addEventListener('click', () => { const m = buildLodMatrix(); copyToClipboard([...m.headerMatrix.map(r => r.join('\t')), ...m.strMatrix.map(r => r.join('\t'))].join('\r\n'), '已复制完整 LOD 计算表。'); });
-      dom.btnAddLodRow.addEventListener('click', () => { AppState.lodRows.push({ uid: AppState.lodUidCounter++, enabled: true, conc: NaN, yVal: NaN, yStr: '', source: '手动' }); refreshAll(); });
-
-      // 表头选列 & 右键菜单
-      dom.dataTableHead.addEventListener('click', e => {
-        const gTh = e.target.closest('th[data-gidx]');
-        if (gTh) {
-          const sIdx = Number(gTh.dataset.gidx); if (!e.ctrlKey && !e.metaKey) AppState.selectedTableCols.clear();
-          AppState.selectedTableRows.clear(); AppState.tableCellSel = null;
-          AppState.tableCols.forEach((tc, ci) => { if (tc.sIdx === sIdx) AppState.selectedTableCols.add(ci); });
-          renderDataTable(); return;
-        }
-        const th = e.target.closest('th[data-tcol]'); if (!th) return;
-        AppState.selectedTableRows.clear(); AppState.tableCellSel = null;
-        const total = AppState.tableCols.length;
-        if (th.dataset.tcol === 'all') {
-          if (AppState.selectedTableCols.size === total) AppState.selectedTableCols.clear();
-          else for (let c = 0; c < total; c++) AppState.selectedTableCols.add(c);
-          AppState.lastClickedTableCol = -1; renderDataTable(); return;
-        }
-        const col = Number(th.dataset.tcol);
-        if (e.shiftKey && AppState.lastClickedTableCol >= 0) {
-          const a = Math.min(AppState.lastClickedTableCol, col), b = Math.max(AppState.lastClickedTableCol, col);
-          if (!e.ctrlKey && !e.metaKey) AppState.selectedTableCols.clear();
-          for (let c = a; c <= b; c++) AppState.selectedTableCols.add(c);
-        } else if (e.ctrlKey || e.metaKey) {
-          if (AppState.selectedTableCols.has(col)) AppState.selectedTableCols.delete(col); else AppState.selectedTableCols.add(col);
-          AppState.lastClickedTableCol = col;
-        } else {
-          if (AppState.selectedTableCols.size === 1 && AppState.selectedTableCols.has(col)) AppState.selectedTableCols.clear();
-          else { AppState.selectedTableCols.clear(); AppState.selectedTableCols.add(col); }
-          AppState.lastClickedTableCol = col;
-        }
-        renderDataTable();
-      });
-      dom.dataTableHead.addEventListener('dblclick', e => {
-        const th = e.target.closest('th[data-tcol]'); if (!th || th.dataset.tcol === 'all') return;
-        const col = Number(th.dataset.tcol); AppState.selectedTableCols.clear(); AppState.selectedTableCols.add(col);
-        renderDataTable(); copyTableCols([col], true);
-      });
-      dom.dataTableHead.addEventListener('contextmenu', e => {
-        const th = e.target.closest('th[data-tcol], th[data-gidx]'); if (!th) return;
-        e.preventDefault(); closeAllPopups();
-        if (th.dataset.gidx !== undefined) {
-          const sIdx = Number(th.dataset.gidx); AppState.selectedTableCols.clear();
-          AppState.tableCols.forEach((tc, ci) => { if (tc.sIdx === sIdx) AppState.selectedTableCols.add(ci); });
-          AppState.ctxTargetTableCol = AppState.tableCols.findIndex(tc => tc.sIdx === sIdx); renderDataTable();
-        } else if (th.dataset.tcol !== 'all') {
-          const col = Number(th.dataset.tcol); AppState.ctxTargetTableCol = col;
-          if (!AppState.selectedTableCols.has(col)) { AppState.selectedTableCols.clear(); AppState.selectedTableCols.add(col); AppState.lastClickedTableCol = col; renderDataTable(); }
-        }
-        const isDataTab = AppState.rightTab === 'data';
-        const hasEditCol = isDataTab && Array.from(AppState.selectedTableCols).some(ci => AppState.tableCols[ci] && !AppState.tableCols[ci].isOrig);
-        dom.ctxPasteCol.style.display = isDataTab ? '' : 'none'; dom.ctxCutResetCol.style.display = isDataTab ? '' : 'none';
-        dom.ctxEditSep.style.display = isDataTab ? '' : 'none'; dom.ctxSelectGroup.style.display = isDataTab ? '' : 'none';
-        dom.ctxPasteCol.disabled = !hasEditCol; dom.ctxCutResetCol.disabled = !hasEditCol;
-        const menu = dom.colCtxMenu; menu.classList.add('open');
-        menu.style.left = `${Math.min(e.clientX, window.innerWidth - menu.offsetWidth - 6)}px`;
-        menu.style.top = `${Math.min(e.clientY, window.innerHeight - menu.offsetHeight - 6)}px`;
-      });
-
-      dom.ctxCopyWithHeader.addEventListener('click', () => copyTableCols(AppState.selectedTableCols, true));
-      dom.ctxCopyValuesOnly.addEventListener('click', () => copyTableCols(AppState.selectedTableCols, false));
-      dom.ctxPasteCol.addEventListener('click', pasteIntoSelectedEditCol);
-      dom.ctxCutResetCol.addEventListener('click', cutAndResetSelectedCols);
-      dom.ctxSelectGroup.addEventListener('click', () => {
-        const tc = AppState.tableCols[AppState.ctxTargetTableCol]; if (!tc) return;
-        AppState.selectedTableCols.clear(); AppState.tableCols.forEach((c, ci) => { if (c.sIdx === tc.sIdx) AppState.selectedTableCols.add(ci); }); renderDataTable();
-      });
-      dom.ctxSelectAllCols.addEventListener('click', () => { for (let c = 0; c < AppState.tableCols.length; c++) AppState.selectedTableCols.add(c); renderDataTable(); });
-      dom.ctxClearSel.addEventListener('click', () => { AppState.selectedTableCols.clear(); renderDataTable(); });
-
-      window.addEventListener('keydown', e => {
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-          e.preventDefault();
-          saveProjectFile(false);
-          return;
-        }
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
-          if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-          const selText = window.getSelection ? window.getSelection().toString() : '';
-          if (!selText && AppState.rightTab === 'data' && (AppState.tableCellSel || AppState.selectedTableRows.size > 0 || AppState.selectedTableCols.size > 0)) {
-            e.preventDefault(); copyTableSelection();
-          } else if (!selText && AppState.selectedTableCols.size > 0) {
-            e.preventDefault(); copyTableCols(AppState.selectedTableCols, true);
-          }
-        }
-        if (e.key === 'Delete' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-          if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-          if (AppState.rightTab === 'data' && (AppState.selectedTableRows.size > 0 || AppState.tableCellSel || AppState.selectedTableCols.size > 0)) {
-            e.preventDefault(); deleteTableSelection();
-          }
-        }
-      });
-
-      window.addEventListener('paste', e => {
-        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
-        if (AppState.rightTab !== 'data') return;
-        if (!AppState.tableCellSel && AppState.selectedTableRows.size === 0 && AppState.selectedTableCols.size === 0) return;
-        const clipText = e.clipboardData && e.clipboardData.getData('text');
-        if (!clipText || !clipText.trim()) return;
-        e.preventDefault();
-        pasteTableSelection(clipText);
-      });
-
-      // 全局底层输入确认架构（v6.6.8）：所有单行/数值输入框按 Enter 默认立即提交生效
-      const ENTER_SUBMIT_BTN_MAP = {
-        numPeakShiftX: 'btnApplyPeakShift',
-        numMoveDx: 'btnApplyMove',
-        numMoveDy: 'btnApplyMove',
-        numBrushTargetPeakY: 'btnApplyBrushTargetY',
-        numTargetBaseY: 'btnAlignBaseY',
-        numBlTargetY: 'btnApplyBaseline'
-      };
-      document.addEventListener('keydown', e => {
-        if (e.key !== 'Enter' || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
-        const el = e.target;
-        if (!el || el.tagName !== 'INPUT') return;
-        const type = (el.type || 'text').toLowerCase();
-        if (['button', 'submit', 'reset', 'checkbox', 'radio', 'file', 'range', 'color', 'hidden', 'image'].includes(type)) return;
-        if (el.readOnly || el.disabled) return;
-        e.preventDefault();
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-        el.dispatchEvent(new Event('change', { bubbles: true }));
-        const mappedBtnId = el.id ? ENTER_SUBMIT_BTN_MAP[el.id] : '';
-        if (mappedBtnId) {
-          const btn = document.getElementById(mappedBtnId);
-          if (btn && !btn.disabled && btn.offsetParent !== null) btn.click();
-        } else {
-          const modal = el.closest('.modal-backdrop.open, .modal-overlay.show, .modal-box');
-          if (modal) {
-            const primaryBtn = modal.querySelector('.modal-actions .btn-primary, .modal-footer .btn-primary, .btn-primary[data-enter-confirm]');
-            if (primaryBtn && !primaryBtn.disabled && primaryBtn.offsetParent !== null) primaryBtn.click();
-          }
-        }
-        el.blur();
-      });
-
-      // 表格内交互（统计表重选/删、σ表删、LOD表勾选/编辑/删、曲线表双击手改）
-      dom.dataTableBody.addEventListener('click', e => {
-        const delStat = e.target.closest('[data-stat-del]');
-        if (delStat) { const uid = Number(delStat.dataset.statDel); AppState.peakStats = AppState.peakStats.filter(r => r.uid !== uid); if (AppState.editingStatUid === uid) AppState.editingStatUid = null; refreshAll(); return; }
-        const repick = e.target.closest('[data-stat-repick]');
-        if (repick) {
-          const uid = Number(repick.dataset.statRepick), rec = AppState.peakStats.find(r => r.uid === uid); if (!rec) return;
-          AppState.editingStatUid = uid; AppState.activeSeriesIdx = rec.seriesIdx; setWorkGroup('stat'); setMode('stat_pick');
-          setStatus(`请在图上点击「${AppState.series[rec.seriesIdx].name}」上的正确峰点。`); refreshAll(); return;
-        }
-        const delSigma = e.target.closest('[data-sigma-del]');
-        if (delSigma) { const uid = Number(delSigma.dataset.sigmaDel); AppState.sigmaPoints = AppState.sigmaPoints.filter(p => p.uid !== uid); refreshAll(); return; }
-        const delLod = e.target.closest('[data-lod-del]');
-        if (delLod) { const uid = Number(delLod.dataset.lodDel); AppState.lodRows = AppState.lodRows.filter(r => r.uid !== uid); refreshAll(); return; }
-        // 点击曲线数据表某行/行号/单元格：支持行号多选与画布点高亮
-        if (AppState.rightTab === 'data') {
-          const tdIdx = e.target.closest('td.td-idx[data-idx-row]');
-          if (tdIdx) {
-            const rNum = Number(tdIdx.dataset.idxRow);
-            AppState.selectedTableCols.clear();
-            AppState.tableCellSel = null;
-            if (e.shiftKey && AppState.lastClickedTableRow >= 0) {
-              const a = Math.min(AppState.lastClickedTableRow, rNum), b = Math.max(AppState.lastClickedTableRow, rNum);
-              if (!e.ctrlKey && !e.metaKey) AppState.selectedTableRows.clear();
-              for (let r = a; r <= b; r++) AppState.selectedTableRows.add(r);
-            } else if (e.ctrlKey || e.metaKey) {
-              if (AppState.selectedTableRows.has(rNum)) AppState.selectedTableRows.delete(rNum);
-              else AppState.selectedTableRows.add(rNum);
-              AppState.lastClickedTableRow = rNum;
-            } else {
-              if (AppState.selectedTableRows.size === 1 && AppState.selectedTableRows.has(rNum)) AppState.selectedTableRows.clear();
-              else { AppState.selectedTableRows.clear(); AppState.selectedTableRows.add(rNum); }
-              AppState.lastClickedTableRow = rNum;
-            }
-            AppState.selectedTableRow = rNum;
-            renderDataTable(); renderPlot(); return;
-          }
-          const tdCell = e.target.closest('td[data-trow][data-tcol]');
-          if (tdCell) {
-            AppState.selectedTableRow = Number(tdCell.dataset.trow);
-            const sIdx = Number(tdCell.dataset.sidx);
-            if (Number.isFinite(sIdx) && sIdx >= 0 && sIdx < AppState.series.length) AppState.activeSeriesIdx = sIdx;
-            renderPlot();
-          }
-        }
-      });
-
-      // 曲线数据表鼠标拖选单元格区域 (v6.10.0)
-      dom.dataTableBody.addEventListener('mousedown', e => {
-        if (AppState.rightTab !== 'data' || e.button !== 0) return;
-        const td = e.target.closest('td[data-trow][data-tcol]');
-        if (!td) return;
-        const r = Number(td.dataset.trow), c = Number(td.dataset.tcol);
-        AppState.selectedTableCols.clear();
-        AppState.selectedTableRows.clear();
-        if (e.shiftKey && AppState.tableDragAnchor) {
-          AppState.tableCellSel = { r1: AppState.tableDragAnchor.r, c1: AppState.tableDragAnchor.c, r2: r, c2: c };
-        } else {
-          AppState.tableDragAnchor = { r, c };
-          AppState.tableCellSel = { r1: r, c1: c, r2: r, c2: c };
-          AppState.isDraggingTableCells = true;
-        }
-        applyTableCellSelVisuals();
-      });
-      dom.dataTableBody.addEventListener('mousemove', e => {
-        if (!AppState.isDraggingTableCells || AppState.rightTab !== 'data' || !AppState.tableDragAnchor) return;
-        const td = e.target.closest('td[data-trow][data-tcol]');
-        if (!td) return;
-        const r = Number(td.dataset.trow), c = Number(td.dataset.tcol);
-        if (!AppState.tableCellSel || AppState.tableCellSel.r2 !== r || AppState.tableCellSel.c2 !== c) {
-          AppState.tableCellSel = { r1: AppState.tableDragAnchor.r, c1: AppState.tableDragAnchor.c, r2: r, c2: c };
-          applyTableCellSelVisuals();
-        }
-      });
-      window.addEventListener('mouseup', () => { AppState.isDraggingTableCells = false; });
-
-      dom.dataTableBody.addEventListener('change', e => {
-        const enChk = e.target.closest('[data-lod-en]');
-        if (enChk) {
-          const row = AppState.lodRows.find(r => r.uid === Number(enChk.dataset.lodEn));
-          if (row) { row.enabled = enChk.checked; recomputeLodFit(); renderPlot(); renderDataTable(); }
-          return;
-        }
-        const cInp = e.target.closest('[data-lod-c]');
-        if (cInp) {
-          const row = AppState.lodRows.find(r => r.uid === Number(cInp.dataset.lodC));
-          if (row) { row.conc = cInp.value === '' ? NaN : Number(cInp.value); recomputeLodFit(); renderPlot(); renderDataTable(); }
-          return;
-        }
-        const yInp = e.target.closest('[data-lod-y]');
-        if (yInp) {
-          const row = AppState.lodRows.find(r => r.uid === Number(yInp.dataset.lodY));
-          if (row) { row.yStr = yInp.value.trim(); row.yVal = isNumericToken(row.yStr) ? Number(row.yStr) : NaN; recomputeLodFit(); renderPlot(); renderDataTable(); }
-          return;
-        }
-        const sdInp = e.target.closest('[data-lod-sd]');
-        if (sdInp) {
-          const row = AppState.lodRows.find(r => r.uid === Number(sdInp.dataset.lodSd));
-          if (row) { const t = sdInp.value.trim(); row.sd = (t !== '' && isNumericToken(t)) ? Math.max(0, Number(t)) : NaN; renderPlot(); }
-        }
-      });
-
-      dom.dataTableBody.addEventListener('dblclick', e => {
-        const td = e.target.closest('td.td-edit'); if (!td) return;
-        const r = Number(td.dataset.row), sIdx = Number(td.dataset.sidx), axis = td.dataset.axis, s = AppState.series[sIdx];
-        const input = prompt(`修改「${s.name}」第 #${r + 1} 行的 ${axis.toUpperCase()} 值：`, getFormattedSeriesVal(s, r, axis));
-        if (input === null) return; const val = Number(input.trim()); if (Number.isNaN(val)) { alert('请输入有效数字'); return; }
-        pushHistory(`手改 ${s.name} #${r + 1}`, sIdx);
-        if (axis === 'x') s.curX[r] = val; else s.curY[r] = val;
-        AppState.activeSeriesIdx = sIdx; refreshAll();
-      });
-
-      window.addEventListener('resize', () => renderPlot());
-
-      // 自动记忆所有个人习惯参数（任意输入框/滑块/复选框/平铺模式按钮变更后防抖落盘并触发云同步）
-      let prefSaveTimer = null;
-      const schedulePrefSave = () => {
-        if (prefSaveTimer) clearTimeout(prefSaveTimer);
-        prefSaveTimer = setTimeout(() => saveUserPreferences(true), 350);
-      };
-      const onPrefControlChange = e => {
-        if (!e.target || e.target.id === 'txtGitHubToken' || e.target.id === 'pasteTextarea') return;
-        schedulePrefSave();
-      };
-      const onPrefButtonClick = e => {
-        const btn = e.target && e.target.closest('button');
-        if (!btn) return;
-        if (btn.classList.contains('submode-btn') || btn.id === 'btnToggleAnnotations' || btn.id === 'btnPeakSymReseed' || btn.id === 'btnPeakSymReset' || btn.hasAttribute('data-lod-drag-mode') || btn.id === 'btnSplitTogglePiecewise') {
-          schedulePrefSave();
-        }
-      };
-      dom.sidebarLeft.addEventListener('change', onPrefControlChange);
-      dom.sidebarRight.addEventListener('change', onPrefControlChange);
-      dom.sidebarLeft.addEventListener('click', onPrefButtonClick);
-      if (dom.splitLodPane) dom.splitLodPane.addEventListener('click', onPrefButtonClick);
-
-      // GitHub 私有 Gist 云同步菜单与弹窗交互 (v5.0)
-      dom.miCloudLogin.addEventListener('click', () => {
-        updateCloudUI();
-        dom.txtGitHubToken.value = AppState.cloudAuth.token || '';
-        dom.cloudSyncSpinner.textContent = '';
-        dom.cloudAuthModal.classList.add('open');
-      });
-      dom.btnCancelCloudAuth.addEventListener('click', () => dom.cloudAuthModal.classList.remove('open'));
-      if (dom.btnCloudPullNow) {
-        dom.btnCloudPullNow.addEventListener('click', async () => {
-          dom.cloudSyncSpinner.textContent = '正在从云端拉取...';
-          await syncCloudNow('pull', false);
-          dom.cloudSyncSpinner.textContent = '已从云端拉取并应用';
-        });
-      }
-      dom.btnConfirmCloudLogin.addEventListener('click', async () => {
-        const token = dom.txtGitHubToken.value.trim();
-        if (!token) { alert('请粘贴 GitHub Personal Access Token（勾选 gist 权限）。'); return; }
-        if (AppState.cloudAuth && AppState.cloudAuth.token === token && AppState.cloudAuth.user) {
-          saveUserPreferences(false);
-          dom.cloudSyncSpinner.textContent = '正在同步...';
-          await syncCloudNow('merge', false);
-          dom.cloudSyncSpinner.textContent = '已同步';
-        } else {
-          await loginWithGitHubToken(token);
-        }
-      });
-      dom.miCloudSyncNow.addEventListener('click', () => syncCloudNow('merge', false));
-      dom.miCloudPush.addEventListener('click', () => syncCloudNow('push', false));
-      dom.miCloudPull.addEventListener('click', () => syncCloudNow('pull', false));
-      dom.miCloudLogout.addEventListener('click', () => {
-        if (!confirm('确认退出云同步登录？（本地已保存的 σ、LOD 与个人设置不会删除）')) return;
-        AppState.cloudAuth = { token: '', user: '', gistId: '', lastSyncAt: '' };
-        persistCloudAuth();
-        updateCloudUI();
-        setStatus('已退出云同步登录。');
-      });
     }
-
     /* =========================================================================
        SECTION 9: USER PREFERENCES, SAVED LOD LIBRARY & GITHUB PRIVATE GIST SYNC (v5.0)
        ========================================================================= */
@@ -16873,7 +16883,7 @@
             <div style="margin-top:6px;font-size:11.5px;color:#334155;line-height:1.65;display:flex;flex-direction:column;gap:4px;">
               <div><strong>峰型调整：</strong>重塑(${t(AppState.globalBrushScope)}/陡度${Number(AppState.globalBrushSteep).toFixed(1)}/分离${Number(AppState.globalBrushOuter).toFixed(1)}%/加密${AppState.globalBrushDensify}×) · 倾斜(${t(AppState.peakTiltScope)}/加密${AppState.peakTiltDensify}×) · 对称(${t(AppState.peakSymScope)}/宽${AppState.peakSymFwhm}%/拖尾${AppState.peakSymSkew > 0 ? '+' : ''}${AppState.peakSymSkew}%/微起伏${AppState.peakSymRipple}%/梯度${onOff(AppState.peakSymGrad)}) · 推拉(${AppState.brushMode === 'scale' ? `保形/${t(AppState.brushScaleScope)}` : (AppState.brushMode === 'fit' ? '区间贴合' : `自由笔刷/${Number(AppState.brushRadiusPct || 8).toFixed(1)}%/${t(AppState.brushKernel)}`)}) · 抹峰(${t(AppState.interpMethod)}/参考${AppState.anchorSpan}点/噪声${onOff(AppState.keepNoise)}) · 挪位(${AppState.peakShiftMulti ? '多峰同步' : '单峰'}/${t(AppState.peakShiftScope)}/${t(AppState.peakBaseMethod)})</div>
               <div><strong>基线与调整：</strong>基线(${t(AppState.blMode)}/${t(AppState.blScope)}/${t(AppState.blModel)}/强度${AppState.blStrength}%/${t(AppState.blProtect)} · 框选${t(AppState.blRegionSub)}/微幅${Number(AppState.blRegionRipple).toFixed(2)}%/羽化${AppState.blRegionFeather}/加密${AppState.blRegionDensify}×) · 平滑(${t(AppState.smoothScope)}/${t(AppState.smoothMethod)}/窗${AppState.smoothWindow}/${AppState.smoothIter}次/倒圆${AppState.smoothFillet}%/加密${AppState.smoothDensify}×) · 平移(${t(AppState.moveCurveScope)}/${t(AppState.moveAxis)})</div>
-              <div><strong>统计与计算：</strong>寻峰(全可见${onOff(AppState.statAllVisible)}/标注${onOff(AppState.showPeakMarkers)}) · 仿真(${AppState.simCount}组/波动${AppState.simPeakRsd}%/ΔX${AppState.simShiftX}/半峰宽±${AppState.simFwhmSpread}%/拖尾±${AppState.simSkewSpread}%/分离${AppState.simBaseNoise}%) · σ(${t(AppState.sigmaPickMode)}/单位${AppState.sigmaUnit}) · LOD(${AppState.lodFactor}σ/单位${AppState.lodConcUnit}/${AppState.lodAnalyte}/${AppState.lodPiecewise ? '双段' : '单段'}/${t(AppState.lodDragMode)})</div>
+              <div><strong>统计与计算：</strong>寻峰(全可见${onOff(AppState.statAllVisible)}/标注${onOff(AppState.showPeakMarkers)}) · 平行测试(${AppState.simCount}组/波动${AppState.simPeakRsd}%/ΔX${AppState.simShiftX}/半峰宽±${AppState.simFwhmSpread}%/拖尾±${AppState.simSkewSpread}%/分离${AppState.simBaseNoise}%) · σ(${t(AppState.sigmaPickMode)}/单位${AppState.sigmaUnit}) · LOD(${AppState.lodFactor}σ/单位${AppState.lodConcUnit}/${AppState.lodAnalyte}/${AppState.lodPiecewise ? '双段' : '单段'}/${t(AppState.lodDragMode)})</div>
               <div><strong>视图与保存：</strong>自动保存(${AppState.autoSaveMinutes > 0 ? `每${AppState.autoSaveMinutes}分钟` : '关闭'}) · 原虚线(${onOff(AppState.showOrig)}) · 显示点(${onOff(AppState.showPoints)}) · 改点高亮(${onOff(AppState.highlightMod)}) · 仅缩X(${onOff(AppState.zoomXOnly)}) · 隐标注(${onOff(AppState.hideAnnotations)}) · 对比淡化(${AppState.compareFadeOpacity}%) · 表格(原${onOff(AppState.showOrigCols)}/副${onOff(AppState.showEditCols)}/仅改行${onOff(AppState.onlyModifiedRows)})</div>
             </div>
           </details>

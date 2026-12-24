@@ -4,3 +4,7 @@ Thumbs.db
 *.tmp
 node_modules/
 dist/
+数据保存/
+*.wkdp
+*.xlsx
+*.dat

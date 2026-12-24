@@ -1,4 +1,4 @@
-# AI 接续开发交接说明（WK-DataProc `v6.16.0` · 模块化零依赖 PWA）
+# AI 接续开发交接说明（WK-DataProc `v6.16.1` · 模块化零依赖 PWA）
 
 > **给下一个接手本仓库的 AI**：修改代码前请先通读本文件。**日常开发只需阅读并修改 `src/` 下对应的 1 个模块文件**，切勿直接全量盲读 17,000 行的构建产物 `index.html`！
 
@@ -29,10 +29,11 @@
 | `src/03-math-lod.js` | 抹峰/平滑/挪峰/基线/平行生成、多目标误差棒与 LOD 拟合、**电极别名与 `_第N次` 指纹归一化**、**非破坏性空白实验版本引擎 & 跨项目联动刷新**、文献对标评估 |
 | `src/04-canvas.js` | 多视图 Canvas 渲染引擎（曲线图、分屏联动、LOD 拟合图、误差棒图、微扰区与衔接虚线） |
 | `src/05-interaction.js` | 鼠标/键盘交互控制器（缩放平移、框选、推拉、单点/误差棒/LOD 点拖拽、快捷键） |
-| `src/06-ui-tables.js` | 5 标签实时数据表（曲线数据 / 峰统计 / σ 计算 / LOD / 误差棒）、全项目一键算 LOD、**全局 LOD 对比库（σ 预演 / 跨项目最严反推 / 空白实验管理抽屉）**、`bindEvents()` |
+| `src/06-ui-tables.js` | 5 标签实时数据表（曲线数据 / 峰统计 / σ 计算 / LOD / 误差棒）与核心交互 `bindEvents()` |
+| `src/06b-lod-library.js` | 全项目一键算 LOD、**全局 LOD 对比库（σ 预演 / 跨项目最严反推 / 空白实验管理抽屉）**、`bindLodLibraryEvents()` |
 | `src/07-cloud-sync.js` | 个人习惯持久化（`USER_PREF_KEYS`）、GitHub 私有 Gist 云同步（含 `savedSigmas` / `savedLods` / `lodBenchmarks` / `pendingBlankPlan`）、初始化启动与 PWA 注册 |
 | `scripts/build.mjs` | 零依赖构建脚本（`node scripts/build.mjs` / `--check`） |
-| `scripts/verify.mjs` | 零依赖发版质检与 E2E 回归脚本（6 项强制门禁） |
+| `scripts/verify.mjs` | 零依赖发版质检与 E2E 回归脚本（7 项强制门禁，含 MCP 与无头核心语法） |
 | `core/` & `mcp/` | 早期 `v5.3/v5.4` 无头核心与 stdio MCP Server（当前默认按需启用，主前端迭代以 `src/` 为准） |
 
 ---
