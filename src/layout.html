@@ -8,7 +8,7 @@
     <header class="topbar">
       <div class="brand">
         <span>WK-DataProc</span>
-        <span class="ver">v6.16.1</span>
+        <span class="ver">v6.17.0</span>
         <button type="button" class="sidebar-icon-btn" id="btnToggleLeft" title="展开左侧功能区" aria-label="切换左侧功能区" style="margin-left:6px;">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2.5" y="3.5" width="15" height="13" rx="2.5"></rect>
@@ -73,6 +73,8 @@
             <button class="dropdown-item" id="miCopyActiveXY">快速复制当前曲线 (副X+副Y)</button>
           </div>
         </div>
+
+        <button class="btn btn-calc" id="btnOpenKineticsRecovery" title="多扫速 CV 动力学分析（Randles–Sevcik ECSA / b 值）与抗干扰 / 加标回收率实用性评价">动力学与实用性评价</button>
 
         <div class="dropdown" id="ddAccount">
           <button class="btn" id="btnAccountMenu" data-dd="ddAccount" title="登录 GitHub 私有 Gist 云同步个人习惯参数、σ 库与 LOD 记录">云同步登录</button>
@@ -1386,6 +1388,251 @@
         <button class="btn" id="btnCancelCloudAuth">关闭</button>
         <button class="btn" id="btnCloudPullNow" style="display:none;" title="从 GitHub 私有云强制拉取最新参数与记录并覆盖回填到本机界面">从云端拉取</button>
         <button class="btn btn-primary" id="btnConfirmCloudLogin">验证并同步登录</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 多扫速 CV 动力学与实用性评价独立工作台弹窗 (IDEA-001) -->
+  <div class="modal-backdrop" id="kineticsRecoveryModal">
+    <div class="modal-card kr-modal-card">
+      <div class="kr-modal-header">
+        <div>
+          <h3 style="margin:0;color:#1e3a8a;">动力学分析与实用性评价工作台</h3>
+          <div style="font-size:11.5px;color:#64748b;margin-top:2px;">多扫速 CV 动力学拟合（Randles–Sevcik ECSA &amp; 幂律 b 值） · 抗干扰选择性与真实水样加标回收率（论文三线表 / Origin 宽表 / Excel 导出）</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <div class="kr-main-tabs">
+            <button type="button" class="kr-tab-btn active" id="krTabBtnCv">多扫速 CV 动力学台 (Fig 6)</button>
+            <button type="button" class="kr-tab-btn" id="krTabBtnPrac">实用性评价台：抗干扰 &amp; 回收率 (Fig 11)</button>
+          </div>
+          <button type="button" class="btn btn-xs" id="krBtnCloseModal">关闭</button>
+        </div>
+      </div>
+
+      <!-- 页签 1：多扫速 CV 动力学台 -->
+      <div id="krPanelCv" class="kr-panel">
+        <div class="kr-toolbar">
+          <div class="kr-toolbar-left">
+            <button type="button" class="btn btn-xs btn-primary" id="krBtnCvImportLoaded" title="读取当前画布已加载的多扫速 CV 曲线并按电位窗口自动提峰">从已加载曲线导入</button>
+            <button type="button" class="btn btn-xs btn-calc" id="krBtnCvImportFiles" title="支持多选导入东华 DH7000 二进制 .dat、文本 .dat / .csv / .txt CV 文件">导入 CV 文件 (.dat/.csv)</button>
+            <input type="file" id="krCvFileInput" accept=".dat,.csv,.txt,.tsv" multiple hidden />
+            <button type="button" class="btn btn-xs" id="krBtnCvOpenPaste">粘贴表格/曲线</button>
+            <button type="button" class="btn btn-xs" id="krBtnCvAddRow">+ 添加行</button>
+            <button type="button" class="btn btn-xs" id="krBtnCvLoadDemo">加载示例数据</button>
+            <button type="button" class="btn btn-xs btn-danger" id="krBtnCvClear">清空</button>
+          </div>
+          <div class="kr-toolbar-right">
+            <button type="button" class="btn btn-xs" id="krBtnCvCopyOrigin" title="复制含 v, v¹/², log v, Ipa/Ipc, log|Ip|, ΔEp 的 Origin 制表符宽表">复制 Origin 宽表</button>
+            <button type="button" class="btn btn-xs" id="krBtnCvCopySummary" title="复制线性拟合方程、ECSA 与 b 值判读摘要">复制拟合结论</button>
+            <button type="button" class="btn btn-xs" id="krBtnCvExportCsv">导出 CSV</button>
+            <button type="button" class="btn btn-xs btn-primary" id="krBtnCvExportXlsx">导出 Excel (.xlsx)</button>
+          </div>
+        </div>
+
+        <div id="krCvPasteBox" class="kr-paste-box" style="display:none;">
+          <textarea id="krCvPasteText" placeholder="可直接粘贴：① 扫速与峰电流汇总表（每行：扫速 v, Ipa [, Ipc, Epa, Epc]）；② 单条或多条 CV 原始电位-电流表（带扫速表头）。"></textarea>
+          <div style="display:flex;justify-content:flex-end;gap:6px;">
+            <button type="button" class="btn btn-xs" id="krBtnCvCancelPaste">取消</button>
+            <button type="button" class="btn btn-xs btn-primary" id="krBtnCvApplyPaste">解析并追加</button>
+          </div>
+        </div>
+
+        <div class="kr-param-bar">
+          <label>扫速单位
+            <select id="krCvScanUnit">
+              <option value="mV/s" selected>mV/s</option>
+              <option value="V/s">V/s</option>
+            </select>
+          </label>
+          <label>电流单位
+            <select id="krCvCurrUnit">
+              <option value="uA" selected>μA</option>
+              <option value="mA">mA</option>
+              <option value="A">A</option>
+            </select>
+          </label>
+          <label title="氧化还原电子转移数（铁氰化钾体系默认 n=1）">n
+            <input type="number" id="krCvParamN" step="1" min="1" value="1" style="width:46px;" />
+          </label>
+          <label title="扩散系数 D，单位 10⁻⁶ cm²/s（铁氰化钾体系默认 7.6×10⁻⁶）">D (×10⁻⁶ cm²/s)
+            <input type="number" id="krCvParamD" step="0.1" min="0.01" value="7.6" style="width:62px;" />
+          </label>
+          <label title="探针体相浓度 C，单位 mM（默认 5 mM K3[Fe(CN)6]）">C (mM)
+            <input type="number" id="krCvParamC" step="0.1" min="0.001" value="5" style="width:56px;" />
+          </label>
+          <label title="测试温度 T (°C)">T (°C)
+            <input type="number" id="krCvParamT" step="0.5" value="25" style="width:52px;" />
+          </label>
+          <label title="几何电极面积（Ø3 mm GCE 默认 0.07069 cm²，用于算粗糙度因子 Rf）">A_geo (cm²)
+            <input type="number" id="krCvParamAgeo" step="0.0001" min="0.0001" value="0.07069" style="width:74px;" />
+          </label>
+          <span class="kr-param-sep">|</span>
+          <label title="可选自动寻峰电位下限 (V)，留空为全窗">寻峰窗 (V)
+            <input type="number" id="krCvWinMin" step="0.05" placeholder="下限" style="width:56px;" />
+            <span>~</span>
+            <input type="number" id="krCvWinMax" step="0.05" placeholder="上限" style="width:56px;" />
+          </label>
+          <button type="button" class="btn btn-xs" id="krBtnCvReextract" title="对已导入的原始 CV 曲线按当前电位窗口重新提峰">按窗口重提峰</button>
+        </div>
+
+        <div id="krCvKpiGrid" class="kr-kpi-grid"></div>
+
+        <div class="kr-cv-split">
+          <div class="kr-table-wrap">
+            <table class="kr-table">
+              <thead>
+                <tr>
+                  <th style="width:30px;">用</th>
+                  <th style="min-width:90px;">来源标签</th>
+                  <th id="krCvThScanRate" style="min-width:86px;">扫速 v (mV/s)</th>
+                  <th style="min-width:62px;">v¹/²</th>
+                  <th style="min-width:62px;">log v</th>
+                  <th id="krCvThIpa" style="min-width:86px;">阳极峰 Ipa (μA)</th>
+                  <th id="krCvThIpc" style="min-width:86px;">阴极峰 Ipc (μA)</th>
+                  <th style="min-width:66px;">Epa (V)</th>
+                  <th style="min-width:66px;">Epc (V)</th>
+                  <th style="min-width:62px;">ΔEp (mV)</th>
+                  <th style="width:36px;">删</th>
+                </tr>
+              </thead>
+              <tbody id="krCvTableBody"></tbody>
+            </table>
+          </div>
+          <div class="kr-chart-col">
+            <canvas id="krCvCanvasSqrt" class="kr-mini-canvas"></canvas>
+            <canvas id="krCvCanvasLog" class="kr-mini-canvas"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- 页签 2：实用性评价台（抗干扰 & 真实水样加标回收率） -->
+      <div id="krPanelPrac" class="kr-panel" style="display:none;">
+        <div class="kr-subtab-bar">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button type="button" class="btn btn-xs kr-subtab-btn active" id="krSubBtnInterf">抗干扰 / 选择性计算器</button>
+            <button type="button" class="btn btn-xs kr-subtab-btn" id="krSubBtnRec">真实水样加标回收率 &amp; 论文三线表</button>
+          </div>
+          <button type="button" class="btn btn-xs btn-primary" id="krBtnPracExportXlsx" title="将抗干扰与真实水样加标回收率打包导出为双工作表 Excel (.xlsx)">导出实用性双表 Excel (.xlsx)</button>
+        </div>
+
+        <!-- 子区 2A：抗干扰 / 选择性 -->
+        <div id="krSubInterf" class="kr-subpanel">
+          <div class="kr-param-bar">
+            <label>目标物
+              <input type="text" id="krIntAnalyte" value="Pb²⁺" style="width:74px;" />
+            </label>
+            <label>基准峰电流 I₀
+              <input type="number" id="krIntBaseI0" step="any" value="42.50" style="width:82px;" />
+            </label>
+            <label>电流单位
+              <select id="krIntUnit">
+                <option value="μA" selected>μA</option>
+                <option value="mA">mA</option>
+                <option value="A">A</option>
+              </select>
+            </label>
+            <label>通过阈值 |ΔI/I₀| ≤ (%)
+              <input type="number" id="krIntThreshold" step="0.5" min="0.1" value="5" style="width:58px;" />
+            </label>
+            <span class="kr-param-sep">|</span>
+            <button type="button" class="btn btn-xs" id="krBtnIntAddRow">+ 添加干扰离子</button>
+            <button type="button" class="btn btn-xs" id="krBtnIntLoadDemo">加载常见干扰组</button>
+            <button type="button" class="btn btn-xs btn-danger" id="krBtnIntClear">清空</button>
+            <span style="flex:1;"></span>
+            <button type="button" class="btn btn-xs" id="krBtnIntCopyOrigin">复制 Origin 柱状图宽表</button>
+            <button type="button" class="btn btn-xs" id="krBtnIntExportCsv">导出 CSV</button>
+          </div>
+
+          <div id="krIntKpiStrip" class="kr-strip-bar"></div>
+
+          <div class="kr-cv-split">
+            <div class="kr-table-wrap">
+              <table class="kr-table">
+                <thead>
+                  <tr>
+                    <th style="width:30px;">用</th>
+                    <th style="min-width:95px;">干扰物种</th>
+                    <th style="min-width:74px;">浓度倍数</th>
+                    <th style="min-width:88px;">实测峰电流 I</th>
+                    <th style="min-width:76px;">ΔI (I − I₀)</th>
+                    <th style="min-width:84px;">变化率 ΔI/I₀</th>
+                    <th style="min-width:96px;">抗干扰判定</th>
+                    <th style="width:36px;">删</th>
+                  </tr>
+                </thead>
+                <tbody id="krIntTableBody"></tbody>
+              </table>
+            </div>
+            <div class="kr-chart-col" style="justify-content:center;">
+              <canvas id="krIntCanvas" class="kr-mini-canvas" style="height:260px;"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- 子区 2B：真实水样加标回收率 -->
+        <div id="krSubRec" class="kr-subpanel" style="display:none;">
+          <div class="kr-param-bar">
+            <label>检测目标物
+              <input type="text" id="krRecAnalyte" value="Pb²⁺" style="width:74px;" />
+            </label>
+            <label>浓度单位
+              <select id="krRecUnit">
+                <option value="μM" selected>μM</option>
+                <option value="nM">nM</option>
+                <option value="μg/L">μg/L</option>
+                <option value="mg/L">mg/L</option>
+              </select>
+            </label>
+            <label>回收率达标区间 (%)
+              <input type="number" id="krRecMinPct" step="1" value="90" style="width:52px;" />
+              <span>~</span>
+              <input type="number" id="krRecMaxPct" step="1" value="110" style="width:54px;" />
+            </label>
+            <label>RSD 上限 (%)
+              <input type="number" id="krRecMaxRsd" step="0.5" value="5" style="width:52px;" />
+            </label>
+            <span class="kr-param-sep">|</span>
+            <button type="button" class="btn btn-xs" id="krBtnRecAddRow">+ 添加水样行</button>
+            <button type="button" class="btn btn-xs" id="krBtnRecLoadDemo">加载水样示例</button>
+            <button type="button" class="btn btn-xs btn-danger" id="krBtnRecClear">清空</button>
+            <span style="flex:1;"></span>
+            <button type="button" class="btn btn-xs btn-calc" id="krBtnRecCopyThreeLine">复制论文三线表</button>
+            <button type="button" class="btn btn-xs" id="krBtnRecCopyOrigin">复制 Origin 宽表</button>
+            <button type="button" class="btn btn-xs" id="krBtnRecExportCsv">导出 CSV</button>
+          </div>
+
+          <div id="krRecKpiStrip" class="kr-strip-bar"></div>
+
+          <div class="kr-table-wrap" style="max-height:220px;">
+            <table class="kr-table">
+              <thead>
+                <tr>
+                  <th style="width:30px;">用</th>
+                  <th style="min-width:90px;">水样名称</th>
+                  <th style="min-width:68px;">本底值</th>
+                  <th style="min-width:72px;">加标量</th>
+                  <th style="min-width:68px;">平行测值 1</th>
+                  <th style="min-width:68px;">平行测值 2</th>
+                  <th style="min-width:68px;">平行测值 3</th>
+                  <th style="min-width:72px;">均值 Mean</th>
+                  <th style="min-width:80px;">回收率 (%)</th>
+                  <th style="min-width:68px;">RSD (%)</th>
+                  <th style="min-width:78px;">判定 / 删</th>
+                </tr>
+              </thead>
+              <tbody id="krRecTableBody"></tbody>
+            </table>
+          </div>
+
+          <div class="kr-three-line-box">
+            <div style="font-size:11.5px;font-weight:600;color:#475569;margin-bottom:6px;">论文三线表实时预览（支持上方一键复制粘贴至 Word / Excel）</div>
+            <div id="krRecThreeLinePreview"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="kr-modal-footer">
+        <span id="krFooterHint" style="font-size:11.5px;color:#64748b;">提示：本工作台完全独立于既有 SWV 主引擎与 5 标签数据表，修改任意数值均实时重算。</span>
       </div>
     </div>
   </div>

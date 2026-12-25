@@ -11,6 +11,7 @@
  *   5. index.html 版本号与 sw.js CACHE_NAME 严格一致
  *   6. 核心算法 E2E 回归（电极归并、_第N次 剥离、非破坏空白实验新建/会话复用/删除回退、跨项目最严反推）
  *   7. MCP 服务端与无头核心（mcp/server.mjs, core/*.mjs）语法门禁
+ *   8. 动力学与实用性评价模块（06c-kinetics-recovery.js）算法回归 + DOM 绑定完整性 + 禁用词门禁
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -37,7 +38,7 @@ if (fs.existsSync(path.join(ROOT, 'src', 'head.html'))) {
   const h1 = crypto.createHash('sha256').update(html, 'utf8').digest('hex');
   const h2 = crypto.createHash('sha256').update(built, 'utf8').digest('hex');
   if (h1 !== h2) fail('index.html 与 src/ 不同步，请先运行 node scripts/build.mjs');
-  console.log('[PASS] 1/7 src/ <-> index.html 字节级同步一致');
+  console.log('[PASS] 1/8 src/ <-> index.html 字节级同步一致');
 }
 
 // 2) <script> 语法检查
@@ -49,7 +50,7 @@ try {
 } catch (err) {
   fail(`JS 语法错误: ${err.message}`);
 }
-console.log('[PASS] 2/7 <script> 语法校验通过');
+console.log('[PASS] 2/8 <script> 语法校验通过');
 
 // 3) DOM ID 唯一性 & 零死引用检查
 const htmlPart = html.slice(html.indexOf('<body>'), html.indexOf('<script>'));
@@ -60,7 +61,7 @@ const htmlIdSet = new Set(htmlIds);
 const domRefs = [...script.matchAll(/document\.getElementById\(['"]([^'"]+)['"]\)/g)].map(m => m[1]);
 const missingDom = [...new Set(domRefs.filter(id => !htmlIdSet.has(id) && !script.includes(`id="${id}"`) && !script.includes(`id='${id}'`)))];
 if (missingDom.length > 0) fail(`JS 存在死 DOM 引用: ${missingDom.join(', ')}`);
-console.log(`[PASS] 3/7 DOM ID 完整性通过 (${htmlIds.length} 个 ID, 0 重复, 0 死引用)`);
+console.log(`[PASS] 3/8 DOM ID 完整性通过 (${htmlIds.length} 个 ID, 0 重复, 0 死引用)`);
 
 // 4) 顶层 → bindEvents() 跨作用域裸调扫描
 const bindIdx = script.indexOf('function bindEvents()');
@@ -78,7 +79,7 @@ for (const fn of bindFns) {
   if (re.test(nonCommentTop)) bareLeaks.push(fn);
 }
 if (bareLeaks.length > 0) fail(`检测到顶层跨作用域裸调 bindEvents 内部函数: ${bareLeaks.join(', ')}`);
-console.log(`[PASS] 4/7 作用域安全扫描通过 (${topFns.size} 顶层函数, 0 裸调泄漏)`);
+console.log(`[PASS] 4/8 作用域安全扫描通过 (${topFns.size} 顶层函数, 0 裸调泄漏)`);
 
 // 5) index.html 与 sw.js 版本号严格同步检查
 const verHtml = (html.match(/class="ver">(v[\d.]+)/) || [])[1];
@@ -86,7 +87,7 @@ const verSw = (sw.match(/CACHE_NAME\s*=\s*'wk-dataproc-(v[\d.]+)'/) || [])[1];
 if (!verHtml || !verSw || verHtml !== verSw) {
   fail(`版本号不同步: index.html=${verHtml} vs sw.js=${verSw}`);
 }
-console.log(`[PASS] 5/7 版本号一致 (${verHtml})`);
+console.log(`[PASS] 5/8 版本号一致 (${verHtml})`);
 
 // 6) 核心算法 E2E 回归测试
 function extractFn(name) {
@@ -177,7 +178,7 @@ const testCode = `
 `;
 vm.runInContext(testCode, sandbox);
 sandbox.__run();
-console.log('[PASS] 6/7 核心算法与空白实验回归 E2E 通过');
+console.log('[PASS] 6/8 核心算法与空白实验回归 E2E 通过');
 
 // 7) MCP 服务端与无头核心语法门禁（防止 mcp/ 与 core/ 静默退化）
 const extraNodeFiles = ['mcp/server.mjs', 'core/dataproc-core.mjs', 'core/plot-renderer.mjs'];
@@ -190,5 +191,87 @@ for (const rel of extraNodeFiles) {
     fail(`${rel} 语法错误: ${err.stderr ? err.stderr.toString('utf8').trim() : err.message}`);
   }
 }
-console.log(`[PASS] 7/7 MCP 与无头核心语法校验通过 (${extraNodeFiles.length} 个模块)`);
+console.log(`[PASS] 7/8 MCP 与无头核心语法校验通过 (${extraNodeFiles.length} 个模块)`);
+
+// 8) 动力学与实用性评价模块 (06c-kinetics-recovery.js) 单元测试 + DOM 绑定 + 禁用词门禁
+const krModPath = path.join(ROOT, 'src', '06c-kinetics-recovery.js');
+if (!fs.existsSync(krModPath)) fail('缺失模块 src/06c-kinetics-recovery.js');
+const krSrc = fs.readFileSync(krModPath, 'utf8');
+
+// 8a) 禁用词零容忍扫描（针对新增模块与新增弹窗 DOM）
+const bannedWords = ['调优', '模拟', '优化', '仿真'];
+const krModalStart = htmlPart.indexOf('id="kineticsRecoveryModal"');
+const krModalHtml = krModalStart >= 0 ? htmlPart.slice(krModalStart) : '';
+for (const w of bannedWords) {
+  if (krSrc.includes(w)) fail(`src/06c-kinetics-recovery.js 含有禁用词: ${w}`);
+  if (krModalHtml.includes(w)) fail(`kineticsRecoveryModal DOM 含有禁用词: ${w}`);
+}
+
+// 8b) 校验 06c 模块中全部 el('kr...') ID 均存在于 HTML
+const krElRefs = [...krSrc.matchAll(/\bel\(['"](kr[^'"]+)['"]\)/g)].map(m => m[1]);
+const missingKrDom = [...new Set(krElRefs.filter(id => !htmlIdSet.has(id)))];
+if (missingKrDom.length > 0) fail(`06c-kinetics-recovery.js 存在未定义 DOM ID: ${missingKrDom.join(', ')}`);
+
+// 8c) 在独立 VM 中执行 Randles-Sevcik ECSA、b 值、抗干扰、加标回收率与文本/扫速解析精确数值断言
+const krSandbox = {
+  console, Math, Date, Number, String, Array, Object, Map, Set, RegExp, JSON,
+  Uint8Array, Float64Array, DataView, TextDecoder, isNaN, isFinite, parseFloat, parseInt
+};
+vm.createContext(krSandbox);
+vm.runInContext(`${krSrc}\nthis.__krTest = () => {
+  // 1. Randles-Sevcik ECSA 理论反验（n=1, D=7.6e-6 cm²/s, C=5 mM, T=25 °C, A_true = 0.07069 cm²）
+  const F = 96485.33212, R = 8.314462618, T = 298.15;
+  const K = 0.4463 * F * Math.sqrt(F / (R * T));
+  const trueA = 0.07069;
+  const D = 7.6e-6, C_mM = 5, n = 1;
+  const slopeSI = K * Math.pow(n, 1.5) * trueA * Math.sqrt(D) * (C_mM * 1e-6); // A / (V/s)^0.5
+  const scanRates = [10, 20, 50, 100, 150, 200]; // mV/s
+  const diffRows = scanRates.map(v => {
+    const ipUa = slopeSI * Math.sqrt(v / 1000) * 1e6;
+    return { scanRate: v, ipa: ipUa, ipc: -ipUa, epa: 0.28, epc: 0.21, enabled: true };
+  });
+  const kin = krAnalyzeCvKinetics(diffRows, { scanRateUnit: 'mV/s', currentUnit: 'uA', n, D, C_mM, tempC: 25, geomArea: trueA });
+  if (!kin.anSqrtFit || Math.abs(kin.anSqrtFit.r2 - 1) > 1e-10) throw new Error('KR_SQRT_R2_FAIL');
+  if (!kin.anEcsa || Math.abs(kin.anEcsa.ecsaCm2 - trueA) > 1e-6) throw new Error('KR_ECSA_FAIL: ' + (kin.anEcsa && kin.anEcsa.ecsaCm2));
+  if (Math.abs(kin.avgRf - 1.0) > 1e-4) throw new Error('KR_RF_FAIL: ' + kin.avgRf);
+  if (!kin.anLogFit || Math.abs(kin.anLogFit.slope - 0.5) > 1e-8) throw new Error('KR_B_DIFF_FAIL: ' + (kin.anLogFit && kin.anLogFit.slope));
+  if (kin.mechanism.code !== 'diffusion') throw new Error('KR_MECH_DIFF_FAIL: ' + kin.mechanism.code);
+
+  // 2. 表面控制 b = 1.0 检验
+  const surfRows = scanRates.map(v => ({ scanRate: v, ipa: 0.8 * v, enabled: true }));
+  const kinSurf = krAnalyzeCvKinetics(surfRows, { scanRateUnit: 'mV/s', currentUnit: 'uA', n: 1, D, C_mM });
+  if (!kinSurf.anLogFit || Math.abs(kinSurf.anLogFit.slope - 1.0) > 1e-8 || kinSurf.mechanism.code !== 'surface') {
+    throw new Error('KR_B_SURF_FAIL');
+  }
+
+  // 3. 抗干扰 ΔI/I0 (%) 与 ±5% 判定检验
+  const intRes = krCalcInterference(40.0, [
+    { name: 'Na+', ratioLabel: '100x', current: 41.2, enabled: true },  // +3.0% -> PASS
+    { name: 'Fe3+', ratioLabel: '50x', current: 37.2, enabled: true }   // -7.0% -> FAIL
+  ], 5);
+  if (Math.abs(intRes.items[0].relChangePct - 3.0) > 1e-9 || intRes.items[0].pass !== true) throw new Error('KR_INT_PASS_FAIL');
+  if (Math.abs(intRes.items[1].relChangePct - (-7.0)) > 1e-9 || intRes.items[1].pass !== false) throw new Error('KR_INT_EXCEED_FAIL');
+  if (intRes.passCount !== 1 || intRes.failCount !== 1 || intRes.allPass !== false) throw new Error('KR_INT_SUMMARY_FAIL');
+
+  // 4. 真实水样加标回收率与 n=3 平行测试 RSD% 精确数值检验
+  // 本底 0.10, 加标 1.00, 测得 [1.08, 1.10, 1.12] -> mean=1.10, sd=0.02, Recovery=(1.10-0.10)/1.00*100=100.00%, RSD=0.02/1.10*100=1.81818%
+  const recRes = krCalcSpikedRecovery([
+    { sampleName: '湖水', blankVal: 0.10, spikedConc: 1.00, measuredVals: [1.08, 1.10, 1.12], enabled: true }
+  ], { minPct: 90, maxPct: 110, maxRsd: 5 });
+  const r0 = recRes.items[0];
+  if (Math.abs(r0.mean - 1.10) > 1e-9) throw new Error('KR_REC_MEAN_FAIL: ' + r0.mean);
+  if (Math.abs(r0.sd - 0.02) > 1e-9) throw new Error('KR_REC_SD_FAIL: ' + r0.sd);
+  if (Math.abs(r0.recoveryPct - 100.0) > 1e-9) throw new Error('KR_REC_PCT_FAIL: ' + r0.recoveryPct);
+  if (Math.abs(r0.rsdPct - (0.02 / 1.10 * 100)) > 1e-9) throw new Error('KR_REC_RSD_FAIL: ' + r0.rsdPct);
+  if (r0.pass !== true) throw new Error('KR_REC_PASS_FAIL');
+
+  // 5. 扫速文本识别与摘要表解析检验
+  const sr1 = krParseScanRateFromText('CV_150mVs.dat');
+  const sr2 = krParseScanRateFromText('Scan Rate (V/s) = 0.05');
+  if (!sr1 || sr1.mVs !== 150 || !sr2 || Math.abs(sr2.mVs - 50) > 1e-9) throw new Error('KR_SR_PARSE_FAIL');
+  const pTxt = krParseCvTextContent('v(mV/s)\\tIpa(uA)\\tIpc(uA)\\n10\\t34.8\\t-33.9\\n50\\t75.4\\t-74.0\\n100\\t105.8\\t-103.6', 'paste');
+  if (pTxt.mode !== 'summary' || pTxt.rows.length !== 3) throw new Error('KR_TEXT_PARSE_FAIL');
+};`, krSandbox);
+krSandbox.__krTest();
+console.log(`[PASS] 8/8 动力学与实用性评价回归校验通过 (${new Set(krElRefs).size} 个 DOM 绑定, Randles-Sevcik/b值/抗干扰/回收率断言 + 0 禁用词)`);
 console.log('ALL_VERIFY_CHECKS_PASSED');

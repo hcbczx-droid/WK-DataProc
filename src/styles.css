@@ -470,4 +470,118 @@
     .sidebar-icon-btn:hover { background: #f1f5f9; border-color: #94a3b8; color: #0f172a; }
     .sidebar-icon-btn.is-open { color: var(--primary); border-color: #bfdbfe; background: #eff6ff; }
     .sidebar-icon-btn svg { width: 17px; height: 17px; display: block; }
+
+    /* 动力学与实用性评价独立工作台 (IDEA-001) */
+    .kr-modal-card {
+      width: min(1180px, 96vw); max-height: 90vh;
+      display: flex; flex-direction: column; gap: 8px; padding: 14px 16px;
+    }
+    .kr-modal-header {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 8px;
+    }
+    .kr-main-tabs {
+      display: inline-flex; background: #f1f5f9; border: 1px solid var(--border);
+      border-radius: 6px; padding: 2px; gap: 2px;
+    }
+    .kr-tab-btn {
+      border: none; background: transparent; color: #475569;
+      padding: 4px 11px; border-radius: 4px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .kr-tab-btn.active { background: #1d4ed8; color: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+    .kr-panel { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; overflow: hidden; }
+    .kr-subtab-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+    .kr-subtab-btn.active { background: #5b21b6; color: #fff; border-color: #5b21b6; }
+    .kr-subpanel { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; overflow: hidden; }
+    .kr-toolbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+    .kr-toolbar-left, .kr-toolbar-right { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .kr-paste-box {
+      display: flex; flex-direction: column; gap: 6px;
+      background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px;
+    }
+    .kr-paste-box textarea { height: 96px; font-size: 11.5px; }
+    .kr-param-bar {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      background: #f8fafc; border: 1px solid var(--border); border-radius: 6px;
+      padding: 6px 10px; font-size: 11.5px; color: #334155;
+    }
+    .kr-param-bar label { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+    .kr-param-bar input, .kr-param-bar select {
+      padding: 2px 5px; border: 1px solid #cbd5e1; border-radius: 4px;
+      font-size: 11.5px; background: #fff; font-family: var(--font-mono);
+    }
+    .kr-param-sep { color: #cbd5e1; }
+    .kr-kpi-grid {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;
+    }
+    @media (max-width: 900px) { .kr-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .kr-kpi-card {
+      background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 7px 10px;
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .kr-kpi-label { font-size: 10.5px; color: #64748b; }
+    .kr-kpi-val { font-size: 15px; font-weight: 700; color: #1e293b; font-family: var(--font-mono); }
+    .kr-kpi-sub { font-size: 10.5px; color: #475569; }
+    .kr-strip-bar {
+      display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+      padding: 6px 10px; background: #f8fafc; border: 1px solid var(--border); border-radius: 6px;
+      font-size: 12px; color: #334155;
+    }
+    .kr-cv-split {
+      display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(270px, 1fr); gap: 10px;
+      flex: 1; min-height: 220px; overflow: hidden;
+    }
+    @media (max-width: 920px) { .kr-cv-split { grid-template-columns: 1fr; overflow-y: auto; } }
+    .kr-table-wrap {
+      overflow: auto; background: #fff; border: 1px solid var(--border); border-radius: 6px;
+    }
+    .kr-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    .kr-table th {
+      position: sticky; top: 0; background: #f1f5f9; color: #334155; font-weight: 600;
+      padding: 5px 6px; border-bottom: 1px solid #cbd5e1; text-align: center; white-space: nowrap; z-index: 1;
+    }
+    .kr-table td { padding: 3px 5px; border-bottom: 1px solid #e2e8f0; vertical-align: middle; }
+    .kr-inp {
+      width: 100%; min-width: 54px; padding: 2px 4px; border: 1px solid #cbd5e1; border-radius: 3px;
+      font-family: var(--font-mono); font-size: 11.5px; text-align: right; background: #fff;
+    }
+    .kr-inp-txt { text-align: left; font-family: inherit; }
+    .kr-inp-sm { text-align: center; width: 64px; }
+    .kr-num-ro { font-family: var(--font-mono); text-align: right; color: #334155; white-space: nowrap; }
+    .kr-chart-col { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow-y: auto; }
+    .kr-mini-canvas {
+      width: 100%; height: 185px; border: 1px solid var(--border); border-radius: 6px;
+      background: #fff; display: block;
+    }
+    .kr-pill {
+      display: inline-block; padding: 1px 7px; border-radius: 99px; font-size: 10.5px; font-weight: 600; white-space: nowrap;
+    }
+    .kr-pill-pass { background: #dcfce7; color: #166534; }
+    .kr-pill-fail { background: #fee2e2; color: #b91c1c; }
+    .kr-pill-muted { background: #e2e8f0; color: #475569; }
+    .kr-three-line-box {
+      background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 10px 14px;
+      overflow-x: auto; max-height: 220px; overflow-y: auto;
+    }
+    .kr-three-line-caption {
+      font-size: 12px; font-weight: 700; color: #0f172a; margin-bottom: 6px;
+      font-family: "Times New Roman", Georgia, serif;
+    }
+    .kr-three-line-table {
+      width: 100%; border-collapse: collapse; font-size: 12px;
+      font-family: "Times New Roman", Georgia, serif; color: #0f172a;
+      border-top: 1.5px solid #0f172a; border-bottom: 1.5px solid #0f172a;
+    }
+    .kr-three-line-table th {
+      padding: 5px 8px; border-bottom: 0.75px solid #0f172a; font-weight: 700; text-align: center;
+    }
+    .kr-three-line-table td { padding: 4px 8px; text-align: center; }
+    .kr-modal-footer {
+      border-top: 1px solid var(--border); padding-top: 6px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
   

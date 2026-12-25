@@ -27,6 +27,7 @@ export const JS_MODULES = [
   '05-interaction.js',
   '06-ui-tables.js',
   '06b-lod-library.js',
+  '06c-kinetics-recovery.js',
   '07-cloud-sync.js',
 ];
 

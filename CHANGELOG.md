@@ -2,6 +2,12 @@
 
 All notable changes to **WK-DataProc** are documented in this file.
 
+## [v6.17.0] - 2026-12-25
+- **新增独立「多扫速 CV 动力学与实用性评价」双页签模块（`src/06c-kinetics-recovery.js`，零侵入既有 SWV 核心）**：
+  - **多扫速 CV 动力学台**：支持导入已加载曲线、批量解析东华 DH7000 二进制/文本 `.dat`/`.csv` 或粘贴表格，自动完成 $I_{pa}/I_{pc}$ vs $v^{1/2}$ 线性拟合、Randles–Sevcik 电化学活性面积 ECSA 与粗糙度因子 $R_f$ 计算、$\log|I_p|$ vs $\log v$ 双对数斜率 $b$ 值动力学控速判读，支持一键复制 Origin 宽表及导出 `.csv` / 双工作表 `.xlsx`；
+  - **实用性评价台**：内置抗干扰/选择性计算器（$\Delta I/I_0\ \%$ 与 $|\Delta I/I_0|\le 5\%$ 判定 + 实时柱状图）及真实水样 $n=3$ 平行加标回收率计算器（均值、SD、回收率 %、RSD % 与标准论文三线表预览），支持一键复制三线表 / Origin 宽表并导出 `.xlsx`；
+  - **发版质检门禁升级至 8/8 全绿**：[scripts/verify.mjs](./scripts/verify.mjs) 新增第 8 项回归门禁，覆盖 `06c-kinetics-recovery.js` 67 处 DOM 绑定、Randles–Sevcik 反验、$b$ 值分类、回收率/RSD 断言与客观中性表述核验。
+
 ## [v6.16.1] - 2026-12-24
 - **专项体检工程加固与模块拆分（W1 ~ W4）**：
   - **公开仓数据防泄露加固（W1）**：完善 `.gitignore`，显式忽略 `数据保存/`、`*.wkdp`、`*.xlsx`、`*.dat`，防止本地实验工程误推送至公开仓库或 GitHub Pages；
